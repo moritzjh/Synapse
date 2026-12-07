@@ -391,11 +391,12 @@ json Service::note_cards(int64_t note_id) { return arr(store_.note_cards(note_id
 json Service::review_queue(const CardScope& scope, int limit) {
   int64_t now = now_ms();
   json a = json::array();
-  for (const auto& c : store_.review_queue(now, kNewCardsPerDay, limit, scope)) {
+  fsrs::Params params = fsrs_params();
+  for (const auto& c : store_.review_queue(now, study_options().new_cards_per_day, limit, scope)) {
     json j = to_json(c);
     json preview = json::object();
     for (int r = fsrs::Again; r <= fsrs::Easy; ++r)
-      preview[std::to_string(r)] = fsrs::review(c.sched, static_cast<fsrs::Rating>(r), now, {}, c.exam_date).due - now;
+      preview[std::to_string(r)] = fsrs::review(c.sched, static_cast<fsrs::Rating>(r), now, params, c.exam_date).due - now;
     j["intervals"] = preview;
     a.push_back(j);
   }
@@ -403,7 +404,7 @@ json Service::review_queue(const CardScope& scope, int limit) {
 }
 
 json Service::review_stats(const CardScope& scope) {
-  ReviewStats st = store_.review_stats(now_ms(), kNewCardsPerDay, scope);
+  ReviewStats st = store_.review_stats(now_ms(), study_options().new_cards_per_day, scope);
   return {{"due", st.due}, {"new", st.new_available}, {"total", st.total}, {"reviewed_today", st.reviewed_today}};
 }
 
@@ -557,7 +558,7 @@ json Service::mastery(int64_t at_ms, int study_minutes) {
 
 json Service::review_card(int64_t card_id, int rating) {
   if (rating < fsrs::Again || rating > fsrs::Easy) throw ServiceError(400, "rating must be 1..4");
-  auto c = store_.review_card(card_id, static_cast<fsrs::Rating>(rating), now_ms());
+  auto c = store_.review_card(card_id, static_cast<fsrs::Rating>(rating), now_ms(), fsrs_params());
   if (!c) throw ServiceError(404, "card not found");
   return to_json(*c);
 }
@@ -645,8 +646,8 @@ json Service::status() {
 std::string Service::save_upload(const std::string& filename, const std::string& data) {
   std::string ext = fs::path(filename).extension().string();
   for (auto& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-  static const std::set<std::string> allowed = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif"};
-  if (!allowed.count(ext)) throw ServiceError(400, "unsupported image type");
+  static const std::set<std::string> allowed = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".pdf"};
+  if (!allowed.count(ext)) throw ServiceError(400, "unsupported file type (images and PDFs only)");
 
   static std::mt19937_64 rng{std::random_device{}()};
   static std::mutex mu;
@@ -658,4 +659,21 @@ std::string Service::save_upload(const std::string& filename, const std::string&
   std::string name = buf + ext;
   std::ofstream(vault_.attachments() / name, std::ios::binary).write(data.data(), static_cast<std::streamsize>(data.size()));
   return "/uploads/" + name;
+}
+
+void Service::set_study_options(const StudyOptions& o) {
+  std::lock_guard lock(study_mu_);
+  study_.new_cards_per_day = std::clamp(o.new_cards_per_day, 0, 9999);
+  study_.desired_retention = std::clamp(o.desired_retention, 0.7, 0.99);
+}
+
+Service::StudyOptions Service::study_options() {
+  std::lock_guard lock(study_mu_);
+  return study_;
+}
+
+fsrs::Params Service::fsrs_params() {
+  fsrs::Params p;
+  p.desired_retention = study_options().desired_retention;
+  return p;
 }

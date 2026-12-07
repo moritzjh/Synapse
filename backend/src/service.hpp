@@ -1,6 +1,7 @@
 #pragma once
 
 #include <json.hpp>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 
@@ -22,7 +23,13 @@ class Service {
  public:
   Service(NoteStore& store, SemanticIndex& semantic, Vault& vault) : store_(store), semantic_(semantic), vault_(vault) {}
 
-  static constexpr int kNewCardsPerDay = 20;
+  // Learning settings (changed at runtime from the settings page).
+  struct StudyOptions {
+    int new_cards_per_day = 20;
+    double desired_retention = 0.9;  // recall probability FSRS aims for when scheduling
+  };
+  void set_study_options(const StudyOptions& o);
+  StudyOptions study_options();
 
   // notes
   nlohmann::json list_notes();
@@ -82,7 +89,7 @@ class Service {
 
   nlohmann::json status();
 
-  // uploads
+  // uploads: images and PDFs
   std::string save_upload(const std::string& filename, const std::string& data);
 
  private:
@@ -90,7 +97,11 @@ class Service {
   nlohmann::json exam_json(const Exam& e);
   void parse_exam(const nlohmann::json& body, std::string& name, int64_t& date, std::vector<int64_t>& notes);
 
+  fsrs::Params fsrs_params();
+
   NoteStore& store_;
+  StudyOptions study_;
+  std::mutex study_mu_;
   SemanticIndex& semantic_;
   Vault& vault_;
 };

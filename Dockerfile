@@ -17,7 +17,7 @@ RUN npm run build
 # ---- backend ----
 FROM ubuntu:24.04 AS backend
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      build-essential cmake ninja-build libsqlite3-dev curl ca-certificates nodejs npm \
+      build-essential cmake ninja-build libsqlite3-dev curl ca-certificates unzip \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY scripts/setup_onnxruntime.sh scripts/
@@ -57,6 +57,7 @@ ENV PORT=8080 \
     SYNAPSE_DB=/data/synapse.db \
     SYNAPSE_VAULT=/data/vault \
     SYNAPSE_STATIC=/app/public \
+    SYNAPSE_CONFIG_DIR=/data \
     SYNAPSE_DEMO=1 \
     PUID=1000 \
     PGID=1000

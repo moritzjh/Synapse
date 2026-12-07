@@ -251,7 +251,7 @@ export default function Sidebar({ tree, view, due, status, onNavigate, onCreateN
     )
   }
 
-  const nav = (kind: 'graph' | 'review' | 'exams', icon: 'graph' | 'cards' | 'calendar', label: string, badge?: number) => (
+  const nav = (kind: 'graph' | 'review' | 'exams' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'gear', label: string, badge?: number) => (
     <button className={`nav-item ${view.kind === kind ? 'active' : ''}`} onClick={() => onNavigate({ kind } as View)}>
       <Icon name={icon} />
       {label}
@@ -272,13 +272,14 @@ export default function Sidebar({ tree, view, due, status, onNavigate, onCreateN
         {nav('review', 'cards', t('Lernen'), due)}
         {nav('exams', 'calendar', t('Prüfungen'))}
         {nav('graph', 'graph', t('Graph'))}
+        {nav('settings', 'gear', t('Einstellungen'))}
       </nav>
 
       <div className={`side-section ${dropTarget === '' ? 'drop' : ''}`} {...dropProps('')}>
         <span>{query.trim() ? t('Treffer') : t('Notizen')}</span>
         {!query.trim() && (
           <span className="side-section-actions">
-            <button className="icon-btn" title={t('Aus Anki importieren (.apkg)')} onClick={onImport}>
+            <button className="icon-btn" title={t('Importieren (Anki, Notion, Obsidian, RemNote, PDF)')} onClick={onImport}>
               <Icon name="import" />
             </button>
             <button className="icon-btn" title={t('Neuer Ordner')} onClick={() => newFolder('')}>

@@ -533,10 +533,10 @@ std::vector<Card> NoteStore::review_queue(int64_t now, int new_per_day, int limi
   return out;
 }
 
-std::optional<Card> NoteStore::review_card(int64_t id, fsrs::Rating rating, int64_t now) {
+std::optional<Card> NoteStore::review_card(int64_t id, fsrs::Rating rating, int64_t now, const fsrs::Params& params) {
   auto c = card(id);
   if (!c) return std::nullopt;
-  fsrs::CardState next = fsrs::review(c->sched, rating, now, {}, c->exam_date);
+  fsrs::CardState next = fsrs::review(c->sched, rating, now, params, c->exam_date);
 
   std::lock_guard lock(mu_);
   Tx tx(db_);

@@ -6,7 +6,8 @@ import GraphView from './components/GraphView'
 import Review from './components/Review'
 import Exams from './components/Exams'
 import FolderPage from './components/FolderPage'
-import AnkiImport from './import/AnkiImport'
+import ImportHub from './import/ImportHub'
+import Settings from './components/Settings'
 import Explain from './components/Explain'
 import Confuse from './components/Confuse'
 import type { StudyScope } from './components/Review'
@@ -20,6 +21,7 @@ export type View =
   | { kind: 'explain'; id: number }
   | { kind: 'confuse'; exam?: number; scope?: StudyScope }
   | { kind: 'exams' }
+  | { kind: 'settings' }
   | { kind: 'home' }
 
 export default function App() {
@@ -94,7 +96,7 @@ export default function App() {
         onChanged={refresh}
       />
       {importing && (
-        <AnkiImport
+        <ImportHub
           onClose={() => {
             setImporting(false)
             refresh()
@@ -148,6 +150,8 @@ export default function App() {
             onStudy={study}
             onChanged={refresh}
           />
+        ) : view.kind === 'settings' ? (
+          <Settings onImport={() => setImporting(true)} />
         ) : view.kind === 'exams' ? (
           <Exams exams={exams} notes={notes} onChanged={refreshMeta} onStudy={(exam) => setView({ kind: 'review', exam })} />
         ) : (

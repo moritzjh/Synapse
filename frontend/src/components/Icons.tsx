@@ -33,6 +33,7 @@ const paths = {
   play: 'M5 3.5v9l7-4.5z',
   fit: 'M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10',
   import: 'M8 2.5v7.5M5 7l3 3 3-3M2.5 11v2.5h11V11',
+  gear: 'M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4',
 }
 
 export type IconName = keyof typeof paths

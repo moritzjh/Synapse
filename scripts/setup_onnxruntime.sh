@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Downloads ONNX Runtime (shared library + C/C++ headers) into
-# backend/third_party/onnxruntime. The library is taken from the
-# onnxruntime-node npm package, which ships prebuilt binaries for
-# Linux and macOS (x64 + arm64).
+# backend/third_party/onnxruntime, from the official NuGet package, which
+# ships prebuilt binaries for Linux, macOS and Windows (x64 + arm64).
+# Runs in Git Bash on Windows.
 set -euo pipefail
 
 VERSION="${ORT_VERSION:-1.22.0}"
@@ -12,21 +12,22 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 case "$(uname -s)-$(uname -m)" in
-  Linux-x86_64)  SRC="linux/x64/libonnxruntime.so.1";             LIB="libonnxruntime.so" ;;
-  Linux-aarch64) SRC="linux/arm64/libonnxruntime.so.1";           LIB="libonnxruntime.so" ;;
-  Darwin-arm64)  SRC="darwin/arm64/libonnxruntime.$VERSION.dylib"; LIB="libonnxruntime.dylib" ;;
-  Darwin-x86_64) SRC="darwin/x64/libonnxruntime.$VERSION.dylib";   LIB="libonnxruntime.dylib" ;;
+  Linux-x86_64)            RID=linux-x64;   LIBS="libonnxruntime.so" ;;
+  Linux-aarch64)           RID=linux-arm64; LIBS="libonnxruntime.so" ;;
+  Darwin-arm64)            RID=osx-arm64;   LIBS="libonnxruntime.dylib" ;;
+  Darwin-x86_64)           RID=osx-x64;     LIBS="libonnxruntime.dylib" ;;
+  MINGW*-x86_64|MSYS*-x86_64|CYGWIN*-x86_64) RID=win-x64; LIBS="onnxruntime.dll onnxruntime.lib" ;;
+  MINGW*-aarch64|MSYS*-aarch64)            RID=win-arm64; LIBS="onnxruntime.dll onnxruntime.lib" ;;
   *) echo "unsupported platform: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
 esac
 
-echo "→ onnxruntime $VERSION"
-(cd "$TMP" && npm pack --silent "onnxruntime-node@$VERSION" >/dev/null && tar xzf onnxruntime-node-*.tgz)
+echo "→ onnxruntime $VERSION ($RID)"
+curl -sSfL -o "$TMP/ort.zip" "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/$VERSION/microsoft.ml.onnxruntime.$VERSION.nupkg"
 mkdir -p "$DEST/lib" "$DEST/include"
-cp "$TMP/package/bin/napi-v6/$SRC" "$DEST/lib/$LIB"
-[ "$LIB" = libonnxruntime.so ] && ln -sf "$LIB" "$DEST/lib/libonnxruntime.so.1"
-
-BASE="https://raw.githubusercontent.com/microsoft/onnxruntime/v$VERSION/include/onnxruntime/core/session"
+(cd "$TMP" && unzip -q ort.zip "build/native/include/*" "runtimes/$RID/native/*")
 for h in onnxruntime_c_api.h onnxruntime_cxx_api.h onnxruntime_cxx_inline.h onnxruntime_float16.h; do
-  curl -sSfL -o "$DEST/include/$h" "$BASE/$h"
+  cp "$TMP/build/native/include/$h" "$DEST/include/"
 done
+for l in $LIBS; do cp "$TMP/runtimes/$RID/native/$l" "$DEST/lib/"; done
+if [ "$LIBS" = libonnxruntime.so ]; then ln -sf libonnxruntime.so "$DEST/lib/libonnxruntime.so.1"; fi
 echo "✓ installed to $DEST"
