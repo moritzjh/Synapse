@@ -11,7 +11,7 @@ const SOURCES: { id: Kind; name: string; desc: string; folder: string }[] = [
   { id: 'anki', name: 'Anki', desc: 'Stapel als .apkg / .colpkg – Karten, Bilder, Formeln', folder: 'Anki' },
   { id: 'notion', name: 'Notion', desc: 'Export „Markdown & CSV“ als .zip – Seiten, Unterseiten, Datenbanken als Tabellen', folder: 'Notion' },
   { id: 'obsidian', name: 'Obsidian', desc: 'Vault-Ordner oder .zip – Links, Ordner und Bilder bleiben erhalten', folder: 'Obsidian' },
-  { id: 'remnote', name: 'RemNote', desc: 'Markdown-Export – >>, ::, ;; und {{Lücken}} werden zu Karteikarten', folder: 'RemNote' },
+  { id: 'remnote', name: 'RemNote', desc: '.rem- oder Markdown-Export – Überschriften, Code und Karteikarten bleiben erhalten', folder: 'RemNote' },
   { id: 'pdf', name: 'PDF', desc: 'Skripte und Folien – Text mit Überschriften und Listen als Notiz', folder: 'PDFs' },
   { id: 'markdown', name: 'Markdown', desc: 'Beliebige .md-Dateien oder Ordner (Bear, Logseq, Joplin, …)', folder: 'Import' },
 ]
@@ -19,7 +19,7 @@ const SOURCES: { id: Kind; name: string; desc: string; folder: string }[] = [
 const HOW: Partial<Record<Kind, string>> = {
   notion: 'In Notion: ••• (oben rechts im Workspace) → Einstellungen → Workspace exportieren, Format „Markdown & CSV“, „Unterseiten einschließen“ aktivieren.',
   obsidian: 'Tipp: Du kannst einen Obsidian-Vault auch direkt als Vault öffnen (Einstellungen → Vault wechseln) statt ihn zu kopieren.',
-  remnote: 'In RemNote: Dokument oder Ordner → ••• → Exportieren → Markdown.',
+  remnote: 'In RemNote: Dokument oder Ordner → ••• → Exportieren → „RemNote (.rem)“ (am besten) oder Markdown.',
   pdf: 'Eingescannte PDFs ohne Textebene lassen sich nicht lesen.',
 }
 
@@ -204,12 +204,12 @@ function FilesImport({ kind, onBack, onClose, onDone }: { kind: Exclude<Kind, 'a
             }}
           >
             <Icon name="import" />
-            <b>{isPdf ? t('PDFs hierher ziehen') : t('.zip oder .md-Dateien hierher ziehen')}</b>
+            <b>{isPdf ? t('PDFs hierher ziehen') : t('.zip-, .rem- oder .md-Dateien hierher ziehen')}</b>
             <span>{t('oder klicken, um Dateien zu wählen')}</span>
             <input
               type="file"
               multiple
-              accept={isPdf ? '.pdf,application/pdf' : '.zip,.md,.markdown,.txt,.csv,image/*'}
+              accept={isPdf ? '.pdf,application/pdf' : '.zip,.rem,.md,.markdown,.txt,.csv,image/*'}
               className="visually-hidden"
               onChange={(e) => e.target.files && run([...e.target.files])}
               autoFocus

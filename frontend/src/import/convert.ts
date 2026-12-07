@@ -3,10 +3,11 @@
  *
  *   Notion   "Markdown & CSV" export (.zip, may contain more zips)
  *   Obsidian vault folder or .zip – [[links]] already match, ![[embeds]] are rewritten
- *   RemNote  Markdown export – its flashcard syntax is mapped to Synapse's
+ *   RemNote  .rem export (see remnote.ts) or Markdown export – its flashcard syntax is mapped to Synapse's
  *   Markdown any folder / zip of .md files (Bear, Logseq, Joplin, …)
  */
 import { unzipSync } from 'fflate'
+import { isRemExport, remnoteJson, tidyRemnoteMarkdown } from './remnote'
 
 export type Source = 'notion' | 'obsidian' | 'remnote' | 'markdown'
 
@@ -24,13 +25,13 @@ export interface ImportNote {
 const IMAGE = /\.(png|jpe?g|gif|webp|avif)$/i
 const utf8 = new TextDecoder()
 
-/** Unpacks zips (recursively – Notion splits big exports into nested zips). */
+/** Unpacks zips (recursively – Notion splits big exports into nested zips). A RemNote .rem is a zip too. */
 export function expand(files: InputFile[]): InputFile[] {
   const out: InputFile[] = []
   const walk = (f: InputFile, depth: number) => {
-    if (/\.zip$/i.test(f.path) && depth < 3) {
+    if (/\.(zip|rem)$/i.test(f.path) && depth < 3) {
       const entries = unzipSync(f.data)
-      const base = depth ? f.path.replace(/\.zip$/i, '') + '/' : ''
+      const base = depth ? f.path.replace(/\.(zip|rem)$/i, '') + '/' : ''
       for (const [name, data] of Object.entries(entries)) {
         if (name.endsWith('/') || name.startsWith('__MACOSX/')) continue
         walk({ path: base + name, data }, depth + 1)
@@ -142,9 +143,21 @@ export function prepare(source: Source, raw: InputFile[]): Prepared {
   const md: InputFile[] = []
   const csv: InputFile[] = []
   let skipped = 0
+  const remNotes: ImportNote[] = []
   for (const f of files) {
     const path = f.path.slice(strip)
     if (!path || /(^|\/)\.(obsidian|trash|git|synapse)(\/|$)/.test(path)) continue
+    if (/(^|\/)rem\.json$/i.test(f.path)) {
+      // RemNote's own export; its other files (account, settings) are not needed
+      try {
+        const json = JSON.parse(utf8.decode(f.data))
+        if (isRemExport(json)) remNotes.push(...remnoteJson(json))
+      } catch {
+        skipped++
+      }
+      continue
+    }
+    if (/\.json$/i.test(path) && files.some((g) => /(^|\/)rem\.json$/i.test(g.path))) continue
     if (/\.(md|markdown|txt)$/i.test(path)) md.push({ path, data: f.data })
     else if (/\.csv$/i.test(path) && source === 'notion') csv.push({ path, data: f.data })
     else if (IMAGE.test(path)) images.set(path, f.data)
@@ -158,7 +171,7 @@ export function prepare(source: Source, raw: InputFile[]): Prepared {
   const clean = (p: string) => (source === 'notion' ? p.split('/').map(cleanNotion).join('/') : p)
   const titleOfPath = (p: string) => clean(p).split('/').pop()!.replace(/(_all)?\.(md|markdown|txt|csv)$/i, '')
 
-  const notes: ImportNote[] = []
+  const notes: ImportNote[] = [...remNotes]
   for (const f of md) {
     const cleaned = clean(f.path)
     const dir = f.path.split('/').slice(0, -1).join('/')
@@ -175,7 +188,7 @@ export function prepare(source: Source, raw: InputFile[]): Prepared {
         return label && label !== t ? `[[${t}|${label}]]` : `[[${t}]]`
       })
     }
-    if (source === 'remnote') text = remnoteCards(text)
+    if (source === 'remnote') text = remnoteCards(tidyRemnoteMarkdown(text))
 
     // ![alt](relative/image.png) → marker the importer replaces with the upload URL
     text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (m, alt: string, target: string) => {

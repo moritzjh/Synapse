@@ -1473,11 +1473,19 @@ button.folder-big:hover { background: var(--bg-active); }
 
 /* ---------- AI panel ---------- */
 .ai-chip.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
-.scroll.with-ai { padding-right: 400px; }
+.scroll.with-ai { padding-right: var(--ai-w, 400px); }
 .ai-panel {
-  position: fixed; top: 0; right: 0; bottom: 0; width: 400px; z-index: 30; display: flex; flex-direction: column;
+  position: fixed; top: 0; right: 0; bottom: 0; width: var(--ai-w, 400px); z-index: 30; display: flex; flex-direction: column;
   background: var(--bg); border-left: 1px solid var(--border); box-shadow: -8px 0 24px rgba(15, 15, 15, 0.04);
 }
+.ai-resize {
+  position: absolute; top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; z-index: 1; touch-action: none;
+}
+.ai-resize::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background 0.15s;
+}
+.ai-resize:hover::after, .ai-resize.on::after, .ai-resize:focus-visible::after { background: var(--accent); }
+.ai-resize:focus-visible { outline: none; }
 .ai-panel header { display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px 16px; border-bottom: 1px solid var(--border); }
 .ai-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; margin-right: auto; }
 .ai-title .icon { color: var(--accent); }
@@ -1533,7 +1541,8 @@ button.folder-big:hover { background: var(--bg-active); }
 .explain-ai .md { background: var(--bg-subtle); border-radius: 10px; padding: 14px 18px; font-size: 14.5px; line-height: 1.6; }
 @media (max-width: 1100px) {
   .scroll.with-ai { padding-right: 0; }
-  .ai-panel { width: min(400px, 100vw); box-shadow: var(--shadow); }
+  .ai-panel { width: min(var(--ai-w, 400px), 100vw); box-shadow: var(--shadow); }
+  .ai-resize { display: none; }
 }
 
 /* AI inside the editor and the study view */

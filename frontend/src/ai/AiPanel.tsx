@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { Editor } from '@tiptap/react'
 import { api, semanticApi, titleOf, type NoteSummary } from '../api'
 import { Icon } from '../components/Icons'
@@ -185,6 +185,7 @@ export default function AiPanel({ ai, noteId, title, notes, editor, flush, reque
 
   return (
     <aside className="ai-panel" aria-label={t('KI-Assistent')}>
+      <PanelResizer />
       <header>
         <span className="ai-title"><Icon name="spark" /> {t('KI')}</span>
         <div className="seg" role="group" aria-label={t('Kontext')}>
@@ -328,4 +329,81 @@ function hostOf(url: string) {
   } catch {
     return url
   }
+}
+
+// ---------------------------------------------------------------- width
+
+const WIDTH_KEY = 'synapse.ai-width'
+const DEFAULT_WIDTH = 400
+const clampWidth = (w: number) => Math.round(Math.max(320, Math.min(w, Math.max(320, window.innerWidth - 640), 960)))
+const setWidth = (w: number) => document.documentElement.style.setProperty('--ai-w', `${clampWidth(w)}px`)
+
+/** The left edge of the panel: drag to make it wider, double-click for the default width. */
+function PanelResizer() {
+  const [dragging, setDragging] = useState(false)
+  useEffect(() => {
+    let saved = DEFAULT_WIDTH
+    try {
+      saved = Number(localStorage.getItem(WIDTH_KEY)) || DEFAULT_WIDTH
+    } catch {
+      /* storage unavailable */
+    }
+    setWidth(saved)
+    const onResize = () => setWidth(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ai-w')) || DEFAULT_WIDTH)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  const save = (w: number) => {
+    try {
+      localStorage.setItem(WIDTH_KEY, String(clampWidth(w)))
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    setDragging(true)
+    const move = (ev: PointerEvent) => setWidth(window.innerWidth - ev.clientX)
+    const up = (ev: PointerEvent) => {
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
+      setDragging(false)
+      save(window.innerWidth - ev.clientX)
+    }
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
+  }
+
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    const now = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ai-w')) || DEFAULT_WIDTH
+    const w = now + (e.key === 'ArrowLeft' ? 40 : -40)
+    setWidth(w)
+    save(w)
+  }
+
+  return (
+    <div
+      className={`ai-resize ${dragging ? 'on' : ''}`}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t('Breite ändern')}
+      title={t('Ziehen, um die Breite zu ändern (Doppelklick: Standard)')}
+      tabIndex={0}
+      onPointerDown={onPointerDown}
+      onDoubleClick={() => {
+        setWidth(DEFAULT_WIDTH)
+        save(DEFAULT_WIDTH)
+      }}
+      onKeyDown={onKeyDown}
+    />
+  )
 }

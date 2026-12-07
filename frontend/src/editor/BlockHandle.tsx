@@ -271,6 +271,8 @@ class HandleView {
 
   private onMove = (e: MouseEvent) => {
     if (this.dragging || this.menuHost || !this.editor.isEditable) return
+    // text is selected: the format menu is up and the handle would sit on top of it
+    if (!this.view.state.selection.empty) return this.hide()
     const r = this.view.dom.getBoundingClientRect()
     if (e.clientY < r.top || e.clientY > r.bottom || e.clientX > r.right + 20) return this.hide()
     const found = this.view.posAtCoords({ left: Math.min(Math.max(e.clientX, r.left + 24), r.right - 4), top: e.clientY })
