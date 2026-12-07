@@ -263,6 +263,9 @@ and embeddings are verified against the Hugging Face reference implementation.
 Issues, ideas and pull requests are very welcome, including bug reports with a sample note. For larger changes please open an
 issue first. The CI builds and tests the backend (`backend/build/synapse_tests`) and lints/builds the frontend.
 
+**Releasing:** the git tag is the version. `git tag v0.3.0 && git push origin v0.3.0` builds the desktop packages and the
+Docker image with that version and creates a draft release; publishing it makes the installed apps offer the update.
+
 ## License
 
 [MIT](LICENSE). Bundled third-party code: [cpp-httplib](https://github.com/yhirose/cpp-httplib) (MIT),

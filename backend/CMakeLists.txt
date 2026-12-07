@@ -8,6 +8,24 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 option(SYNAPSE_DESKTOP "Build the desktop app (native window, system web view)" OFF)
 
+# One version for everything (app, installer, packages): the git tag. CI passes
+# -DSYNAPSE_VERSION=<tag>; otherwise `git describe` gives e.g. 0.2.0-4-g1a2b3c4.
+set(SYNAPSE_VERSION "" CACHE STRING "Version shown in the app (default: from the latest git tag v*)")
+set(_version "${SYNAPSE_VERSION}")
+if(NOT _version)
+  find_package(Git QUIET)
+  if(GIT_FOUND)
+    execute_process(COMMAND ${GIT_EXECUTABLE} describe --tags --match "v[0-9]*"
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} OUTPUT_VARIABLE _version OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  endif()
+  if(NOT _version)
+    set(_version "0.0.0-dev")
+  endif()
+endif()
+string(REGEX REPLACE "^v" "" SYNAPSE_VERSION_STRING "${_version}")
+string(REGEX MATCH "^[0-9]+(\\.[0-9]+)*" SYNAPSE_VERSION_NUMBER "${SYNAPSE_VERSION_STRING}")
+message(STATUS "Synapse version: ${SYNAPSE_VERSION_STRING}")
+
 if(MSVC)
   add_compile_options(/utf-8 /EHsc /bigobj)
   add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
@@ -57,6 +75,7 @@ add_library(synapse_core STATIC
   third_party/md4c/md4c.c
 )
 target_include_directories(synapse_core PUBLIC src)
+target_compile_definitions(synapse_core PUBLIC SYNAPSE_VERSION=\"${SYNAPSE_VERSION_STRING}\")
 target_include_directories(synapse_core SYSTEM PUBLIC third_party ${ORT_DIR}/include)
 target_link_libraries(synapse_core PUBLIC SQLite::SQLite3 Threads::Threads ${ONNXRUNTIME_LIB})
 if(NOT MSVC)
@@ -90,6 +109,8 @@ if(SYNAPSE_DESKTOP)
     set_target_properties(synapse_desktop PROPERTIES
       OUTPUT_NAME Synapse
       MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/desktop/macos/Info.plist.in
+      MACOSX_BUNDLE_SHORT_VERSION_STRING ${SYNAPSE_VERSION_NUMBER}
+      MACOSX_BUNDLE_BUNDLE_VERSION ${SYNAPSE_VERSION_NUMBER}
       BUILD_RPATH "@executable_path/../Frameworks" INSTALL_RPATH "@executable_path/../Frameworks")
   elseif(UNIX)
     set_target_properties(synapse_desktop PROPERTIES OUTPUT_NAME synapse-desktop BUILD_RPATH ${ORT_DIR}/lib INSTALL_RPATH "$ORIGIN/../lib")

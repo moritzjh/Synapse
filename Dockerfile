@@ -23,7 +23,9 @@ WORKDIR /src
 COPY scripts/setup_onnxruntime.sh scripts/
 RUN ./scripts/setup_onnxruntime.sh
 COPY backend/ backend/
-RUN cmake -S backend -B backend/build -G Ninja -DSYNAPSE_ARCH_FLAGS= \
+# set by CI from the git tag; local builds show 0.0.0-dev
+ARG SYNAPSE_VERSION=0.0.0-dev
+RUN cmake -S backend -B backend/build -G Ninja -DSYNAPSE_ARCH_FLAGS= -DSYNAPSE_VERSION=${SYNAPSE_VERSION} \
     && cmake --build backend/build \
     && ./backend/build/synapse_tests
 

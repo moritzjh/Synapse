@@ -50,6 +50,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # tags, for the version of untagged builds
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -62,8 +64,10 @@ jobs:
       - name: Version
         id: v
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
-          else echo "version=$(grep -o '"[0-9.]*"' backend/src/version.hpp | tr -d '"')" >> "$GITHUB_OUTPUT"; fi
+          # the tag is the version (v0.3.0 → 0.3.0); other builds: 0.3.0-4-g1a2b3c4 (4 commits after v0.3.0)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF#refs/tags/v}"
+          else v="$(git describe --tags --match 'v[0-9]*' 2>/dev/null || echo 0.0.0-dev)"; v="${v#v}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
       - name: Linux dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libsqlite3-dev libwebkit2gtk-4.1-dev libgtk-3-dev patchelf
@@ -77,10 +81,10 @@ jobs:
         run: ./scripts/setup_onnxruntime.sh
       - name: Configure (Unix)
         if: runner.os != 'Windows'
-        run: cmake -S backend -B backend/build-desktop -G Ninja -DSYNAPSE_DESKTOP=ON -DSYNAPSE_ARCH_FLAGS= -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S backend -B backend/build-desktop -G Ninja -DSYNAPSE_DESKTOP=ON -DSYNAPSE_ARCH_FLAGS= -DCMAKE_BUILD_TYPE=Release -DSYNAPSE_VERSION=${{ steps.v.outputs.version }}
       - name: Configure (Windows)
         if: runner.os == 'Windows'
-        run: cmake -S backend -B backend/build-desktop -G "Visual Studio 17 2022" -A x64 -DSYNAPSE_DESKTOP=ON
+        run: cmake -S backend -B backend/build-desktop -G "Visual Studio 17 2022" -A x64 -DSYNAPSE_DESKTOP=ON -DSYNAPSE_VERSION=${{ steps.v.outputs.version }}
       - name: Build
         run: cmake --build backend/build-desktop --target synapse_desktop --config Release --parallel
       - name: Package

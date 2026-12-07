@@ -1,5 +1,5 @@
 ; Inno Setup script for the Windows installer (built in CI):
-;   iscc /DVersion=0.2.0 /DSource=path\to\Synapse backend\desktop\windows\installer.iss
+;   iscc /DVersion=0.3.0 /DSource=path\to\Synapse backend\desktop\windows\installer.iss
 #ifndef Version
   #define Version "0.0.0"
 #endif
