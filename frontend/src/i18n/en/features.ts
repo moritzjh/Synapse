@@ -202,7 +202,7 @@ export default {
   'Die heruntergeladene Datei ist beschädigt (Prüfsumme stimmt nicht). Bitte noch einmal versuchen.': 'The downloaded file is damaged (checksum mismatch). Please try again.',
   'Synapse darf in seinen Einstellungsordner nicht schreiben.': 'Synapse cannot write to its settings folder.',
   'Mitgeliefert · schnell, funktioniert gut für die meisten Notizen': 'Included · fast, works well for most notes',
-  'Genauer: trennt Themen deutlich besser, auch bei Code und kurzen Notizen · {n} MB Download, etwas langsamer': 'More accurate: separates topics much better, also for code and short notes · {n} MB download, a bit slower',
+  'Trennt Themen deutlich besser, auch bei Code und kurzen Notizen · {n} MB Download, etwas langsamer': 'Separates topics much better, also for code and short notes · {n} MB download, a bit slower',
   'Notizen verknüpfen': 'Linking notes',
   'Ein lokales KI-Modell erkennt, welche Notizen zusammengehören („Ähnlich“ und die Verbindungen im Graphen). Es läuft auf deinem Rechner, nichts wird gesendet.': 'A local AI model finds notes that belong together ("Similar" and the connections in the graph). It runs on your computer, nothing is sent.',
   'Standard': 'Standard',

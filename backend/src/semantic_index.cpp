@@ -46,10 +46,25 @@ void SemanticIndex::set_embedder(std::unique_ptr<Embedder> embedder) {
   build_index(e);
   if (!e) return;
   int64_t t = now_ms();
+  std::vector<int64_t> stale = store_.stale_embeddings(e->name());
+  // graph edges of the previous model: recompute them for the notes this model already
+  // knows, clear them for the others until they are embedded
+  std::vector<std::pair<int64_t, std::vector<float>>> known;
+  {
+    std::lock_guard lock(index_mu_);
+    known.assign(vectors_.begin(), vectors_.end());
+  }
+  for (const auto& [id, v] : known) {
+    Scored links;
+    for (const auto& [other, score] : knn(v, kLinksPerNote, id))
+      if (score >= e->link_threshold()) links.emplace_back(other, score);
+    store_.set_semantic_links(id, links);
+  }
+  for (int64_t id : stale) store_.set_semantic_links(id, {});
   size_t queued = 0;
   {
     std::lock_guard lock(queue_mu_);
-    for (int64_t id : store_.stale_embeddings(e->name())) queue_[id] = t;
+    for (int64_t id : stale) queue_[id] = t;
     queued = queue_.size();
   }
   queue_cv_.notify_all();

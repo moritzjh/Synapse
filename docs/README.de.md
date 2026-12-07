@@ -223,7 +223,13 @@ das Frontend selbst aus.
 | `SYNAPSE_STATIC`  | gebautes Frontend ausliefern                                    |
 
 `synapse.json` im Modellordner: `prefix`/`query_prefix` (für e5: `"passage: "`/`"query: "`),
-`max_tokens`, `link_threshold` (ab welcher Kosinus-Ähnlichkeit eine Kante entsteht).
+`max_tokens`, `max_windows`, `link_threshold` (ab welcher Kosinus-Ähnlichkeit eine Kante entsteht).
+
+**Genaueres Modell:** Unter Einstellungen → „Notizen verknüpfen“ lässt sich
+[paraphrase-multilingual-mpnet-base-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-mpnet-base-v2)
+(296 MB, int8) herunterladen. Es trennt Themen deutlich besser, auch bei Notizen mit viel Code. Der Download ist auf eine feste
+Revision festgelegt und wird per SHA-256 geprüft; er landet im Einstellungsordner unter `models/`. Der Vergleich der Modelle
+liegt in `scripts/model-eval` (GitHub Action „Model eval“).
 
 ## Markdown-Format der Spezialblöcke
 

@@ -163,7 +163,7 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 - Drawn like a map: one softly shaded region per folder, labels beside the notes, local graph around a note, filters, groups, time-lapse
 - **Knowledge view:** switch the colours from folders to *how well you know each note right now* (solid, fading, nearly forgotten, not studied yet), computed from your review history. One click studies the weakest note
 - **Time travel:** drag a slider to see that map on any day up to a year ahead, for example on exam day, either if you stop studying or with 15 or 30 minutes a day
-- **Semantic edges:** a local embedding model ([multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small), 100+ languages) connects similar notes, with no API key and nothing leaving your machine
+- **Semantic edges:** a local embedding model ([multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small), 100+ languages) connects similar notes, with no API key and nothing leaving your machine. A more accurate model ([paraphrase-multilingual-mpnet-base-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-mpnet-base-v2), 296 MB) can be downloaded in Settings → Linking notes; it separates topics much better, also for code-heavy notes (comparison: `scripts/model-eval`)
 - "Similar notes" next to every note and search by meaning
 
 **Yours**

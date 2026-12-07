@@ -70,7 +70,7 @@ export default function ModelSection() {
   const describe = (m: ModelInfo) =>
     m.builtin
       ? t('Mitgeliefert · schnell, funktioniert gut für die meisten Notizen')
-      : t('Genauer: trennt Themen deutlich besser, auch bei Code und kurzen Notizen · {n} MB Download, etwas langsamer', { n: mb(m.size) })
+      : t('Trennt Themen deutlich besser, auch bei Code und kurzen Notizen · {n} MB Download, etwas langsamer', { n: mb(m.size) })
 
   return (
     <section className="set-section">
