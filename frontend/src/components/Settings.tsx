@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import ModelSection from './ModelSection'
 import { Icon } from './Icons'
 import { lang, setLang, t } from '../i18n'
 import { checkForUpdate, type Release, type UpdateInfo } from '../update'
@@ -58,6 +59,7 @@ export default function Settings({ onImport }: { onImport: () => void }) {
         <VaultSection data={data} />
         <AiSection data={data} onSaved={setData} />
         <StudySection data={data} onSaved={setData} />
+        <ModelSection />
         <section className="set-section">
           <h2>{t('Sprache')}</h2>
           <div className="seg">

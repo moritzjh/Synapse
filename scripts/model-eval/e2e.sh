@@ -18,11 +18,6 @@ api localhost:8099/api/semantic/models; echo
 api -X POST localhost:8099/api/semantic/models/$ID/use >/dev/null
 for i in $(seq 300); do api localhost:8099/api/status | grep -q '"pending":0' && break; sleep 1; done
 api localhost:8099/api/status; echo
-api localhost:8099/api/notes | python3 -c '
-import json, sys, urllib.request
-for n in json.load(sys.stdin):
-    sim = json.load(urllib.request.urlopen(f"http://localhost:8099/api/notes/{n[\"id\"]}/similar"))
-    print(f"{n[\"title\"]:24s} →", ", ".join(f"{s[\"title\"]} {s.get(\"score\", 0):.2f}" for s in sim))
-'
+python3 "$ROOT/scripts/model-eval/similar.py" 8099
 # switching back must work too
 api -X POST localhost:8099/api/semantic/models/builtin/use >/dev/null 2>&1 || echo "(no builtin model in this run)"
