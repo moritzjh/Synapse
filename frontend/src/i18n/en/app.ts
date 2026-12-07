@@ -36,8 +36,9 @@ export default {
   'Neuer Ordner daneben': 'New folder alongside',
   'Lokaler Graph': 'Local graph',
   'Nach oben verschieben': 'Move to top level',
-  '{model} · {n} indexiert': '{model} · {n} indexed',
-  'Kein Embedding-Modell': 'No embedding model',
+  'Notizen werden verknüpft … {n} übrig': 'Linking notes … {n} left',
+  'Seitenleiste einblenden (Strg+\\)': 'Show sidebar (Ctrl+\\)',
+  'Seitenleiste ausblenden (Strg+\\)': 'Hide sidebar (Ctrl+\\)',
   'Vault: {path}': 'Vault: {path}',
   Sprache: 'Language',
 

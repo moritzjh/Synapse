@@ -24,6 +24,15 @@ interface Hit extends SearchHit {
 }
 
 const EXPANDED_KEY = 'synapse.expanded'
+const COLLAPSED_KEY = 'synapse.sidebar-collapsed'
+
+function loadCollapsed(): boolean {
+  try {
+    return localStorage.getItem(COLLAPSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 function loadExpanded(): Set<string> {
   try {
@@ -41,6 +50,7 @@ export default function Sidebar({ tree, view, due, status, onNavigate, onCreateN
   const [menu, setMenu] = useState<{ node: TreeNode; x: number; y: number } | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const [picker, setPicker] = useState<{ key: string; x: number; y: number } | null>(null)
+  const [collapsed, setCollapsed] = useState(loadCollapsed)
   const nodes = useMemo(() => buildTree(tree), [tree])
   const selected = view.kind === 'note' ? view.id : null
   const selectedFolder = view.kind === 'folder' ? view.path : null
@@ -52,6 +62,26 @@ export default function Sidebar({ tree, view, due, status, onNavigate, onCreateN
       /* private mode */
     }
   }, [expanded])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0')
+    } catch {
+      /* private mode */
+    }
+  }, [collapsed])
+
+  // Ctrl/Cmd+\ shows or hides the sidebar
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
+        e.preventDefault()
+        setCollapsed((c) => !c)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   // Reveal the open note or folder in the tree.
   useEffect(() => {
@@ -259,10 +289,43 @@ export default function Sidebar({ tree, view, due, status, onNavigate, onCreateN
     </button>
   )
 
+  const toggleLabel = collapsed ? t('Seitenleiste einblenden (Strg+\\)') : t('Seitenleiste ausblenden (Strg+\\)')
+  const indexing = status?.semantic.enabled && status.semantic.pending > 0
+
+  if (collapsed) {
+    const railItem = (kind: 'graph' | 'review' | 'exams' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'gear', label: string, badge?: number) => (
+      <button className={`rail-item ${view.kind === kind ? 'active' : ''}`} title={label} onClick={() => onNavigate({ kind } as View)}>
+        <Icon name={icon} />
+        {!!badge && <span className="rail-badge">{badge > 99 ? '99+' : badge}</span>}
+      </button>
+    )
+    return (
+      <aside className="sidebar rail">
+        <button className="rail-item" title={toggleLabel} onClick={() => setCollapsed(false)}>
+          <Icon name="sidebar" />
+        </button>
+        <button className="rail-item" title={t('Suchen')} onClick={() => setCollapsed(false)}>
+          <Icon name="search" />
+        </button>
+        {railItem('review', 'cards', t('Lernen'), due)}
+        {railItem('exams', 'calendar', t('Prüfungen'))}
+        {railItem('graph', 'graph', t('Graph'))}
+        <button className="rail-item" title={t('Neue Notiz')} onClick={() => onCreateNote()}>
+          <Icon name="plus" />
+        </button>
+        <span className="rail-spacer" />
+        {railItem('settings', 'gear', t('Einstellungen'))}
+      </aside>
+    )
+  }
+
   return (
     <aside className="sidebar">
       <div className="brand">
         <span className="brand-dot" /> Synapse
+        <button className="icon-btn brand-toggle" title={toggleLabel} onClick={() => setCollapsed(true)}>
+          <Icon name="sidebar" />
+        </button>
       </div>
       <label className="side-search">
         <Icon name="search" />
@@ -272,7 +335,6 @@ export default function Sidebar({ tree, view, due, status, onNavigate, onCreateN
         {nav('review', 'cards', t('Lernen'), due)}
         {nav('exams', 'calendar', t('Prüfungen'))}
         {nav('graph', 'graph', t('Graph'))}
-        {nav('settings', 'gear', t('Einstellungen'))}
       </nav>
 
       <div className={`side-section ${dropTarget === '' ? 'drop' : ''}`} {...dropProps('')}>
@@ -354,18 +416,29 @@ export default function Sidebar({ tree, view, due, status, onNavigate, onCreateN
         </div>
       )}
 
-      <div className="side-footer" title={status?.vault}>
-        {status?.semantic.enabled
-          ? t('{model} · {n} indexiert', { model: status.semantic.model, n: status.semantic.indexed })
-          : t('Kein Embedding-Modell')}
-        <br />
-        {status && t('Vault: {path}', { path: status.vault.split('/').slice(-2).join('/') })}
-        <div className="lang-switch" title={t('Sprache')}>
-          {(['de', 'en'] as const).map((l) => (
-            <button key={l} className={lang === l ? 'on' : ''} onClick={() => lang !== l && setLang(l)}>
-              {l.toUpperCase()}
-            </button>
-          ))}
+      <div className="side-footer">
+        {indexing && (
+          <div className="side-status" title={status?.semantic.model}>
+            <span className="side-status-dot" />
+            {t('Notizen werden verknüpft … {n} übrig', { n: status!.semantic.pending })}
+          </div>
+        )}
+        <div className="side-footer-row">
+          <button
+            className={`nav-item side-settings ${view.kind === 'settings' ? 'active' : ''}`}
+            title={status ? t('Vault: {path}', { path: status.vault }) : undefined}
+            onClick={() => onNavigate({ kind: 'settings' })}
+          >
+            <Icon name="gear" />
+            {t('Einstellungen')}
+          </button>
+          <div className="lang-switch" title={t('Sprache')}>
+            {(['de', 'en'] as const).map((l) => (
+              <button key={l} className={lang === l ? 'on' : ''} onClick={() => lang !== l && setLang(l)}>
+                {l.toUpperCase()}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </aside>

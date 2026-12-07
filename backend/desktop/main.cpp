@@ -69,6 +69,20 @@ std::string first_model(const fs::path& models) {
   return "";
 }
 
+#if defined(_WIN32)
+// The title bar and the taskbar take the window's icons, not the .exe's: set both sizes
+// from the icon resource (1, see synapse.rc).
+void set_window_icon(void* window) {
+  HINSTANCE inst = GetModuleHandleW(nullptr);
+  auto load = [&](int w, int h) { return static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, w, h, LR_DEFAULTCOLOR)); };
+  HWND hwnd = static_cast<HWND>(window);
+  if (HICON small = load(GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON)))
+    SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(small));
+  if (HICON big = load(GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON)))
+    SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big));
+}
+#endif
+
 void open_external(const std::string& url) {
   if (url.rfind("http://", 0) != 0 && url.rfind("https://", 0) != 0 && url.rfind("mailto:", 0) != 0) return;
 #if defined(_WIN32)
@@ -137,6 +151,9 @@ int run() {
   {
     webview::webview w(std::getenv("SYNAPSE_DEVTOOLS") != nullptr, nullptr);
     w.set_title("Synapse");
+#if defined(_WIN32)
+    if (auto hwnd = w.window(); hwnd.ok()) set_window_icon(hwnd.value());
+#endif
     w.set_size(1320, 860, WEBVIEW_HINT_NONE);
     w.set_size(720, 480, WEBVIEW_HINT_MIN);
     w.init("window.__SYNAPSE_DESKTOP__ = true;");

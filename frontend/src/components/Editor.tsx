@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, cardApi, extractWikilinks, semanticApi, titleOf, type Card, type Exam, type Neighbor, type Note, type NoteSummary, type Tree } from '../api'
 import RichEditor, { toDoc, type Doc } from '../editor/RichEditor'
 import { Icon } from './Icons'
@@ -365,28 +365,25 @@ export default function NotePage(props: Props) {
         {source === null && (links.length > 0 || backlinks.length > 0 || similar.length > 0 || cards.length > 0) && (
           <div className="connections">
             {links.length > 0 && (
-              <section>
-                <h4>{t('Verlinkt')}</h4>
+              <ConnSection id="links" title={t('Verlinkt')} count={links.length}>
                 <div className="conn-list">
                   {links.map((l) => (
                     <button key={l} onClick={() => flush().then(() => onOpenLink(l))}>{l}</button>
                   ))}
                 </div>
-              </section>
+              </ConnSection>
             )}
             {backlinks.length > 0 && (
-              <section>
-                <h4>{t('Erwähnt in')}</h4>
+              <ConnSection id="backlinks" title={t('Erwähnt in')} count={backlinks.length}>
                 <div className="conn-list">
                   {backlinks.map((b) => (
                     <button key={b.id} onClick={() => onOpenNote(b.id)}>{titleOf(b.title)}</button>
                   ))}
                 </div>
-              </section>
+              </ConnSection>
             )}
             {similar.length > 0 && (
-              <section>
-                <h4>{t('Ähnlich')}</h4>
+              <ConnSection id="similar" title={t('Ähnlich')} count={Math.min(similar.length, 6)}>
                 <div className="conn-list">
                   {similar.slice(0, 6).map((s) => (
                     <button key={s.id} onClick={() => onOpenNote(s.id)}>
@@ -394,11 +391,10 @@ export default function NotePage(props: Props) {
                     </button>
                   ))}
                 </div>
-              </section>
+              </ConnSection>
             )}
             {cards.length > 0 && (
-              <section>
-                <h4>{t('Karteikarten')}</h4>
+              <ConnSection id="cards" title={t('Karteikarten')} count={cards.length} closedByDefault>
                 <div className="card-rows">
                   {cards.map((c) => (
                     <div key={c.id}>
@@ -407,12 +403,47 @@ export default function NotePage(props: Props) {
                     </div>
                   ))}
                 </div>
-              </section>
+              </ConnSection>
             )}
           </div>
         )}
       </div>
     </div>
+  )
+}
+
+const CONN_KEY = 'synapse.connections'
+
+/** Which sections below a note are open; remembered for all notes. */
+function loadConnState(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(CONN_KEY) ?? '{}')
+  } catch {
+    return {}
+  }
+}
+
+function ConnSection({ id, title, count, closedByDefault, children }: { id: string; title: string; count: number; closedByDefault?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(() => loadConnState()[id] ?? !closedByDefault)
+  const toggle = () => {
+    setOpen(!open)
+    try {
+      localStorage.setItem(CONN_KEY, JSON.stringify({ ...loadConnState(), [id]: !open }))
+    } catch {
+      /* private mode */
+    }
+  }
+  return (
+    <section className={open ? 'open' : ''}>
+      <h4>
+        <button className="conn-toggle" aria-expanded={open} onClick={toggle}>
+          <Icon name="chevron" />
+          {title}
+          <span className="conn-count">{count}</span>
+        </button>
+      </h4>
+      {open && children}
+    </section>
   )
 }
 

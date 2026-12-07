@@ -1,0 +1,27 @@
+// Generated into the build directory by CMake (version from the git tag).
+#include <winver.h>
+
+1 ICON "@SYNAPSE_ICO@"
+// IDI_APPLICATION: the window class icon that webview loads
+32512 ICON "@SYNAPSE_ICO@"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION @SYNAPSE_RC_VERSION@
+PRODUCTVERSION @SYNAPSE_RC_VERSION@
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "CompanyName", "Synapse"
+      VALUE "FileDescription", "Synapse"
+      VALUE "ProductName", "Synapse"
+      VALUE "FileVersion", "@SYNAPSE_VERSION_STRING@"
+      VALUE "ProductVersion", "@SYNAPSE_VERSION_STRING@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
