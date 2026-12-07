@@ -112,7 +112,7 @@ bool is_cjk(char32_t cp) {
 // normalizers/processors inside "Sequence" wrappers).
 const json* find_type(const json& node, std::string_view type) {
   if (node.is_object()) {
-    if (node.contains("type") && node["type"] == type) return &node;
+    if (auto t = node.find("type"); t != node.end() && t->is_string() && t->get_ref<const std::string&>() == type) return &node;
     for (const auto& [_, v] : node.items())
       if (const json* f = find_type(v, type)) return f;
   } else if (node.is_array()) {

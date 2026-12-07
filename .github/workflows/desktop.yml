@@ -42,7 +42,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-22.04
-          - os: macos-14
+          - os: macos-15
           - os: windows-2022
     runs-on: ${{ matrix.os }}
     defaults:
@@ -96,7 +96,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get install -y ./dist-desktop/*.deb xvfb
-          HOME="$(mktemp -d)" xvfb-run -a sh -c 'synapse-desktop & sleep 10; curl -fsS localhost:47110/api/status; kill %1'
+          HOME="$(mktemp -d)" xvfb-run -a sh -c 'synapse-desktop & pid=$!; sleep 10; curl -fsS localhost:47110/api/status; rc=$?; kill $pid; exit $rc'
       - uses: actions/upload-artifact@v4
         with:
           name: synapse-${{ runner.os }}
