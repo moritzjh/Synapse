@@ -213,7 +213,9 @@ function FormatMenu({ editor, ai }: { editor: Editor; ai: EditorAi | null }) {
     <BubbleMenu
       editor={editor}
       pluginKey="formatMenu"
-      options={{ onHide: () => { setAsking(false); setTypeOpen(false) } }}
+      // starts where the selection starts (like Notion) and stays inside the window instead of
+      // sliding under the sidebar when the selection is short or near the left edge
+      options={{ placement: 'top-start', shift: { padding: 12 }, flip: { padding: 12 }, onHide: () => { setAsking(false); setTypeOpen(false) } }}
       shouldShow={({ editor: e, from, to }) =>
         from !== to &&
         !(e.state.selection instanceof NodeSelection) && // a whole block picked via the handle

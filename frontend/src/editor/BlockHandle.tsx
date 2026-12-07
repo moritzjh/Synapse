@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Extension, type Editor } from '@tiptap/core'
-import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
+import { NodeSelection, Plugin, PluginKey, Selection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { t } from '../i18n'
@@ -46,6 +46,26 @@ function textPosIn(block: Block): number | null {
     }
   })
   return found
+}
+
+const LISTS = new Set(['bulletList', 'orderedList', 'taskList'])
+
+/**
+ * Where a block ends, including what belongs to it: a list card ("Key phases >>" with the
+ * answers as a list right below) moves, duplicates and deletes together with its list.
+ */
+function blockEnd(state: EditorState, b: Block): number {
+  const end = b.pos + b.node.nodeSize
+  if (b.node.type.name !== 'paragraph' || !/(>>|::)\s*$/.test(b.node.textContent)) return end
+  const next = state.doc.resolve(end).nodeAfter
+  return next && LISTS.has(next.type.name) ? end + next.nodeSize : end
+}
+
+/** Puts the cursor at the start of the block instead of leaving it highlighted. */
+function collapseTo(view: EditorView, pos: number) {
+  const { doc } = view.state
+  const sel = Selection.near(doc.resolve(Math.max(0, Math.min(pos, doc.content.size))), 1)
+  view.dispatch(view.state.tr.setSelection(sel))
 }
 
 export type Target = 'text' | 'h1' | 'h2' | 'h3' | 'bullet' | 'ordered' | 'task' | 'toggle' | 'quote' | 'callout' | 'code'
@@ -128,24 +148,40 @@ export function applyTarget(chain: ReturnType<Editor['chain']>, target: Target) 
 }
 
 function duplicate(editor: Editor, b: Block) {
-  editor.view.dispatch(editor.state.tr.insert(b.pos + b.node.nodeSize, b.node))
+  const end = blockEnd(editor.state, b)
+  editor.view.dispatch(editor.state.tr.insert(end, editor.state.doc.slice(b.pos, end).content))
 }
 
 function remove(editor: Editor, b: Block) {
-  editor.view.dispatch(editor.state.tr.delete(b.pos, b.pos + b.node.nodeSize))
+  editor.view.dispatch(editor.state.tr.delete(b.pos, blockEnd(editor.state, b)))
   editor.commands.focus()
 }
 
 function move(editor: Editor, b: Block, dir: -1 | 1) {
   const { state } = editor
-  const $pos = state.doc.resolve(b.pos)
-  const index = $pos.index()
-  const sibling = $pos.parent.maybeChild(index + dir)
-  if (!sibling) return
-  const tr = state.tr.delete(b.pos, b.pos + b.node.nodeSize)
-  const to = dir < 0 ? b.pos - sibling.nodeSize : b.pos + sibling.nodeSize
-  tr.insert(to, b.node)
-  tr.setSelection(NodeSelection.create(tr.doc, to))
+  const end = blockEnd(state, b)
+  const content = state.doc.slice(b.pos, end).content
+  const tr = state.tr.delete(b.pos, end)
+  let at: number
+  if (dir > 0) {
+    // jump over the next block, a list card together with its list
+    const next = state.doc.resolve(end).nodeAfter
+    if (!next) return
+    const after = blockAt(editor.view, end + 1)
+    const over = after && after.pos === end ? blockEnd(state, after) - end : next.nodeSize
+    at = b.pos + over
+  } else {
+    const prev = state.doc.resolve(b.pos).nodeBefore
+    if (!prev) return
+    at = b.pos - prev.nodeSize
+    // the list right above may be the answers of the card before it
+    if (LISTS.has(prev.type.name) && !LIST_ITEMS.has(b.node.type.name)) {
+      const card = state.doc.resolve(at).nodeBefore
+      if (card?.type.name === 'paragraph' && /(>>|::)\s*$/.test(card.textContent)) at -= card.nodeSize
+    }
+  }
+  tr.insert(at, content)
+  tr.setSelection(Selection.near(tr.doc.resolve(at + 1), 1))
   editor.view.dispatch(tr.scrollIntoView())
 }
 
@@ -260,6 +296,9 @@ class HandleView {
       this.dragging = false
       // ProseMirror only clears this for drags that started inside the editor
       setTimeout(() => (this.view.dragging = null), 50)
+      // the moved block should not stay highlighted (and keep the format menu up)
+      const sel = this.view.state.selection
+      if (!sel.empty) collapseTo(this.view, sel.from + 1)
       this.hide()
     })
 
@@ -271,8 +310,6 @@ class HandleView {
 
   private onMove = (e: MouseEvent) => {
     if (this.dragging || this.menuHost || !this.editor.isEditable) return
-    // text is selected: the format menu is up and the handle would sit on top of it
-    if (!this.view.state.selection.empty) return this.hide()
     const r = this.view.dom.getBoundingClientRect()
     if (e.clientY < r.top || e.clientY > r.bottom || e.clientX > r.right + 20) return this.hide()
     const found = this.view.posAtCoords({ left: Math.min(Math.max(e.clientX, r.left + 24), r.right - 4), top: e.clientY })
@@ -311,6 +348,13 @@ class HandleView {
     const isItem = LIST_ITEMS.has(b.node.type.name)
     this.el.style.left = `${rect.left - (isItem ? 22 : 0) - 50}px`
     this.el.style.top = `${mid - 12}px`
+    // never on top of the format menu (it shows while text is selected)
+    const bubble = document.querySelector('.bubble')?.getBoundingClientRect()
+    if (bubble && bubble.width) {
+      const left = rect.left - (isItem ? 22 : 0) - 50
+      const overlaps = left < bubble.right && left + 48 > bubble.left && mid - 12 < bubble.bottom && mid + 12 > bubble.top
+      if (overlaps) return this.hide()
+    }
     this.el.classList.add('visible')
   }
 
@@ -341,8 +385,9 @@ class HandleView {
     if (!b || !e.dataTransfer) return
     this.dragging = true
     const { view } = this
+    const end = blockEnd(view.state, b)
     view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, b.pos)))
-    const slice = view.state.selection.content()
+    const slice = end === b.pos + b.node.nodeSize ? view.state.selection.content() : view.state.doc.slice(b.pos, end)
     // Only a private type: the block can be dropped inside the editor (ProseMirror reads view.dragging),
     // but not as stray text into the title field or another app.
     e.dataTransfer.clearData()
@@ -350,7 +395,9 @@ class HandleView {
     e.dataTransfer.effectAllowed = 'move'
     const blockDom = view.nodeDOM(b.pos) as HTMLElement | null
     if (blockDom) e.dataTransfer.setDragImage(blockDom, 0, 0)
-    view.dragging = { slice, move: true }
+    // `node.replace` is what ProseMirror calls to remove the original on drop: the whole range
+    const range = { replace: (tr: Transaction) => tr.delete(b.pos, end) }
+    view.dragging = { slice, move: true, node: range } as unknown as typeof view.dragging
   }
 
   private openMenu() {
@@ -372,6 +419,8 @@ class HandleView {
     const host = this.menuHost
     this.menuRoot = null
     this.menuHost = null
+    if (root && this.view.state.selection instanceof NodeSelection && !this.view.state.selection.node.isAtom)
+      collapseTo(this.view, this.view.state.selection.from + 1)
     setTimeout(() => {
       root?.unmount()
       host?.remove()
