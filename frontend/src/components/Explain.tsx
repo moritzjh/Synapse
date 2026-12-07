@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { explainApi, titleOf, type ExplainOutline, type ExplainResult, type NoteSummary } from '../api'
+import { api, explainApi, titleOf, type ExplainOutline, type ExplainResult, type NoteSummary } from '../api'
 import { locale, t } from '../i18n'
 import { Icon } from './Icons'
 import MathText from './MathText'
+import { chat, useAi, type AiConfig } from '../ai/client'
+import Markdown from '../ai/Markdown'
+import { BASE_SYSTEM, EXPLAIN_FEEDBACK } from '../ai/prompts'
 
 interface Props {
   note: NoteSummary
@@ -113,6 +116,7 @@ export default function Explain({ note, onOpenNote, onStudy }: Props) {
               <Icon name="cards" /> {t('Karten lernen')}
             </button>
           </div>
+          <AiFeedback noteId={note.id} title={title} text={text} />
           <details className="explain-own">
             <summary>{t('Dein Text')}</summary>
             <p>{text}</p>
@@ -163,6 +167,44 @@ export default function Explain({ note, onOpenNote, onStudy }: Props) {
         )}
         {error && <p className="error-text">{error}</p>}
       </div>
+    </div>
+  )
+}
+
+/** Optional second opinion from the user's AI: what was wrong, not only what was missing. */
+function AiFeedback({ noteId, title, text }: { noteId: number; title: string; text: string }) {
+  const ai = useAi()
+  if (!ai) return null
+  return <AiFeedbackInner ai={ai} noteId={noteId} title={title} text={text} />
+}
+
+function AiFeedbackInner({ ai, noteId, title, text }: { ai: AiConfig; noteId: number; title: string; text: string }) {
+  const [answer, setAnswer] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const run = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const md = (await api.getMarkdown(noteId)).markdown.slice(0, 60_000)
+      const prompt = `<note title="${title.replace(/"/g, "'")}">\n${md}\n</note>\n\n<explanation>\n${text}\n</explanation>\n\n${EXPLAIN_FEEDBACK}`
+      await chat(ai, { system: BASE_SYSTEM(), messages: [{ role: 'user', content: prompt }] }, setAnswer)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="explain-ai">
+      {!answer && !busy && (
+        <button className="btn" onClick={run}>
+          <Icon name="spark" /> {t('KI-Feedback: Was war falsch?')}
+        </button>
+      )}
+      {busy && !answer && <p className="muted">{t('Denkt nach…')}</p>}
+      {answer && <Markdown text={answer} />}
+      {error && <p className="error-text">{error}</p>}
     </div>
   )
 }

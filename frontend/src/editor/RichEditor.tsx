@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
 import { NodeSelection } from '@tiptap/pm/state'
@@ -38,6 +38,8 @@ interface Props {
   onCreateSubpage: (title: string) => Promise<{ id: number; title: string }>
   getNotes: () => NoteSummary[]
   getTitle?: () => string
+  /** Gives the page access to the editor (AI answers are inserted through it). */
+  onReady?: (editor: Editor | null) => void
 }
 
 export default function RichEditor(props: Props) {
@@ -109,6 +111,10 @@ export default function RichEditor(props: Props) {
   })
   const editorRef = useRef<Editor | null>(null)
   editorRef.current = editor
+  useEffect(() => {
+    cb.current.onReady?.(editor)
+    return () => cb.current.onReady?.(null)
+  }, [editor])
 
   if (!editor) return null
   return (

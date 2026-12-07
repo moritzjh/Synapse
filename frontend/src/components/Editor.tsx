@@ -4,6 +4,9 @@ import RichEditor, { toDoc, type Doc } from '../editor/RichEditor'
 import { Icon } from './Icons'
 import Crumbs from './Crumbs'
 import { t } from '../i18n'
+import type { Editor as TiptapEditor } from '@tiptap/react'
+import { useAi } from '../ai/client'
+import AiPanel from '../ai/AiPanel'
 
 interface Props {
   noteId: number
@@ -35,6 +38,9 @@ export default function NotePage(props: Props) {
   const [similar, setSimilar] = useState<Neighbor[]>([])
   const [cards, setCards] = useState<Card[]>([])
   const [source, setSource] = useState<string | null>(null) // raw Markdown mode
+  const ai = useAi()
+  const [aiOpen, setAiOpen] = useState(false)
+  const editorInstance = useRef<TiptapEditor | null>(null)
   const pending = useRef<{ title: string; doc?: Doc; markdown?: string } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const savedAt = useRef(0)
@@ -156,7 +162,19 @@ export default function NotePage(props: Props) {
   const days = (d: number) => Math.ceil((d - Date.now()) / 86_400_000)
 
   return (
-    <div className="scroll">
+    <div className={`scroll ${ai && aiOpen && source === null ? 'with-ai' : ''}`}>
+      {ai && aiOpen && source === null && (
+        <AiPanel
+          ai={ai}
+          noteId={noteId}
+          title={title}
+          notes={notes}
+          getEditor={() => editorInstance.current}
+          flush={flush}
+          onClose={() => setAiOpen(false)}
+          onOpenLink={(l) => flush().then(() => onOpenLink(l))}
+        />
+      )}
       <div className="note-top">
         <Crumbs
           folder={folder}
@@ -173,6 +191,11 @@ export default function NotePage(props: Props) {
         {text.trim().length > 40 && (
           <button className="study-chip" title={t('Notiz verdecken und aus dem Kopf erklären')} onClick={() => flush().then(() => props.onExplain())}>
             <Icon name="edit" /> {t('Erklären')}
+          </button>
+        )}
+        {ai && source === null && (
+          <button className={`study-chip ai-chip ${aiOpen ? 'on' : ''}`} title={t('KI-Assistent: zusammenfassen, erklären, Karten erstellen')} onClick={() => setAiOpen((o) => !o)}>
+            <Icon name="spark" /> {t('KI')}
           </button>
         )}
         <button className={`icon-btn ${source !== null ? 'on' : ''}`} title={t('Markdown-Quelltext')} onClick={toggleSource}>
@@ -247,6 +270,7 @@ export default function NotePage(props: Props) {
               onOpenNote(id)
             }}
             onCreateSubpage={(t) => propsRef.current.onCreateSubpage(t)}
+            onReady={(ed) => (editorInstance.current = ed)}
             onChange={(d) => {
               latestDoc.current = d
               setText(docText(d))
