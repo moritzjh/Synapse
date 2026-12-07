@@ -44,7 +44,7 @@ Package: synapse
 Version: $VERSION
 Architecture: $ARCH
 Maintainer: Synapse <noreply@github.com>
-Depends: libwebkit2gtk-4.1-0, libgtk-3-0, libsqlite3-0
+Depends: libwebkit2gtk-4.1-0, libgtk-3-0, libsqlite3-0, libcurl4 | libcurl4t64
 Section: education
 Priority: optional
 Homepage: https://github.com/moritzjh/Synapse

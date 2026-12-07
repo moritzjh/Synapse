@@ -3,7 +3,7 @@ import { Icon } from './Icons'
 import { lang, setLang, t } from '../i18n'
 import { checkForUpdate, type Release, type UpdateInfo } from '../update'
 import { UpdateActions } from './UpdateBanner'
-import { chat, isReady, PROVIDERS, resolved, setAiConfig, type AiConfig, type Provider } from '../ai/client'
+import { chat, isReady, PROVIDERS, setAiConfig, type AiConfig, type Provider } from '../ai/client'
 
 interface SettingsData {
   version: string
@@ -207,26 +207,33 @@ function FolderBrowser({ start, value, onChange }: { start: string; value: strin
 const PROVIDER_ORDER: Provider[] = ['anthropic', 'openai', 'gemini', 'openrouter', 'mistral', 'ollama', 'custom']
 
 function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: SettingsData) => void }) {
-  const [cfg, setCfg] = useState<AiConfig>(data.ai)
-  const [showKey, setShowKey] = useState(false)
+  const [cfg, setCfg] = useState({ provider: data.ai.provider, model: data.ai.model, base_url: data.ai.base_url })
+  const [newKey, setNewKey] = useState('') // write-only: the saved key is never sent to the browser
   const [state, setState] = useState<{ kind: 'idle' | 'saved' | 'testing' | 'ok' | 'error'; msg?: string }>({ kind: 'idle' })
   const info = cfg.provider ? PROVIDERS[cfg.provider] : null
-  const dirty = JSON.stringify(cfg) !== JSON.stringify(data.ai)
+  const providerChanged = cfg.provider !== data.ai.provider
+  // a key belongs to its provider: switching providers without a new key drops the old one
+  const hasKey = data.ai.has_key && !providerChanged
+  const dirty = providerChanged || cfg.model !== data.ai.model || cfg.base_url !== data.ai.base_url || !!newKey.trim()
+  const ready = isReady({ ...cfg, has_key: hasKey || !!newKey.trim(), key_hint: '' })
 
-  const set = (patch: Partial<AiConfig>) => {
+  const set = (patch: Partial<typeof cfg>) => {
     setCfg((c) => ({ ...c, ...patch }))
     setState({ kind: 'idle' })
   }
-  const persist = async (next = cfg) => {
-    const res = await save({ ai: next })
+  const persist = async (patch: object) => {
+    const res = await save({ ai: patch })
     onSaved(res)
     setAiConfig(res.ai)
-    setState({ kind: 'saved' })
+    setNewKey('')
+    return res
   }
+  const saveAll = () => persist({ ...cfg, key: newKey, ...(providerChanged && !newKey.trim() ? { clear_key: true } : {}) })
   const test = async () => {
     setState({ kind: 'testing' })
     try {
-      const reply = await chat(cfg, { system: 'You are a connection test.', messages: [{ role: 'user', content: 'Reply with the single word OK.' }], maxTokens: 400 }, () => {})
+      if (dirty) await saveAll()
+      const reply = await chat({ system: 'You are a connection test.', messages: [{ role: 'user', content: 'Reply with the single word OK.' }], maxTokens: 400 }, () => {})
       setState({ kind: 'ok', msg: reply.trim().slice(0, 60) })
     } catch (e) {
       setState({ kind: 'error', msg: (e as Error).message })
@@ -237,7 +244,7 @@ function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Setting
     <section className="set-section">
       <h2>{t('KI-Assistent')} <span className="opt-tag">{t('optional')}</span></h2>
       <p className="muted">
-        {t('Mit eigenem API-Schlüssel kann eine KI Notizen zusammenfassen, erklären, Karteikarten und Prüfungsfragen erstellen und Fragen über alle Notizen beantworten. Ohne Schlüssel bleibt alles lokal und die KI-Knöpfe sind ausgeblendet.')}
+        {t('Mit eigenem API-Schlüssel hilft eine KI direkt beim Lernen: Antworten für Karteikarten vorschlagen, Karten und markierten Text erklären, Fragen zur Notiz beantworten und die Notiz auf Wunsch überarbeiten. Ohne Schlüssel bleibt alles lokal und es gibt keine KI-Knöpfe.')}
       </p>
       <div className="set-grid">
         <label className="field">
@@ -259,10 +266,23 @@ function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Setting
           <label className="field wide">
             {t('API-Schlüssel')}
             <span className="key-row">
-              <input className="text-input grow" type={showKey ? 'text' : 'password'} value={cfg.key} autoComplete="off" spellCheck={false} placeholder={info.needsKey ? '' : t('falls nötig')} onChange={(e) => set({ key: e.target.value })} />
-              <button className="btn ghost" type="button" onClick={() => setShowKey((s) => !s)}>{showKey ? t('Verbergen') : t('Zeigen')}</button>
+              <input
+                className="text-input grow"
+                type="password"
+                value={newKey}
+                autoComplete="new-password"
+                spellCheck={false}
+                placeholder={hasKey ? t('Gespeichert (endet auf {hint}) – zum Ersetzen neuen einfügen', { hint: data.ai.key_hint || '••••' }) : info.needsKey ? t('Schlüssel einfügen') : t('falls nötig')}
+                onChange={(e) => { setNewKey(e.target.value); setState({ kind: 'idle' }) }}
+              />
+              {hasKey && (
+                <button className="btn ghost" type="button" onClick={() => persist({ clear_key: true }).then(() => setState({ kind: 'saved' }))}>{t('Entfernen')}</button>
+              )}
             </span>
-            {info.keyUrl && <a className="small" href={info.keyUrl} target="_blank" rel="noreferrer">{t('Schlüssel erstellen →')}</a>}
+            <span className="muted small">
+              {t('Wird verschlüsselt gespeichert und nie wieder angezeigt.')}{' '}
+              {info.keyUrl && <a href={info.keyUrl} target="_blank" rel="noreferrer">{t('Schlüssel erstellen →')}</a>}
+            </span>
           </label>
         )}
         {info && (cfg.provider === 'custom' || cfg.provider === 'ollama' || cfg.base_url) && (
@@ -272,12 +292,20 @@ function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Setting
           </label>
         )}
       </div>
-      {cfg.provider === 'ollama' && <p className="muted small">{t('Läuft komplett auf deinem Rechner. Modell vorher laden: ollama pull {model}', { model: resolved(cfg).model })}</p>}
+      {cfg.provider === 'ollama' && <p className="muted small">{t('Läuft komplett auf deinem Rechner. Modell vorher laden: ollama pull {model}', { model: cfg.model || info?.model || '' })}</p>}
       <div className="set-row">
-        <button className="btn primary" disabled={!dirty} onClick={() => persist().catch((e) => setState({ kind: 'error', msg: (e as Error).message }))}>{t('Speichern')}</button>
-        {isReady(cfg) && <button className="btn" disabled={state.kind === 'testing'} onClick={test}>{state.kind === 'testing' ? t('Teste…') : t('Verbindung testen')}</button>}
+        <button className="btn primary" disabled={!dirty} onClick={() => saveAll().then(() => setState({ kind: 'saved' })).catch((e) => setState({ kind: 'error', msg: (e as Error).message }))}>{t('Speichern')}</button>
+        {ready && <button className="btn" disabled={state.kind === 'testing'} onClick={test}>{state.kind === 'testing' ? t('Teste…') : t('Verbindung testen')}</button>}
         {data.ai.provider && (
-          <button className="btn ghost danger" onClick={() => { const off = { provider: '' as const, base_url: '', model: '', key: '' }; setCfg(off); persist(off) }}>{t('KI ausschalten')}</button>
+          <button
+            className="btn ghost danger"
+            onClick={() => {
+              setCfg({ provider: '', base_url: '', model: '' })
+              persist(null as unknown as object).then(() => setState({ kind: 'saved' }))
+            }}
+          >
+            {t('KI ausschalten')}
+          </button>
         )}
         <span className={`set-state ${state.kind}`}>
           {state.kind === 'saved' && t('Gespeichert')}
@@ -285,7 +313,7 @@ function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Setting
           {state.kind === 'error' && state.msg}
         </span>
       </div>
-      <p className="muted small">{t('Der Schlüssel liegt nur in deiner lokalen Einstellungsdatei. Anfragen gehen direkt von deinem Browser zum Anbieter, mit dem Text der Notiz, die du gerade nutzt.')}</p>
+      <p className="muted small">{t('Anfragen gehen über Synapse direkt zum gewählten Anbieter, mit dem Text, um den es gerade geht (die Notiz oder Karte). Sonst wird nichts gesendet.')}</p>
     </section>
   )
 }

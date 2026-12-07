@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { cardApi, type Card, type Exam, type Mask, type ReviewStats } from '../api'
+import { api, cardApi, titleOf, type Card, type Exam, type Mask, type ReviewStats } from '../api'
+import { chat, useAi } from '../ai/client'
+import Markdown from '../ai/Markdown'
+import { explainCard } from '../ai/prompts'
 import { Icon } from './Icons'
 import MathText from './MathText'
 import { locale, t } from '../i18n'
@@ -217,6 +220,7 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
               </header>
 
               <CardBody card={card} revealed={revealed} allRevealed={allRevealed} reveal={reveal} />
+              {allRevealed && card.kind !== 'occlusion' && <CardExplain key={card.id} card={card} onOpenNote={onOpenNote} />}
             </article>
           </div>
 
@@ -380,6 +384,55 @@ function Summary({ ratings, examName, onAgain }: { ratings: Rating[]; examName?:
         ))}
       </div>
       <button className="reveal-btn" onClick={onAgain}>{t('Nach neuen Karten suchen')}</button>
+    </div>
+  )
+}
+
+/** The answer side as text, for the AI. */
+function answerText(card: Card): { front: string; back: string } {
+  if (card.kind === 'cloze') {
+    const segs = card.data.segments ?? []
+    return {
+      front: segs.map((s) => ('cloze' in s ? '[…]' : s.text)).join(''),
+      back: segs.map((s) => ('cloze' in s ? `**${s.cloze}**` : s.text)).join(''),
+    }
+  }
+  if (card.kind === 'list') return { front: card.front, back: (card.data.items ?? []).map((i) => `- ${i}`).join('\n') }
+  return { front: card.front, back: card.data.back ?? '' }
+}
+
+/** "Explain" after the answer is shown – only with an AI set up. */
+function CardExplain({ card, onOpenNote }: { card: Card; onOpenNote: (id: number) => void }) {
+  const ai = useAi()
+  const [text, setText] = useState('')
+  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle')
+  const [error, setError] = useState('')
+  if (!ai) return null
+  const run = async () => {
+    setState('busy')
+    try {
+      const md = await api.getMarkdown(card.note_id).then((n) => n.markdown).catch(() => '')
+      const { front, back } = answerText(card)
+      await chat(explainCard(front, back, titleOf(card.note_title), md), setText)
+      setState('done')
+    } catch (e) {
+      setError((e as Error).message)
+      setState('error')
+    }
+  }
+  if (state === 'idle')
+    return (
+      <div className="fc-explain">
+        <button className="link-btn ai-explain-btn" onClick={run} title={t('Warum ist das so? Die KI erklärt die Antwort mit der Notiz als Kontext.')}>
+          ✦ {t('Erklären')}
+        </button>
+      </div>
+    )
+  return (
+    <div className="fc-explain open">
+      {state === 'busy' && !text && <p className="muted ai-thinking">{t('Denkt nach…')}</p>}
+      {text && <Markdown text={text} onLink={() => onOpenNote(card.note_id)} />}
+      {state === 'error' && <p className="error-text">{error}</p>}
     </div>
   )
 }

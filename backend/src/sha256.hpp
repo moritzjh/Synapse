@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -11,7 +12,8 @@ class Sha256 {
  public:
   Sha256();
   void update(const void* data, size_t len);
-  std::string hex();  // finishes the hash
+  std::array<uint8_t, 32> digest();  // finishes the hash
+  std::string hex();                 // finishes the hash
 
   static std::string of(std::string_view data);
   // Empty string if the file cannot be read.

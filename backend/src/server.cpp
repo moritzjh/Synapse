@@ -16,6 +16,8 @@
 #include "note_store.hpp"
 #include "semantic_index.hpp"
 #include "service.hpp"
+#include "ai.hpp"
+#include "secrets.hpp"
 #include "settings.hpp"
 #include "vault.hpp"
 #include "version.hpp"
@@ -183,6 +185,21 @@ int SynapseServer::wait_until_ready() {
 
 bool SynapseServer::serve_once(bool& restart) {
   Settings settings(opts_.settings_file);
+  const fs::path config_dir = opts_.settings_file.parent_path();
+  // Keys saved by 0.2 and earlier were plain text: encrypt them now.
+  {
+    json s = settings.get();
+    if (s.contains("ai") && s["ai"].is_object() && s["ai"].contains("key") && s["ai"]["key"].is_string()) {
+      std::string key = s["ai"]["key"];
+      if (!key.empty() && !secrets::is_sealed(key)) {
+        try {
+          settings.update({{"ai", {{"key", secrets::seal(key, config_dir)}, {"key_hint", key.size() > 8 ? key.substr(key.size() - 4) : ""}}}});
+        } catch (const std::exception& e) {
+          std::cerr << "could not encrypt the saved AI key: " << e.what() << "\n";
+        }
+      }
+    }
+  }
   const json initial = settings.get();
 
   // Vault + database: explicit options win. Otherwise the vault comes from the
@@ -276,8 +293,13 @@ bool SynapseServer::serve_once(bool& restart) {
         {"vault",
          {{"path", paths::str(fs::absolute(vault_dir))}, {"locked", locked}, {"recent", s.value("recent_vaults", json::array())}}},
         {"study", {{"new_cards_per_day", study.new_cards_per_day}, {"desired_retention", study.desired_retention}}},
+        // the key itself never leaves the server, only whether one is saved
         {"ai",
-         {{"provider", str(ai, "provider")}, {"base_url", str(ai, "base_url")}, {"model", str(ai, "model")}, {"key", str(ai, "key")}}},
+         {{"provider", str(ai, "provider")},
+          {"base_url", str(ai, "base_url")},
+          {"model", str(ai, "model")},
+          {"has_key", !str(ai, "key").empty()},
+          {"key_hint", str(ai, "key_hint")}}},
         {"update",
          {{"install", opts_.install},
           {"platform", kPlatform},
@@ -318,6 +340,22 @@ bool SynapseServer::serve_once(bool& restart) {
             throw ServiceError(400, std::string("ai.") + k + " must be a short string");
           next[k] = ai[k];
         }
+        // the key is write-only: a new one replaces the saved one (encrypted), "" keeps it
+        if (next.contains("key")) {
+          std::string key = next["key"];
+          key.erase(0, key.find_first_not_of(" \t\r\n"));
+          key.erase(key.find_last_not_of(" \t\r\n") + 1);
+          if (key.empty()) {
+            next.erase("key");
+          } else {
+            next["key"] = secrets::seal(key, config_dir);
+            next["key_hint"] = key.size() > 8 ? key.substr(key.size() - 4) : "";
+          }
+        }
+        if (ai.value("clear_key", false)) {
+          next["key"] = nullptr;
+          next["key_hint"] = nullptr;
+        }
         patch["ai"] = next;
       }
     }
@@ -351,6 +389,47 @@ bool SynapseServer::serve_once(bool& restart) {
         std::this_thread::sleep_for(std::chrono::milliseconds(300));
         request_restart();
       }).detach();
+  });
+
+  // ---- AI: the browser sends the prompt, the server adds the key and streams the answer ----
+  // Response: one JSON object per line – {"text": "..."} pieces, then {"done": true} or {"error": "..."}.
+  srv.Post("/api/ai/chat", [&](Req req, Res res) {
+    json body = parse_body(req);
+    json ai_set = settings.get().value("ai", json::object());
+    if (!ai_set.is_object()) ai_set = json::object();
+    ai::Config cfg{str(ai_set, "provider"), str(ai_set, "base_url"), str(ai_set, "model"), ""};
+    if (cfg.provider.empty()) throw ServiceError(409, "no AI provider is set up");
+    std::string sealed = str(ai_set, "key");
+    if (!sealed.empty()) {
+      try {
+        cfg.key = secrets::open(sealed, config_dir);
+      } catch (const std::exception&) {
+        throw ServiceError(409, "the saved API key cannot be read anymore (secret.key changed) – please enter it again");
+      }
+    }
+    ai::Request r;
+    r.system = body.value("system", "");
+    r.max_tokens = std::clamp(body.value("max_tokens", 4096), 64, 32000);
+    if (!body.contains("messages") || !body["messages"].is_array() || body["messages"].empty())
+      throw ServiceError(400, "messages must be a non-empty array");
+    r.messages = json::array();
+    for (const auto& m : body["messages"]) {
+      if (!m.is_object() || !m.contains("content") || !m["content"].is_string()) throw ServiceError(400, "each message needs a string content");
+      std::string role = m.value("role", "user");
+      if (role != "user" && role != "assistant") throw ServiceError(400, "role must be user or assistant");
+      r.messages.push_back({{"role", role}, {"content", m["content"]}});
+    }
+    res.set_header("Cache-Control", "no-store");
+    res.set_chunked_content_provider("application/x-ndjson", [cfg, r](size_t, httplib::DataSink& sink) {
+      auto line = [&](const json& j) {
+        std::string l = j.dump() + "\n";
+        return sink.write(l.data(), l.size());
+      };
+      std::string err = ai::chat(cfg, r, [&](const std::string& text) { return line({{"text", text}}); });
+      line(err.empty() ? json{{"done", true}} : json{{"error", err}});
+      sink.done();
+      return true;
+    });
   });
 
   // Folder browser for picking a vault (only where the vault can be switched).

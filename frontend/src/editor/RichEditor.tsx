@@ -21,6 +21,7 @@ import { BlockBackspace, CardTyping, CaretMargin } from './typing'
 import { BlockFormula, InlineFormula, closeMathEditor, editMath, katexOptions } from './Math'
 import { BlockHandle, TARGETS, applyTarget, type Target } from './BlockHandle'
 import type { Doc } from './doc'
+import { AiCardFill, type CardToFill } from './aiCard'
 import { t } from '../i18n'
 
 // translated placeholders for empty list items and quotes (see index.css)
@@ -40,12 +41,24 @@ interface Props {
   getTitle?: () => string
   /** Gives the page access to the editor (AI answers are inserted through it). */
   onReady?: (editor: Editor | null) => void
+  /** Set only when an AI is configured: adds the AI buttons. */
+  ai?: EditorAi | null
+}
+
+export interface EditorAi {
+  /** write the answer of an unanswered "Question >>" line */
+  fillCard: (editor: Editor, card: CardToFill) => void
+  /** explain the selected text in the AI panel */
+  explain: (text: string) => void
+  /** rewrite the selection following an instruction, live in place */
+  rewrite: (editor: Editor, range: { from: number; to: number }, text: string, instruction: string) => void
 }
 
 export default function RichEditor(props: Props) {
   // Extensions are created once; route callbacks through a ref so they stay current.
   const cb = useRef(props)
   cb.current = props
+  const editorRef = useRef<Editor | null>(null) // declared first: extensions read it while the editor is created
 
   const editor = useEditor({
     extensions: [
@@ -87,6 +100,12 @@ export default function RichEditor(props: Props) {
         getNotes: () => cb.current.getNotes(),
         getSelfTitle: () => cb.current.getTitle?.() ?? '',
       }),
+      AiCardFill.configure({
+        onFill: () => {
+          const ai = cb.current.ai
+          return ai && editorRef.current ? (card) => ai.fillCard(editorRef.current!, card) : null
+        },
+      }),
       SlashCommands.configure({ createSubpage: (t) => cb.current.onCreateSubpage(t) }),
       WikilinkSuggest.configure({ getTitles: () => cb.current.getNotes().map((n) => n.title) }),
     ],
@@ -109,7 +128,6 @@ export default function RichEditor(props: Props) {
     onUpdate: ({ editor }) => cb.current.onChange(editor.getJSON() as Doc),
     onDestroy: () => closeMathEditor(),
   })
-  const editorRef = useRef<Editor | null>(null)
   editorRef.current = editor
   useEffect(() => {
     cb.current.onReady?.(editor)
@@ -119,7 +137,7 @@ export default function RichEditor(props: Props) {
   if (!editor) return null
   return (
     <>
-      <FormatMenu editor={editor} />
+      <FormatMenu editor={editor} ai={props.ai ?? null} />
       <TableMenu editor={editor} />
       <EditorContent editor={editor} />
     </>
@@ -127,8 +145,21 @@ export default function RichEditor(props: Props) {
 }
 
 /** Appears above selected text – the only formatting chrome in the UI. */
-function FormatMenu({ editor }: { editor: Editor }) {
+function FormatMenu({ editor, ai }: { editor: Editor; ai: EditorAi | null }) {
   const [typeOpen, setTypeOpen] = useState(false)
+  const [asking, setAsking] = useState(false) // the "Change…" instruction field is open
+  const [instruction, setInstruction] = useState('')
+  const selected = () => {
+    const { from, to } = editor.state.selection
+    return { from, to, text: editor.state.doc.textBetween(from, to, '\n') }
+  }
+  const rewrite = (how: string) => {
+    if (!ai || !how.trim()) return
+    const { from, to, text } = selected()
+    ai.rewrite(editor, { from, to }, text, how.trim())
+    setAsking(false)
+    setInstruction('')
+  }
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -182,6 +213,7 @@ function FormatMenu({ editor }: { editor: Editor }) {
     <BubbleMenu
       editor={editor}
       pluginKey="formatMenu"
+      options={{ onHide: () => { setAsking(false); setTypeOpen(false) } }}
       shouldShow={({ editor: e, from, to }) =>
         from !== to &&
         !(e.state.selection instanceof NodeSelection) && // a whole block picked via the handle
@@ -216,6 +248,37 @@ function FormatMenu({ editor }: { editor: Editor }) {
         <span className="sep" />
         <Btn title={t('Als Lücke abdecken {{ }}')} run={cloze}>{t('Lücke')}</Btn>
         <Btn title={t('Zeile zur Karteikarte machen: Auswahl wird zur Antwort')} run={toCard}>{t('Karte')}</Btn>
+        {ai && (
+          <>
+            <span className="sep" />
+            <Btn title={t('Markierten Text von der KI erklären lassen')} run={() => ai.explain(selected().text)}>
+              <span className="ai-spark">✦</span> {t('Erklären')}
+            </Btn>
+            <Btn on={asking} title={t('Markierten Text von der KI ändern lassen')} run={() => setAsking((a) => !a)}>
+              {t('Ändern…')}
+            </Btn>
+          </>
+        )}
+        {ai && asking && (
+          <div className="bubble-ask">
+            <input
+              autoFocus
+              value={instruction}
+              placeholder={t('Was soll die KI ändern? z. B. kürzer, als Liste')}
+              onChange={(e) => setInstruction(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  rewrite(instruction)
+                }
+                if (e.key === 'Escape') setAsking(false)
+              }}
+            />
+            {[t('Kürzer'), t('Einfacher'), t('Als Liste'), t('Karteikarten daraus')].map((p) => (
+              <Btn key={p} title={p} run={() => rewrite(p)}>{p}</Btn>
+            ))}
+          </div>
+        )}
       </div>
     </BubbleMenu>
   )

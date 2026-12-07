@@ -26,7 +26,7 @@ jobs:
         run: ./scripts/download_model.sh e5q
       - name: Check that the model links related notes
         run: |
-          sudo apt-get update && sudo apt-get install -y cmake ninja-build libsqlite3-dev
+          sudo apt-get update && sudo apt-get install -y cmake ninja-build libsqlite3-dev libcurl4-openssl-dev
           ./scripts/setup_onnxruntime.sh
           cmake -S backend -B backend/build -G Ninja -DSYNAPSE_ARCH_FLAGS= && cmake --build backend/build --target synapse
           ./scripts/smoke_model.sh models/multilingual-e5-small-q8 backend/build/synapse
@@ -70,7 +70,7 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - name: Linux dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libsqlite3-dev libwebkit2gtk-4.1-dev libgtk-3-dev patchelf
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libsqlite3-dev libcurl4-openssl-dev libwebkit2gtk-4.1-dev libgtk-3-dev patchelf
       - name: macOS dependencies
         if: runner.os == 'macOS'
         run: brew install ninja

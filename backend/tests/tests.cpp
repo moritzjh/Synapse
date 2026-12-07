@@ -14,6 +14,7 @@
 #include "markdown.hpp"
 #include "service.hpp"
 #include "sha256.hpp"
+#include "secrets.hpp"
 #include "wikilinks.hpp"
 
 namespace {
@@ -331,7 +332,47 @@ static void test_sha256() {
   CHECK(Sha256::of(million) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
 }
 
+static std::string hex(std::string_view s) {
+  static const char* d = "0123456789abcdef";
+  std::string o;
+  for (unsigned char c : s) o += {d[c >> 4], d[c & 15]};
+  return o;
+}
+
+static void test_secrets() {
+  namespace fs = std::filesystem;
+  using namespace secrets;
+  auto mac = hmac_sha256("Jefe", "what do ya want for nothing?");  // RFC 4231 case 2
+  CHECK(hex(std::string_view(reinterpret_cast<const char*>(mac.data()), 32)) == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+  std::string key;
+  for (int i = 0; i < 32; i++) key += static_cast<char>(i);
+  std::string nonce("\0\0\0\0\0\0\0\x4a\0\0\0\0", 12);  // RFC 8439 2.4.2
+  std::string ct = chacha20(key, nonce, 1, "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.");
+  CHECK(hex(ct.substr(0, 16)) == "6e2e359a2568f98041ba0728dd0d6981");
+  CHECK(hex(ct.substr(ct.size() - 2)) == "874d");
+  CHECK(base64_decode(base64_encode("ab")) == "ab" && base64_encode("abc") == "YWJj" && base64_encode("a") == "YQ==");
+
+  fs::path dir = fs::temp_directory_path() / ("synapse-secrets-" + std::to_string(::getpid()));
+  fs::remove_all(dir);
+  std::string sealed = seal("sk-test-1234", dir);
+  CHECK(is_sealed(sealed) && sealed.find("sk-test") == std::string::npos);
+  CHECK(open(sealed, dir) == "sk-test-1234");
+  CHECK(seal("sk-test-1234", dir) != sealed);  // fresh nonce every time
+  std::string bad = sealed;
+  bad[bad.size() - 5] = bad[bad.size() - 5] == 'A' ? 'B' : 'A';
+  bool threw = false;
+  try {
+    open(bad, dir);
+  } catch (const std::exception&) {
+    threw = true;
+  }
+  CHECK(threw);
+  CHECK((fs::status(dir / "secret.key").permissions() & fs::perms::group_all) == fs::perms::none);
+  fs::remove_all(dir);
+}
+
 int main() {
+  test_secrets();
   test_sha256();
   test_wikilinks();
   test_plain_text();

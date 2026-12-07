@@ -5,8 +5,11 @@ import { Icon } from './Icons'
 import Crumbs from './Crumbs'
 import { t } from '../i18n'
 import type { Editor as TiptapEditor } from '@tiptap/react'
-import { useAi } from '../ai/client'
-import AiPanel from '../ai/AiPanel'
+import { chat, useAi } from '../ai/client'
+import AiPanel, { type AiRequest } from '../ai/AiPanel'
+import { cardAnswer, editSelection } from '../ai/prompts'
+import { markdownToDoc, separateCards } from '../ai/edits'
+import type { EditorAi } from '../editor/RichEditor'
 
 interface Props {
   noteId: number
@@ -40,7 +43,11 @@ export default function NotePage(props: Props) {
   const [source, setSource] = useState<string | null>(null) // raw Markdown mode
   const ai = useAi()
   const [aiOpen, setAiOpen] = useState(false)
+  const [aiRequest, setAiRequest] = useState<AiRequest | null>(null)
+  const [aiWorking, setAiWorking] = useState(false) // writing a card answer or rewriting a selection
+  const [aiError, setAiError] = useState<string | null>(null)
   const editorInstance = useRef<TiptapEditor | null>(null)
+  const [editorObj, setEditorObj] = useState<TiptapEditor | null>(null)
   const pending = useRef<{ title: string; doc?: Doc; markdown?: string } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const savedAt = useRef(0)
@@ -154,6 +161,75 @@ export default function NotePage(props: Props) {
     }
   }
 
+  /**
+   * Streams AI text into the editor at `at` (kept up to date while the user keeps typing)
+   * and returns the final position range of what was written.
+   */
+  const streamInto = async (ed: TiptapEditor, start: number, req: Parameters<typeof chat>[0], oneLine: boolean) => {
+    let at = start
+    let written = ''
+    const track = ({ transaction }: { transaction: import('@tiptap/pm/state').Transaction }) => {
+      at = transaction.mapping.map(at, -1)
+    }
+    ed.on('transaction', track)
+    try {
+      const full = await chat(req, (text) => {
+        const clean = text.replace(oneLine ? /\s*\n+\s*/g : /\n+/g, ' ').replace(/^\s+/, '')
+        if (clean.length <= written.length || !clean.startsWith(written)) return
+        ed.view.dispatch(ed.state.tr.insertText(clean.slice(written.length), at + written.length))
+        written = clean
+      })
+      return { from: at, to: at + written.length, full }
+    } finally {
+      ed.off('transaction', track)
+    }
+  }
+
+  const runAi = async (job: () => Promise<void>) => {
+    if (aiWorking) return
+    setAiWorking(true)
+    setAiError(null)
+    try {
+      await flush()
+      await job()
+    } catch (e) {
+      setAiError((e as Error).message)
+    } finally {
+      setAiWorking(false)
+    }
+  }
+
+  const editorAi: EditorAi | null = ai
+    ? {
+        fillCard: (ed, card) =>
+          runAi(async () => {
+            const md = (await api.getMarkdown(noteId)).markdown
+            let at = card.pos
+            if (ed.state.doc.textBetween(at - 1, at) !== ' ') {
+              ed.view.dispatch(ed.state.tr.insertText(' ', at))
+              at += 1
+            }
+            await streamInto(ed, at, cardAnswer(titleOf(title), md, card.question, card.sep), true)
+          }),
+        explain: (text) => {
+          if (!text.trim()) return
+          setAiOpen(true)
+          setAiRequest({ prompt: t('Erkläre mir die markierte Stelle verständlich, mit einem Beispiel.'), label: t('Erkläre die Markierung'), nonce: Date.now() })
+        },
+        rewrite: (ed, range, text, instruction) =>
+          runAi(async () => {
+            const md = (await api.getMarkdown(noteId)).markdown
+            ed.view.dispatch(ed.state.tr.delete(range.from, range.to))
+            const out = await streamInto(ed, range.from, editSelection(titleOf(title), md, text, instruction), false)
+            // the streamed plain text becomes real blocks (lists, cards, math) once complete
+            type Node = { type: string; content?: Node[] }
+            const parsed = ((await markdownToDoc(separateCards(out.full.trim()))).content ?? []) as Node[]
+            const single = parsed.length === 1 && parsed[0].type === 'paragraph'
+            ed.chain().insertContentAt({ from: out.from, to: out.to }, single ? (parsed[0].content ?? []) : parsed).run()
+          }),
+      }
+    : null
+
   if (!doc) return <div className="scroll" />
 
   const links = extractWikilinks(text)
@@ -169,8 +245,9 @@ export default function NotePage(props: Props) {
           noteId={noteId}
           title={title}
           notes={notes}
-          getEditor={() => editorInstance.current}
+          editor={editorObj}
           flush={flush}
+          request={aiRequest}
           onClose={() => setAiOpen(false)}
           onOpenLink={(l) => flush().then(() => onOpenLink(l))}
         />
@@ -182,6 +259,8 @@ export default function NotePage(props: Props) {
           onFolder={(p) => flush().then(() => props.onOpenFolder(p))}
           onNote={(id) => flush().then(() => onOpenNote(id))}
         />
+        {aiWorking && <span className="save-state ai-working">✦ {t('KI schreibt…')}</span>}
+        {aiError && <button className="save-state error-text" title={t('Ausblenden')} onClick={() => setAiError(null)}>{aiError}</button>}
         <span className="save-state">{status === 'saved' ? '' : status === 'saving' ? t('Speichert…') : status === 'error' ? t('Nicht gespeichert – neuer Versuch…') : t('Bearbeitet')}</span>
         {cards.length > 0 && self?.path && (
           <button className="study-chip" title={t('Karten dieser Notiz lernen')} onClick={() => flush().then(() => props.onStudy(self.path, titleOf(title)))}>
@@ -194,7 +273,7 @@ export default function NotePage(props: Props) {
           </button>
         )}
         {ai && source === null && (
-          <button className={`study-chip ai-chip ${aiOpen ? 'on' : ''}`} title={t('KI-Assistent: zusammenfassen, erklären, Karten erstellen')} onClick={() => setAiOpen((o) => !o)}>
+          <button className={`study-chip ai-chip ${aiOpen ? 'on' : ''}`} title={t('KI-Chat zu dieser Notiz: fragen, erklären lassen, ändern lassen')} onClick={() => setAiOpen((o) => !o)}>
             <Icon name="spark" /> {t('KI')}
           </button>
         )}
@@ -270,7 +349,11 @@ export default function NotePage(props: Props) {
               onOpenNote(id)
             }}
             onCreateSubpage={(t) => propsRef.current.onCreateSubpage(t)}
-            onReady={(ed) => (editorInstance.current = ed)}
+            onReady={(ed) => {
+              editorInstance.current = ed
+              setEditorObj(ed)
+            }}
+            ai={editorAi}
             onChange={(d) => {
               latestDoc.current = d
               setText(docText(d))

@@ -38,6 +38,24 @@ endif()
 
 find_package(Threads REQUIRED)
 find_package(SQLite3)
+
+# libcurl talks to the AI providers (HTTPS). Linux and macOS have it; on
+# Windows it is built with the system TLS (Schannel), no OpenSSL needed.
+if(WIN32)
+  include(FetchContent)
+  foreach(opt BUILD_CURL_EXE BUILD_SHARED_LIBS BUILD_TESTING BUILD_LIBCURL_DOCS BUILD_MISC_DOCS ENABLE_CURL_MANUAL
+              CURL_USE_LIBPSL CURL_USE_LIBSSH2 CURL_ZLIB CURL_BROTLI CURL_ZSTD USE_NGHTTP2 USE_LIBIDN2 CURL_USE_OPENSSL)
+    set(${opt} OFF CACHE BOOL "" FORCE)
+  endforeach()
+  set(BUILD_STATIC_LIBS ON CACHE BOOL "" FORCE)
+  set(CURL_USE_SCHANNEL ON CACHE BOOL "" FORCE)
+  set(HTTP_ONLY ON CACHE BOOL "" FORCE)
+  set(CURL_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
+  FetchContent_Declare(curl URL https://github.com/curl/curl/releases/download/curl-8_11_1/curl-8.11.1.tar.gz)
+  FetchContent_MakeAvailable(curl)
+else()
+  find_package(CURL REQUIRED)
+endif()
 if(NOT SQLite3_FOUND)
   # Windows has no system SQLite: build the amalgamation (with FTS5)
   include(FetchContent)
@@ -71,18 +89,20 @@ add_library(synapse_core STATIC
   src/explain.cpp
   src/settings.cpp
   src/sha256.cpp
+  src/secrets.cpp
+  src/ai.cpp
   src/server.cpp
   third_party/md4c/md4c.c
 )
 target_include_directories(synapse_core PUBLIC src)
 target_compile_definitions(synapse_core PUBLIC SYNAPSE_VERSION=\"${SYNAPSE_VERSION_STRING}\")
 target_include_directories(synapse_core SYSTEM PUBLIC third_party ${ORT_DIR}/include)
-target_link_libraries(synapse_core PUBLIC SQLite::SQLite3 Threads::Threads ${ONNXRUNTIME_LIB})
+target_link_libraries(synapse_core PUBLIC SQLite::SQLite3 Threads::Threads CURL::libcurl ${ONNXRUNTIME_LIB})
 if(NOT MSVC)
   target_compile_options(synapse_core PRIVATE -Wall -Wextra)
 endif()
 if(WIN32)
-  target_link_libraries(synapse_core PUBLIC ws2_32)
+  target_link_libraries(synapse_core PUBLIC ws2_32 crypt32)
 endif()
 set_target_properties(synapse_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

@@ -3,7 +3,7 @@ import { api, explainApi, titleOf, type ExplainOutline, type ExplainResult, type
 import { locale, t } from '../i18n'
 import { Icon } from './Icons'
 import MathText from './MathText'
-import { chat, useAi, type AiConfig } from '../ai/client'
+import { chat, useAi } from '../ai/client'
 import Markdown from '../ai/Markdown'
 import { BASE_SYSTEM, EXPLAIN_FEEDBACK } from '../ai/prompts'
 
@@ -175,10 +175,10 @@ export default function Explain({ note, onOpenNote, onStudy }: Props) {
 function AiFeedback({ noteId, title, text }: { noteId: number; title: string; text: string }) {
   const ai = useAi()
   if (!ai) return null
-  return <AiFeedbackInner ai={ai} noteId={noteId} title={title} text={text} />
+  return <AiFeedbackInner noteId={noteId} title={title} text={text} />
 }
 
-function AiFeedbackInner({ ai, noteId, title, text }: { ai: AiConfig; noteId: number; title: string; text: string }) {
+function AiFeedbackInner({ noteId, title, text }: { noteId: number; title: string; text: string }) {
   const [answer, setAnswer] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -188,7 +188,7 @@ function AiFeedbackInner({ ai, noteId, title, text }: { ai: AiConfig; noteId: nu
     try {
       const md = (await api.getMarkdown(noteId)).markdown.slice(0, 60_000)
       const prompt = `<note title="${title.replace(/"/g, "'")}">\n${md}\n</note>\n\n<explanation>\n${text}\n</explanation>\n\n${EXPLAIN_FEEDBACK}`
-      await chat(ai, { system: BASE_SYSTEM(), messages: [{ role: 'user', content: prompt }] }, setAnswer)
+      await chat({ system: BASE_SYSTEM(), messages: [{ role: 'user', content: prompt }] }, setAnswer)
     } catch (e) {
       setError((e as Error).message)
     } finally {

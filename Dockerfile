@@ -17,7 +17,7 @@ RUN npm run build
 # ---- backend ----
 FROM ubuntu:24.04 AS backend
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      build-essential cmake ninja-build libsqlite3-dev curl ca-certificates unzip \
+      build-essential cmake ninja-build libsqlite3-dev libcurl4-openssl-dev curl ca-certificates unzip \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY scripts/setup_onnxruntime.sh scripts/
@@ -44,7 +44,7 @@ LABEL org.opencontainers.image.title="Synapse" \
       org.opencontainers.image.description="Notes + flashcards + knowledge graph. Local-first, Markdown vault, local AI links, MCP server." \
       org.opencontainers.image.source="https://github.com/moritzjh/Synapse" \
       org.opencontainers.image.licenses="MIT"
-RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-0 curl ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-0 libcurl4t64 curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=backend /src/backend/third_party/onnxruntime/lib/ /usr/local/lib/
 RUN ldconfig
