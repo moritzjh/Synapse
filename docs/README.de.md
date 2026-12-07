@@ -98,9 +98,40 @@ Wiederholungen und alle neuen Karten des Bereichs.
 - Gelöschte Notizen landen in `vault/.trash/`. Fehlt plötzlich mehr als die Hälfte aller Dateien (z. B. Laufwerk nicht
   eingehängt), wird nichts gelöscht.
 
+**Importieren** (Seitenleiste → Importieren):
+- **Notion** (Export als „Markdown & CSV“, die ZIP direkt): Seiten, Unterseiten, Bilder; Links werden zu Wikilinks, Datenbanken zu Tabellen
+- **Obsidian**-Ordner inkl. `![[Bild]]`-Einbettungen und beliebige **Markdown**-Dateien
+- **RemNote**-Markdown-Export: `<>`, `::`, `;;` und `>>>` werden zu Synapse-Karten
+- **PDF** (Folien, Skripte): Text mit Überschriften und Listen wird eine Notiz, das Original-PDF hängt an. Gescannte PDFs brauchen vorher OCR
+- **Anki** (`.apkg` / `.colpkg`): Lückentext, Umkehrkarten, Bilder und MathJax bleiben erhalten
+
+**Optionale KI mit eigenem Schlüssel** – standardmäßig aus. Ohne Schlüssel gibt es keinen einzigen KI-Knopf; das lokale
+Modell (Verknüpfungen, Suche, Erklär-Modus) braucht nie einen. Unter **Einstellungen → KI-Assistent** lässt sich
+OpenAI, Anthropic (Claude), Google Gemini, OpenRouter, Mistral oder ein lokales Modell über Ollama / LM Studio
+eintragen. Dann gibt es in jeder Notiz „KI“: zusammenfassen, einfacher erklären, **Karteikarten schreiben**, Quiz,
+Fragen zu dieser Notiz oder allen Notizen – Ergebnisse lassen sich direkt einfügen. Im Erklär-Modus sagt die KI, was
+falsch war oder fehlte. Anfragen gehen direkt vom Browser zum gewählten Anbieter und nur, wenn du eine KI-Aktion startest.
+
+**Einstellungen** – Vault wechseln (jeder Ordner, auch ein bestehender Obsidian-Vault; die Datenbank liegt dann in
+`<vault>/.synapse/`), neue Karten pro Tag, gewünschte Behaltensrate, Sprache.
+
 **MCP-Server** – alles ist auch für KI-Assistenten (Claude & Co.) als Tool verfügbar, siehe unten.
 
-## Mit Docker starten (am einfachsten)
+## Desktop-App
+
+Die App für dein System gibt es beim [neuesten Release](https://github.com/moritzjh/Synapse/releases/latest):
+
+| System | Datei |
+|---|---|
+| Windows 10/11 | `Synapse-Setup-<version>-windows-x64.exe` (Installer) oder `Synapse-<version>-windows-x64.zip` (portabel) |
+| macOS (Apple Silicon) | `Synapse-<version>-macos-arm64.dmg`. Die App ist noch nicht von Apple signiert: beim ersten Start Rechtsklick → **Öffnen** |
+| Linux | `synapse_<version>_amd64.deb` (`sudo apt install ./synapse_*.deb`) oder `synapse-<version>-linux-x64.tar.gz` |
+
+Die App ist natives C++ und nutzt die Web-Ansicht des Systems (WebView2 bzw. WebKit) – kein Electron, kein
+mitgelieferter Browser. Beim ersten Start liegen ein paar Demo-Notizen in `Dokumente/Synapse`; einen anderen Ordner
+wählst du unter **Einstellungen → Vault**. MCP-Clients erreichen die laufende App unter `http://127.0.0.1:47110/mcp`.
+
+## Mit Docker starten (Server, z. B. NAS)
 
 Voraussetzung: [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows/macOS) oder Docker Engine (Linux).
 
@@ -165,7 +196,9 @@ das Frontend selbst aus.
 |-------------------|-----------------------------------------------------------------|
 | `PORT`            | HTTP-Port (Standard 8080)                                       |
 | `SYNAPSE_MODEL`   | Modellordner (`model.onnx`, `tokenizer.json`, `synapse.json`); ohne → keine Auto-Links |
-| `SYNAPSE_VAULT`   | Markdown-Ordner (Standard `vault`)                              |
+| `SYNAPSE_VAULT`   | Markdown-Ordner (Standard `vault`); wenn gesetzt, lässt er sich in den Einstellungen nicht ändern |
+| `SYNAPSE_DB`      | SQLite-Datenbank (Standard `<vault>/.synapse/synapse.db`, ein vorhandenes `./synapse.db` wird weiter genutzt) |
+| `SYNAPSE_CONFIG_DIR` | Ort der `settings.json` (Vault, Lern- und KI-Einstellungen); Standard `~/.config/synapse`, `%APPDATA%\Synapse` bzw. `~/Library/Application Support/Synapse` |
 | `SYNAPSE_HOST`    | Bind-Adresse (Standard `127.0.0.1`, nur lokal erreichbar)       |
 | `SYNAPSE_ALLOWED_HOSTS` | weitere Hostnamen, unter denen der Server antwortet (z. B. `notizen.example.com`, `*` = alle); Standard: nur `localhost` |
 | `SYNAPSE_STATIC`  | gebautes Frontend ausliefern                                    |
@@ -278,6 +311,8 @@ gegen die HuggingFace-Referenz geprüft (identische Token-IDs, identische Kosinu
 4. ✅ Notion-artiger Editor (Tabellen, Code, Bilder, Diagramme, Slash-Menü)
 5. ✅ Prüfungs-Planung, Obsidian-Vault, MCP-Server, minimalistisches UI
 6. ✅ Ordner & Unterseiten, Bild-Abdeckung, Datenbanken mit Formeln und Diagrammen, Live-Preview, neuer Graph
-7. ⬜ Karten mit Formatierung/Bildern, Relationen & Rollups zwischen Datenbanken, Kalender-Ansicht
-8. ⬜ Block-Ebene: Embeddings pro Absatz, Block-Referenzen, Ordner/Hierarchie
-9. ⬜ Automatische Begriffserkennung + Karten-Vorschläge, Freihand-Zeichnungen
+7. ✅ Native Desktop-App (Windows, macOS, Linux), Einstellungen, optionale KI mit eigenem Schlüssel, Import aus Notion, Obsidian, RemNote, PDF
+8. ⬜ Probeklausur, Login für Server-Installationen, mobile Ansicht, OCR für gescannte PDFs
+9. ⬜ Karten mit Formatierung/Bildern, Relationen & Rollups zwischen Datenbanken, Kalender-Ansicht
+10. ⬜ Block-Ebene: Embeddings pro Absatz, Block-Referenzen, Ordner/Hierarchie
+11. ⬜ Automatische Begriffserkennung + Karten-Vorschläge, Freihand-Zeichnungen

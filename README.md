@@ -29,7 +29,23 @@ and **Obsidian** to connect ideas. Synapse does all three in one place:
 
 ## Quick start
 
-You need [Docker](https://www.docker.com/products/docker-desktop/). Then run **one** of these:
+### Desktop app
+
+Download the app for your system from the [latest release](https://github.com/moritzjh/Synapse/releases/latest):
+
+| System | File |
+|---|---|
+| Windows 10/11 | `Synapse-Setup-<version>-windows-x64.exe` (installer) or `Synapse-<version>-windows-x64.zip` (portable) |
+| macOS (Apple Silicon) | `Synapse-<version>-macos-arm64.dmg`. The app is not signed by Apple yet: on the first start, right-click it and choose **Open** |
+| Linux | `synapse_<version>_amd64.deb` (`sudo apt install ./synapse_*.deb`) or `synapse-<version>-linux-x64.tar.gz` |
+
+The app is native C++ and uses the web view of your system (WebView2, WebKit), with no Electron and no bundled browser.
+It starts with a few demo notes in `Documents/Synapse`; choose another folder under **Settings → Vault**.
+While it runs, MCP clients can connect to `http://127.0.0.1:47110/mcp`.
+
+### Server (Docker)
+
+For a home server or NAS. You need [Docker](https://www.docker.com/products/docker-desktop/). Then run **one** of these:
 
 ```bash
 # Docker Compose (recommended): data ends up in ./synapse/data
@@ -115,7 +131,20 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 - Study everything, one exam, one folder or a single note, right from the sidebar
 - **Mix-up training:** Synapse finds cards that are similar in meaning but have different answers (mitosis / meiosis, arteries / veins, TCP / UDP) and shows them side by side, so you learn to tell them apart. Cards you mix up come back sooner
 - **Explain mode** (Feynman technique): the note is hidden, you write what you remember, and the local model marks which passages you explained, which only partly and which are missing, with the key terms you left out
-- **Import your Anki decks** (`.apkg` / `.colpkg`, old and new format): decks become notes, cloze, reversed cards, images and MathJax are kept
+
+**Import**
+- **Notion** (export as "Markdown & CSV", the zip as is): pages, subpages, images, links become wikilinks, databases become tables
+- **Obsidian** vault folders, including `![[image]]` embeds, and any **Markdown** files
+- **RemNote** Markdown exports: `<>`, `::`, `;;` and `>>>` become Synapse cards
+- **PDF** (lecture slides, scripts): text with headings and lists becomes a note, the original PDF is attached. Scanned PDFs need OCR first
+- **Anki** decks (`.apkg` / `.colpkg`, old and new format): cloze, reversed cards, images and MathJax are kept
+
+**Optional AI with your own key**
+- Off by default. Without a key there are no AI buttons at all; the local model (links, search, explain mode) never needs one
+- Add a key under **Settings → AI assistant**: OpenAI, Anthropic (Claude), Google Gemini, OpenRouter, Mistral, or a local model via Ollama / LM Studio
+- In any note: summarize, explain simpler, **write flashcards**, make a quiz, or ask a question about this note or all your notes. Results can be inserted into the note
+- In explain mode, the AI tells you what was wrong or missing in your explanation
+- Requests go straight from your browser to the provider you chose, only when you click an AI action
 
 **Knowledge graph (Obsidian-style)**
 - Drawn like a map: one softly shaded region per folder, labels beside the notes, local graph around a note, filters, groups, time-lapse
@@ -125,7 +154,8 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 - "Similar notes" next to every note and search by meaning
 
 **Yours**
-- Local-first: one container or one binary, SQLite + a Markdown folder. Works offline
+- Local-first: a desktop app, one container or one binary, SQLite + a Markdown folder. Works offline
+- **Settings page:** switch between vaults (any folder, e.g. an existing Obsidian vault), new cards per day, desired retention
 - English and German UI
 - MIT licensed
 
@@ -146,6 +176,8 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 | Forecast of what you will know on exam day, per topic | ✅ | ❌ | ❌ | ⚠️ workload only | ❌ |
 | Finds cards you are likely to mix up | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Built-in MCP server for AI assistants | ✅ | ✅ | ⚠️ plugin | ⚠️ add-on | ❌ |
+| Optional AI with your own key (or a local model) | ✅ | ❌ | ⚠️ plugin | ⚠️ add-on | ❌ |
+| Desktop app | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Free | ✅ | freemium | ✅ (sync paid) | ✅ (iOS paid) | freemium |
 
 ✅ built in · ⚠️ partly / via plugins · ❌ no. This is our best understanding; corrections are welcome via issue or PR.
@@ -160,7 +192,7 @@ other assistants can read and write your notes, create flashcards, quiz you and 
 
 ```bash
 # Claude Code
-claude mcp add --transport http synapse http://127.0.0.1:8080/mcp
+claude mcp add --transport http synapse http://127.0.0.1:8080/mcp   # desktop app: port 47110
 ```
 
 ```json
@@ -179,8 +211,9 @@ Tools: `list_notes`, `read_note`, `search_notes` (full-text + semantic), `create
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `8080` | HTTP port |
-| `SYNAPSE_DB` | `synapse.db` | SQLite database |
-| `SYNAPSE_VAULT` | `vault` | Markdown folder (open it in Obsidian) |
+| `SYNAPSE_VAULT` | `vault` | Markdown folder (open it in Obsidian). If set, the vault can't be changed in the settings |
+| `SYNAPSE_DB` | `<vault>/.synapse/synapse.db` | SQLite database (an existing `./synapse.db` is still used) |
+| `SYNAPSE_CONFIG_DIR` | `~/.config/synapse`, `%APPDATA%\Synapse`, `~/Library/Application Support/Synapse` | where `settings.json` (vault, study and AI settings) is kept |
 | `SYNAPSE_MODEL` | – | embedding model folder; without it there are no semantic links |
 | `SYNAPSE_HOST` | `127.0.0.1` | bind address. There is **no login yet**, so keep it local or put an authenticating proxy in front |
 | `SYNAPSE_ALLOWED_HOSTS` | – | extra host names the server answers to, e.g. `notes.example.com,192.168.1.20` (`*` = any). By default only `localhost` / `127.0.0.1`, which blocks other websites and DNS-rebinding from reaching your notes |
@@ -213,10 +246,12 @@ and embeddings are verified against the Hugging Face reference implementation.
 - [x] Explain mode: write a note from memory, see what you missed
 - [x] Time travel: forecast of the knowledge map; mix-up training for similar cards
 - [ ] Mock exams: a timed test across all notes of an exam
-- [ ] Desktop app with installer (Tauri)
+- [x] Native desktop app for Windows, macOS and Linux
+- [x] Settings page, vault switching, optional AI with your own key
+- [x] Import from Notion, Obsidian, RemNote, PDF and Markdown
 - [ ] Mobile-friendly PWA for studying on the go
 - [ ] Login + multi-user for server installs
-- [ ] PDF import with highlights → cards
+- [ ] PDF highlights → cards, OCR for scanned PDFs
 - [ ] Sync between devices
 
 ## Contributing

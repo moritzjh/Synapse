@@ -53,7 +53,7 @@
   .row ul { margin: 0; padding-left: 20px; color: var(--text-2); }
   .row li { margin-bottom: 6px; }
   code.inl { font: .88em ui-monospace, 'SF Mono', Menlo, monospace; background: var(--code-bg); padding: 2px 6px; border-radius: 5px; color: var(--text); white-space: nowrap; }
-  .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; border-top: 1px solid var(--border); padding-top: 40px; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 28px; border-top: 1px solid var(--border); padding-top: 40px; }
   .facts h3 { font-size: 16px; margin: 0 0 6px; }
   .facts p { font-size: 15px; color: var(--text-2); margin: 0; }
   .start { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 40px; }
@@ -84,7 +84,7 @@
     <h1>Your notes are the flashcards.</h1>
     <p class="lede">Synapse is one app for writing, remembering and connecting what you learn: a block editor like Notion, spaced repetition like Anki and a graph like Obsidian. It runs on your machine and stores everything as plain Markdown.</p>
     <div class="cta">
-      <a class="btn primary" href="#start">Install with Docker</a>
+      <a class="btn primary" href="#start">Download</a>
       <a class="btn" href="https://github.com/moritzjh/Synapse">View on GitHub</a>
     </div>
     <p class="note">Free and open source (MIT). No account, no cloud, no telemetry.</p>
@@ -103,7 +103,7 @@
         <ul>
           <li>Block editor with a <code class="inl">/</code> menu, drag handles, tables, databases and diagrams</li>
           <li>LaTeX formulas and code with syntax highlighting</li>
-          <li>Import your existing Anki decks</li>
+          <li>Import from Notion, Obsidian, RemNote, Anki, PDF and Markdown</li>
         </ul>
       </div>
       <div><img class="shot" src="screenshots/note.png" alt="A note with a formula, a list card and a question-answer card" width="1440" height="900"></div>
@@ -153,6 +153,7 @@
     <div class="facts">
       <div><h3>Plain Markdown</h3><p>Every note is a .md file in a folder. Open it in Obsidian or any editor; changes sync both ways.</p></div>
       <div><h3>Private by design</h3><p>Notes, search and the AI model all run locally. Nothing is sent anywhere.</p></div>
+      <div><h3>AI only if you want it</h3><p>Add your own key (OpenAI, Claude, Gemini, Ollama…) to summarize notes or write cards. Without one, no AI buttons appear.</p></div>
       <div><h3>Works with AI assistants</h3><p>A built-in MCP server lets Claude and others read notes, write cards and quiz you.</p></div>
       <div><h3>Fast</h3><p>C++ backend with SQLite and a vector index. Search and linking take milliseconds.</p></div>
     </div>
@@ -162,7 +163,9 @@
     <div class="start">
       <div class="eyebrow">Install</div>
       <h2>Running in a minute.</h2>
-      <p style="color:var(--text-2);margin:0">You need <a href="https://www.docker.com/products/docker-desktop/">Docker</a>. Works on Windows, macOS and Linux, including Apple Silicon and Raspberry Pi.</p>
+      <p style="color:var(--text-2);margin:0"><b>Desktop app</b> for Windows, macOS and Linux: native, no Electron, a few MB plus the AI model.</p>
+      <p><a class="btn primary" href="https://github.com/moritzjh/Synapse/releases/latest">Download the desktop app</a></p>
+      <p style="color:var(--text-2);margin:0"><b>Server</b> with <a href="https://www.docker.com/products/docker-desktop/">Docker</a>, for example on a NAS or Raspberry Pi:</p>
       <div class="cmd"><code id="cmd">docker run -d --name synapse -p 127.0.0.1:8080:8080 -v ./synapse-data:/data ghcr.io/moritzjh/synapse</code><button onclick="navigator.clipboard.writeText(document.getElementById('cmd').textContent).then(()=>{this.textContent='Copied';setTimeout(()=>this.textContent='Copy',1200)})">Copy</button></div>
       <p class="note">Then open <b>http://localhost:8080</b>. The first start includes demo notes. Your data lives in <code class="inl">./synapse-data</code>. Docker Compose and building from source are described in the <a href="https://github.com/moritzjh/Synapse#quick-start">README</a>.</p>
     </div>
