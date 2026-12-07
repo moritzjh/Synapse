@@ -30,4 +30,9 @@ for h in onnxruntime_c_api.h onnxruntime_cxx_api.h onnxruntime_cxx_inline.h onnx
 done
 for l in $LIBS; do cp "$TMP/runtimes/$RID/native/$l" "$DEST/lib/"; done
 if [ "$LIBS" = libonnxruntime.so ]; then ln -sf libonnxruntime.so "$DEST/lib/libonnxruntime.so.1"; fi
+# macOS: programs look the library up by its install name (libonnxruntime.<version>.dylib)
+if [ "$LIBS" = libonnxruntime.dylib ]; then
+  NAME="$(otool -D "$DEST/lib/libonnxruntime.dylib" | tail -n1 | xargs basename)"
+  if [ "$NAME" != libonnxruntime.dylib ]; then ln -sf libonnxruntime.dylib "$DEST/lib/$NAME"; fi
+fi
 echo "✓ installed to $DEST"

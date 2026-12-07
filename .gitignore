@@ -10,3 +10,5 @@ uploads/
 /vault/
 backend/build-dbg/
 /data/
+/dist-desktop/
+/backend/build-desktop/

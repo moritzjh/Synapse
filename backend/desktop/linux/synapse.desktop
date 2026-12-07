@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Synapse
+Comment=Notes, flashcards and a knowledge graph – local-first
+Exec=synapse-desktop
+Icon=synapse
+Categories=Office;Education;
+Keywords=notes;flashcards;anki;markdown;obsidian;
+StartupWMClass=synapse-desktop
