@@ -18,26 +18,9 @@ int64_t now_ms() {
 
 }  // namespace
 
-SemanticIndex::SemanticIndex(NoteStore& store, std::unique_ptr<Embedder> embedder)
-    : store_(store), embedder_(std::move(embedder)) {
-  if (!embedder_) return;
-
-  size_t dim = embedder_->dim();
-  if (dim == 0) dim = embedder_->embed("init").size();
-  space_ = std::make_unique<hnswlib::InnerProductSpace>(dim);
-
-  auto stored = store_.load_embeddings(embedder_->name());
-  capacity_ = std::max(kInitialCapacity, stored.size() * 2);
-  hnsw_ = std::make_unique<hnswlib::HierarchicalNSW<float>>(space_.get(), capacity_, 16, 200);
-  hnsw_->setEf(64);
-  for (auto& [id, v] : stored)
-    if (v.size() == dim) index_put(id, v);
-
-  int64_t t = now_ms();
-  for (int64_t id : store_.stale_embeddings(embedder_->name())) queue_[id] = t;
-  std::cout << "semantic index: model " << embedder_->name() << ", dim " << dim << ", " << vectors_.size()
-            << " notes loaded, " << queue_.size() << " to embed\n";
+SemanticIndex::SemanticIndex(NoteStore& store, std::unique_ptr<Embedder> embedder) : store_(store) {
   thread_ = std::thread([this] { worker(); });
+  set_embedder(std::move(embedder));
 }
 
 SemanticIndex::~SemanticIndex() {
@@ -49,8 +32,64 @@ SemanticIndex::~SemanticIndex() {
   if (thread_.joinable()) thread_.join();
 }
 
+void SemanticIndex::set_embedder(std::unique_ptr<Embedder> embedder) {
+  std::shared_ptr<Embedder> e(std::move(embedder));
+  {
+    std::lock_guard lock(queue_mu_);
+    queue_.clear();
+  }
+  // a note being embedded with the old model is dropped in process()
+  {
+    std::lock_guard lock(model_mu_);
+    embedder_ = e;
+  }
+  build_index(e);
+  if (!e) return;
+  int64_t t = now_ms();
+  size_t queued = 0;
+  {
+    std::lock_guard lock(queue_mu_);
+    for (int64_t id : store_.stale_embeddings(e->name())) queue_[id] = t;
+    queued = queue_.size();
+  }
+  queue_cv_.notify_all();
+  std::cout << "semantic index: model " << e->name() << ", dim " << dim_ << ", " << indexed() << " notes loaded, "
+            << queued << " to embed\n";
+}
+
+void SemanticIndex::build_index(const std::shared_ptr<Embedder>& e) {
+  std::unique_ptr<hnswlib::InnerProductSpace> space;
+  std::unique_ptr<hnswlib::HierarchicalNSW<float>> hnsw;
+  std::unordered_map<int64_t, std::vector<float>> vectors;
+  size_t dim = 0, capacity = 0;
+  if (e) {
+    dim = e->dim();
+    if (dim == 0) {
+      std::lock_guard lock(embed_mu_);
+      dim = e->embed("init").size();
+    }
+    auto stored = store_.load_embeddings(e->name());
+    capacity = std::max(kInitialCapacity, stored.size() * 2);
+    space = std::make_unique<hnswlib::InnerProductSpace>(dim);
+    hnsw = std::make_unique<hnswlib::HierarchicalNSW<float>>(space.get(), capacity, 16, 200);
+    hnsw->setEf(64);
+    for (auto& [id, v] : stored) {
+      if (v.size() != dim) continue;
+      hnsw->addPoint(v.data(), static_cast<hnswlib::labeltype>(id));
+      vectors[id] = std::move(v);
+    }
+  }
+  std::lock_guard lock(index_mu_);
+  // the old index is destroyed when these locals go out of scope (hnsw before its space)
+  std::swap(space, space_);
+  std::swap(hnsw, hnsw_);
+  vectors_.swap(vectors);
+  capacity_ = capacity;
+  dim_ = dim;
+}
+
 void SemanticIndex::note_changed(int64_t id) {
-  if (!embedder_) return;
+  if (!enabled()) return;
   {
     std::lock_guard lock(queue_mu_);
     queue_[id] = now_ms() + kDebounceMs;
@@ -59,13 +98,12 @@ void SemanticIndex::note_changed(int64_t id) {
 }
 
 void SemanticIndex::note_removed(int64_t id) {
-  if (!embedder_) return;
   {
     std::lock_guard lock(queue_mu_);
     queue_.erase(id);
   }
   std::lock_guard lock(index_mu_);
-  if (vectors_.erase(id)) hnsw_->markDelete(static_cast<hnswlib::labeltype>(id));
+  if (hnsw_ && vectors_.erase(id)) hnsw_->markDelete(static_cast<hnswlib::labeltype>(id));
 }
 
 void SemanticIndex::worker() {
@@ -98,23 +136,27 @@ void SemanticIndex::process(int64_t id) {
   auto job = store_.embed_job(id);
   if (!job) return note_removed(id);
 
+  auto e = current();
+  if (!e) return;
   std::vector<float> v;
   {
     std::lock_guard lock(embed_mu_);
-    v = embedder_->embed(job->text);
+    v = e->embed(job->text);
   }
+  if (e != current()) return;  // the model was switched meanwhile
   // The note changed while we were embedding; the newer version is queued.
-  if (!store_.save_embedding(id, embedder_->name(), job->version, v)) return;
+  if (!store_.save_embedding(id, e->name(), job->version, v)) return;
 
   index_put(id, v);
   Scored links;
   for (const auto& [other, score] : knn(v, kLinksPerNote, id))
-    if (score >= embedder_->link_threshold()) links.emplace_back(other, score);
+    if (score >= e->link_threshold()) links.emplace_back(other, score);
   store_.set_semantic_links(id, links);
 }
 
 void SemanticIndex::index_put(int64_t id, const std::vector<float>& v) {
   std::lock_guard lock(index_mu_);
+  if (!hnsw_ || v.size() != dim_) return;
   if (!vectors_.count(id) && hnsw_->getCurrentElementCount() >= capacity_) {
     capacity_ *= 2;
     hnsw_->resizeIndex(capacity_);
@@ -127,7 +169,7 @@ void SemanticIndex::index_put(int64_t id, const std::vector<float>& v) {
 SemanticIndex::Scored SemanticIndex::knn(const std::vector<float>& v, size_t k, int64_t exclude) {
   std::lock_guard lock(index_mu_);
   size_t n = vectors_.size();
-  if (n == 0) return {};
+  if (n == 0 || !hnsw_ || v.size() != dim_) return {};
   auto pq = hnsw_->searchKnn(v.data(), std::min(n, k + 1));
   Scored out;
   while (!pq.empty()) {
@@ -141,7 +183,6 @@ SemanticIndex::Scored SemanticIndex::knn(const std::vector<float>& v, size_t k, 
 }
 
 SemanticIndex::Scored SemanticIndex::similar(int64_t id, size_t k) {
-  if (!embedder_) return {};
   std::vector<float> v;
   {
     std::lock_guard lock(index_mu_);
@@ -153,23 +194,25 @@ SemanticIndex::Scored SemanticIndex::similar(int64_t id, size_t k) {
 }
 
 SemanticIndex::Scored SemanticIndex::search(const std::string& query, size_t k) {
-  if (!embedder_ || query.empty()) return {};
+  auto e = current();
+  if (!e || query.empty()) return {};
   std::vector<float> v;
   {
     std::lock_guard lock(embed_mu_);
-    v = embedder_->embed(query, /*is_query=*/true);
+    v = e->embed(query, /*is_query=*/true);
   }
   return knn(v, k, -1);
 }
 
 std::vector<std::vector<float>> SemanticIndex::embed_all(const std::vector<std::string>& texts) {
   std::vector<std::vector<float>> out;
-  if (!embedder_) return out;
+  auto e = current();
+  if (!e) return out;
   out.reserve(texts.size());
   for (const auto& t : texts) {
     // one text per lock, so the indexing worker and searches are not starved
     std::lock_guard lock(embed_mu_);
-    out.push_back(embedder_->embed(t));
+    out.push_back(e->embed(t));
   }
   return out;
 }

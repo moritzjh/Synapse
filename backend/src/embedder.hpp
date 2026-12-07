@@ -13,7 +13,7 @@
 //   model.onnx       – transformer exporting last_hidden_state
 //   tokenizer.json   – HuggingFace tokenizer
 //   synapse.json     – optional: {"prefix": "passage: ", "query_prefix": "query: ",
-//                                 "max_tokens": 512, "link_threshold": 0.82}
+//                                 "max_tokens": 512, "max_windows": 8, "link_threshold": 0.82}
 class Embedder {
  public:
   explicit Embedder(const std::string& model_dir);
@@ -38,6 +38,7 @@ class Embedder {
   std::string prefix_;
   std::string query_prefix_;
   size_t max_tokens_ = 256;
+  size_t max_windows_ = 8;  // ~2-4k tokens per note is plenty for linking
   size_t dim_ = 0;
   float link_threshold_ = 0.5f;
 };

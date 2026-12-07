@@ -1,0 +1,48 @@
+name: Model eval
+
+# Compares embedding models for "similar notes" (scripts/model-eval). Manual only.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/model-eval*']
+    paths-ignore: []
+
+jobs:
+  eval:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install onnxruntime tokenizers huggingface_hub numpy
+      - run: python scripts/model-eval/eval.py
+      - run: cat model-eval.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Model files for local tests
+        run: |
+          mkdir -p mpnet
+          python - <<'PY'
+          import shutil
+          from huggingface_hub import hf_hub_download
+          repo, rev = "Xenova/paraphrase-multilingual-mpnet-base-v2", "e5d116277351513fd260955ece953ecddde7046e"
+          shutil.copy(hf_hub_download(repo, "onnx/model_quantized.onnx", revision=rev), "mpnet/model.onnx")
+          shutil.copy(hf_hub_download(repo, "tokenizer.json", revision=rev), "mpnet/tokenizer.json")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mpnet
+          path: mpnet/
+          retention-days: 2
+
+  app:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libsqlite3-dev libcurl4-openssl-dev
+      - name: ONNX Runtime
+        run: ./scripts/setup_onnxruntime.sh
+      - name: Build
+        run: cmake -S backend -B backend/build -G Ninja -DSYNAPSE_ARCH_FLAGS= && cmake --build backend/build
+      - name: Download, switch and link with the optional model
+        run: ./scripts/model-eval/e2e.sh

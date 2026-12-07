@@ -2,6 +2,7 @@
 
 #include <onnxruntime_cxx_api.h>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -19,8 +20,6 @@ struct Embedder::Ort {
 };
 
 namespace {
-
-constexpr size_t kMaxWindows = 8;  // ~2-4k tokens per note is plenty for linking
 
 void normalize(std::vector<float>& v) {
   double norm = 0;
@@ -42,6 +41,7 @@ Embedder::Embedder(const std::string& model_dir) : ort_(std::make_unique<Ort>())
     prefix_ = j.value("prefix", "");
     query_prefix_ = j.value("query_prefix", prefix_);
     max_tokens_ = j.value("max_tokens", 256);
+    max_windows_ = std::max<size_t>(1, j.value("max_windows", size_t{8}));
     link_threshold_ = j.value("link_threshold", 0.5f);
   }
 
@@ -103,7 +103,7 @@ std::vector<float> Embedder::run(const std::vector<int64_t>& ids) {
 
 std::vector<float> Embedder::embed(std::string_view text, bool is_query) {
   std::string input = (is_query ? query_prefix_ : prefix_) + std::string(text);
-  auto windows = tokenizer_->encode_windows(input, max_tokens_, kMaxWindows);
+  auto windows = tokenizer_->encode_windows(input, max_tokens_, max_windows_);
 
   std::vector<float> sum;
   for (const auto& w : windows) {

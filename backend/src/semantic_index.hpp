@@ -32,6 +32,10 @@ class SemanticIndex {
   SemanticIndex(NoteStore& store, std::unique_ptr<Embedder> embedder);
   ~SemanticIndex();
 
+  // Switches to another model (null disables). Embeddings stored for that model are
+  // reused, all other notes are queued and re-embedded in the background.
+  void set_embedder(std::unique_ptr<Embedder> embedder);
+
   void note_changed(int64_t id);
   void note_removed(int64_t id);
 
@@ -40,21 +44,33 @@ class SemanticIndex {
 
   // Embeddings of arbitrary texts (same space as the notes), e.g. to compare passages. Empty if disabled.
   std::vector<std::vector<float>> embed_all(const std::vector<std::string>& texts);
-  float link_threshold() const { return embedder_ ? embedder_->link_threshold() : 0.5f; }
+  float link_threshold() const {
+    auto e = current();
+    return e ? e->link_threshold() : 0.5f;
+  }
 
-  bool enabled() const { return embedder_ != nullptr; }
-  std::string model() const { return embedder_ ? embedder_->name() : ""; }
+  bool enabled() const { return current() != nullptr; }
+  std::string model() const {
+    auto e = current();
+    return e ? e->name() : "";
+  }
   size_t indexed();
   size_t pending();
 
  private:
+  std::shared_ptr<Embedder> current() const {
+    std::lock_guard lock(model_mu_);
+    return embedder_;
+  }
+  void build_index(const std::shared_ptr<Embedder>& e);
   void worker();
   void process(int64_t id);
   void index_put(int64_t id, const std::vector<float>& v);
   Scored knn(const std::vector<float>& v, size_t k, int64_t exclude);
 
   NoteStore& store_;
-  std::unique_ptr<Embedder> embedder_;
+  mutable std::mutex model_mu_;
+  std::shared_ptr<Embedder> embedder_;
   std::mutex embed_mu_;  // Embedder is not re-entrant
 
   std::mutex index_mu_;
@@ -62,6 +78,7 @@ class SemanticIndex {
   std::unique_ptr<hnswlib::HierarchicalNSW<float>> hnsw_;
   std::unordered_map<int64_t, std::vector<float>> vectors_;
   size_t capacity_ = 0;
+  size_t dim_ = 0;
 
   std::mutex queue_mu_;
   std::condition_variable queue_cv_;

@@ -13,6 +13,7 @@
 
 #include "markdown.hpp"
 #include "mcp.hpp"
+#include "models.hpp"
 #include "note_store.hpp"
 #include "semantic_index.hpp"
 #include "service.hpp"
@@ -223,7 +224,13 @@ bool SynapseServer::serve_once(bool& restart) {
   }
 
   NoteStore store(db_path);
-  SemanticIndex semantic(store, load_embedder(opts_.model_dir));
+  // "Similar notes" model: the shipped one, or a larger one the user downloaded in the settings
+  ModelManager models(config_dir / "models", opts_.model_dir);
+  std::string active_model = "builtin";
+  if (initial.contains("semantic") && initial["semantic"].is_object())
+    if (std::string id = initial["semantic"].value("model", ""); !id.empty() && !models.dir_of(id).empty()) active_model = id;
+  std::mutex model_mu;  // guards active_model
+  SemanticIndex semantic(store, load_embedder(models.dir_of(active_model)));
   Vault vault(
       store, vault_dir, [&](int64_t id) { semantic.note_changed(id); }, [&](int64_t id) { semantic.note_removed(id); });
   vault.start();
@@ -393,6 +400,39 @@ bool SynapseServer::serve_once(bool& restart) {
 
   // ---- AI: the browser sends the prompt, the server adds the key and streams the answer ----
   // Response: one JSON object per line – {"text": "..."} pieces, then {"done": true} or {"error": "..."}.
+  // ---- similar-notes model ----
+  srv.Get("/api/semantic/models", [&](Req, Res res) {
+    std::lock_guard lock(model_mu);
+    send_json(res, models.describe(active_model));
+  });
+  srv.Post(R"(/api/semantic/models/([\w.-]+)/download)", [&](Req req, Res res) {
+    if (!models.download(req.matches[1])) throw ServiceError(409, "download not possible");
+    std::lock_guard lock(model_mu);
+    send_json(res, models.describe(active_model));
+  });
+  srv.Post("/api/semantic/models/cancel", [&](Req, Res res) {
+    models.cancel();
+    send_json(res, {{"ok", true}});
+  });
+  srv.Post(R"(/api/semantic/models/([\w.-]+)/use)", [&](Req req, Res res) {
+    std::string id = req.matches[1];
+    std::string dir = models.dir_of(id);
+    if (dir.empty()) throw ServiceError(404, "model not installed");
+    auto e = load_embedder(dir);
+    if (!e) throw ServiceError(500, "model could not be loaded");
+    semantic.set_embedder(std::move(e));
+    settings.update({{"semantic", {{"model", id == "builtin" ? json(nullptr) : json(id)}}}});
+    std::lock_guard lock(model_mu);
+    active_model = id;
+    send_json(res, models.describe(active_model));
+  });
+  srv.Delete(R"(/api/semantic/models/([\w.-]+))", [&](Req req, Res res) {
+    std::string id = req.matches[1];
+    std::lock_guard lock(model_mu);
+    if (id == active_model || !models.remove(id)) throw ServiceError(409, "model cannot be removed");
+    send_json(res, models.describe(active_model));
+  });
+
   srv.Post("/api/ai/chat", [&](Req req, Res res) {
     json body = parse_body(req);
     json ai_set = settings.get().value("ai", json::object());
