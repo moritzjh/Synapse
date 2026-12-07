@@ -108,6 +108,10 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 <td><img src="docs/screenshots/mixups.png" alt="Mix-up training: two similar cards side by side"></td>
 <td><img src="docs/screenshots/explain.png" alt="Explain mode: which passages of the note you explained from memory"></td>
 </tr>
+<tr>
+<td><img src="docs/screenshots/ai-chat.png" alt="AI chat beside the note: it added four flashcards to the note, with an undo button"></td>
+<td><img src="docs/screenshots/ai-explain.png" alt="Studying: the AI explains why the answer is right"></td>
+</tr>
 </table>
 
 **Notes (Notion-style editor)**
@@ -143,12 +147,17 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 - **PDF** (lecture slides, scripts): text with headings and lists becomes a note, the original PDF is attached. Scanned PDFs need OCR first
 - **Anki** decks (`.apkg` / `.colpkg`, old and new format): cloze, reversed cards, images and MathJax are kept
 
-**Optional AI with your own key**
-- Off by default. Without a key there are no AI buttons at all; the local model (links, search, explain mode) never needs one
-- Add a key under **Settings → AI assistant**: OpenAI, Anthropic (Claude), Google Gemini, OpenRouter, Mistral, or a local model via Ollama / LM Studio
-- In any note: summarize, explain simpler, **write flashcards**, make a quiz, or ask a question about this note or all your notes. Results can be inserted into the note
+**Optional AI with your own key**, right where you work instead of in a separate chat:
+- **Write the answer:** type `Question >>` and an **✦ Answer** button appears at the end of the line (or press `Ctrl+J`). The AI fills in the back of the card, using the note as context
+- **Select text** for **✦ Explain** or **Change…**: shorter, simpler, as a list, as flashcards, or any instruction you type. The passage is rewritten in place
+- **While studying:** **✦ Explain** under the revealed answer tells you *why* it is right, with an example and a memory hook
+- **Chat beside the note:** it always knows the open note and your selection. Ask questions, or ask for changes ("add cards for the last section", "fix the formula"): the AI edits the note **live** and every change can be undone with one click. Starters: create flashcards, summarize, quiz me, explain simpler. Switch to *All notes* to ask across your vault
 - In explain mode, the AI tells you what was wrong or missing in your explanation
-- Requests go straight from your browser to the provider you chose, only when you click an AI action
+- Off by default. Without a key there are no AI buttons at all; the local model (links, search, explain mode) never needs one
+- Providers: OpenAI, Anthropic (Claude), Google Gemini, OpenRouter, Mistral, or a local model via Ollama / LM Studio (no key needed)
+- **Your key stays safe:** it is stored encrypted (ChaCha20 + HMAC, with a machine key in `secret.key`, protected by Windows DPAPI on Windows), it is never shown again and never sent to the browser. Requests go from the Synapse backend to the provider you chose, only when you click an AI action
+
+<p align="center"><img src="docs/screenshots/ai-demo.gif" alt="The AI writes a card answer, explains a selected passage, adds flashcards to the note live and explains a card while studying" width="860"></p>
 
 **Knowledge graph (Obsidian-style)**
 - Drawn like a map: one softly shaded region per folder, labels beside the notes, local graph around a note, filters, groups, time-lapse
@@ -217,7 +226,7 @@ Tools: `list_notes`, `read_note`, `search_notes` (full-text + semantic), `create
 | `PORT` | `8080` | HTTP port |
 | `SYNAPSE_VAULT` | `vault` | Markdown folder (open it in Obsidian). If set, the vault can't be changed in the settings |
 | `SYNAPSE_DB` | `<vault>/.synapse/synapse.db` | SQLite database (an existing `./synapse.db` is still used) |
-| `SYNAPSE_CONFIG_DIR` | `~/.config/synapse`, `%APPDATA%\Synapse`, `~/Library/Application Support/Synapse` | where `settings.json` (vault, study and AI settings) is kept |
+| `SYNAPSE_CONFIG_DIR` | `~/.config/synapse`, `%APPDATA%\Synapse`, `~/Library/Application Support/Synapse` | where `settings.json` (vault, study and AI settings) and `secret.key` (encrypts the AI key) are kept. Without `secret.key` a saved AI key can no longer be read, enter it again |
 | `SYNAPSE_MODEL` | – | embedding model folder; without it there are no semantic links |
 | `SYNAPSE_HOST` | `127.0.0.1` | bind address. There is **no login yet**, so keep it local or put an authenticating proxy in front |
 | `SYNAPSE_ALLOWED_HOSTS` | – | extra host names the server answers to, e.g. `notes.example.com,192.168.1.20` (`*` = any). By default only `localhost` / `127.0.0.1`, which blocks other websites and DNS-rebinding from reaching your notes |

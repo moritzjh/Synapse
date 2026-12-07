@@ -86,6 +86,13 @@ export function applyEdit(md: string, block: EditBlock): string | null {
   return md.slice(0, at) + e.replace + md.slice(at + len)
 }
 
+/** Replaces the note's content, keeping the cursor where it was (not jumping to the end). */
+export function replaceDoc(editor: Editor, doc: Doc) {
+  const at = editor.state.selection.from
+  editor.commands.setContent(doc, { emitUpdate: true })
+  editor.commands.setTextSelection(Math.max(1, Math.min(at, editor.state.doc.content.size - 1)))
+}
+
 export async function markdownToDoc(markdown: string): Promise<Doc> {
   const res = await fetch('/api/markdown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ markdown }) })
   if (!res.ok) throw new Error(await res.text())

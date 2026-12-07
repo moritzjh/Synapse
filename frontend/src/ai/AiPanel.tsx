@@ -5,7 +5,7 @@ import { Icon } from '../components/Icons'
 import { t } from '../i18n'
 import { chat, PROVIDERS, type AiConfig } from './client'
 import Markdown from './Markdown'
-import { applyEdit, displayText, markdownToDoc, parseEdits, revealText } from './edits'
+import { applyEdit, displayText, markdownToDoc, parseEdits, replaceDoc, revealText } from './edits'
 import { chatSystem, STARTERS, vaultSystem } from './prompts'
 import type { Doc } from '../editor/doc'
 
@@ -134,7 +134,7 @@ export default function AiPanel({ ai, noteId, title, notes, editor, flush, reque
             } else {
               undo ??= editor.getJSON() as Doc
               markdown = next
-              editor.commands.setContent(await markdownToDoc(markdown), { emitUpdate: true })
+              replaceDoc(editor, await markdownToDoc(markdown))
               revealText(editor, block.replace || block.find)
               results.push({ ok: true, text: block.replace })
             }
@@ -176,7 +176,7 @@ export default function AiPanel({ ai, noteId, title, notes, editor, flush, reque
   const undo = (i: number) => {
     const m = thread[i]
     if (!editor || !m.undo) return
-    editor.commands.setContent(m.undo, { emitUpdate: true })
+    replaceDoc(editor, m.undo)
     setThread((th) => th.map((x, j) => (j === i ? { ...x, undone: true } : x)))
     void flush()
   }

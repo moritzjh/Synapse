@@ -105,12 +105,27 @@ Wiederholungen und alle neuen Karten des Bereichs.
 - **PDF** (Folien, Skripte): Text mit Überschriften und Listen wird eine Notiz, das Original-PDF hängt an. Gescannte PDFs brauchen vorher OCR
 - **Anki** (`.apkg` / `.colpkg`): Lückentext, Umkehrkarten, Bilder und MathJax bleiben erhalten
 
-**Optionale KI mit eigenem Schlüssel** – standardmäßig aus. Ohne Schlüssel gibt es keinen einzigen KI-Knopf; das lokale
-Modell (Verknüpfungen, Suche, Erklär-Modus) braucht nie einen. Unter **Einstellungen → KI-Assistent** lässt sich
-OpenAI, Anthropic (Claude), Google Gemini, OpenRouter, Mistral oder ein lokales Modell über Ollama / LM Studio
-eintragen. Dann gibt es in jeder Notiz „KI“: zusammenfassen, einfacher erklären, **Karteikarten schreiben**, Quiz,
-Fragen zu dieser Notiz oder allen Notizen – Ergebnisse lassen sich direkt einfügen. Im Erklär-Modus sagt die KI, was
-falsch war oder fehlte. Anfragen gehen direkt vom Browser zum gewählten Anbieter und nur, wenn du eine KI-Aktion startest.
+**Optionale KI mit eigenem Schlüssel** – kein separater Chat, sondern dort, wo du gerade arbeitest:
+- **Antwort schreiben lassen:** Tippe `Frage >>` – am Zeilenende erscheint **✦ Antwort** (oder `Strg+J`). Die KI
+  füllt die Rückseite der Karte aus und nutzt dabei die Notiz als Kontext.
+- **Text markieren** → **✦ Erklären** oder **Ändern…**: kürzer, einfacher, als Liste, als Karteikarten oder eine
+  eigene Anweisung. Die Stelle wird direkt ersetzt.
+- **Beim Lernen:** **✦ Erklären** unter der aufgedeckten Antwort erklärt, *warum* sie stimmt – mit Beispiel und Merksatz.
+- **Chat neben der Notiz:** kennt immer die offene Notiz und deine Markierung. Frag etwas oder lass etwas ändern
+  („mach Karten zum letzten Abschnitt“, „korrigier die Formel“): die KI ändert die Notiz **live**, jede Änderung lässt
+  sich mit einem Klick rückgängig machen. Schnellstart: Karteikarten erstellen, Zusammenfassen, Frag mich ab, Einfacher
+  erklären. Mit *Alle Notizen* fragst du über den ganzen Vault.
+- Im Erklär-Modus sagt die KI, was falsch war oder fehlte.
+- Standardmäßig aus. Ohne Schlüssel gibt es keinen einzigen KI-Knopf; das lokale Modell (Verknüpfungen, Suche,
+  Erklär-Modus) braucht nie einen.
+- Anbieter (**Einstellungen → KI-Assistent**): OpenAI, Anthropic (Claude), Google Gemini, OpenRouter, Mistral oder ein
+  lokales Modell über Ollama / LM Studio (ohne Schlüssel).
+- **Dein Schlüssel ist geschützt:** Er wird verschlüsselt gespeichert (ChaCha20 + HMAC mit einem Geräteschlüssel in
+  `secret.key`, unter Windows zusätzlich per DPAPI geschützt), danach nie wieder angezeigt (nur die letzten 4 Zeichen)
+  und nie an den Browser geschickt. Anfragen gehen vom Synapse-Backend zum gewählten Anbieter – und nur, wenn du eine
+  KI-Aktion startest.
+
+<p align="center"><img src="screenshots/ai-demo.gif" alt="Die KI schreibt eine Kartenantwort, erklärt eine markierte Stelle, ergänzt live Karteikarten in der Notiz und erklärt eine Karte beim Lernen" width="860"></p>
 
 **Einstellungen** – Vault wechseln (jeder Ordner, auch ein bestehender Obsidian-Vault; die Datenbank liegt dann in
 `<vault>/.synapse/`), neue Karten pro Tag, gewünschte Behaltensrate, Sprache.
@@ -202,7 +217,7 @@ das Frontend selbst aus.
 | `SYNAPSE_MODEL`   | Modellordner (`model.onnx`, `tokenizer.json`, `synapse.json`); ohne → keine Auto-Links |
 | `SYNAPSE_VAULT`   | Markdown-Ordner (Standard `vault`); wenn gesetzt, lässt er sich in den Einstellungen nicht ändern |
 | `SYNAPSE_DB`      | SQLite-Datenbank (Standard `<vault>/.synapse/synapse.db`, ein vorhandenes `./synapse.db` wird weiter genutzt) |
-| `SYNAPSE_CONFIG_DIR` | Ort der `settings.json` (Vault, Lern- und KI-Einstellungen); Standard `~/.config/synapse`, `%APPDATA%\Synapse` bzw. `~/Library/Application Support/Synapse` |
+| `SYNAPSE_CONFIG_DIR` | Ort der `settings.json` (Vault, Lern- und KI-Einstellungen) und von `secret.key` (verschlüsselt den KI-Schlüssel; ohne ihn muss der Schlüssel neu eingegeben werden); Standard `~/.config/synapse`, `%APPDATA%\Synapse` bzw. `~/Library/Application Support/Synapse` |
 | `SYNAPSE_HOST`    | Bind-Adresse (Standard `127.0.0.1`, nur lokal erreichbar)       |
 | `SYNAPSE_ALLOWED_HOSTS` | weitere Hostnamen, unter denen der Server antwortet (z. B. `notizen.example.com`, `*` = alle); Standard: nur `localhost` |
 | `SYNAPSE_STATIC`  | gebautes Frontend ausliefern                                    |
