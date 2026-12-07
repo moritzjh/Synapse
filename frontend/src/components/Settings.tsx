@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Icon } from './Icons'
 import { lang, setLang, t } from '../i18n'
+import { checkForUpdate, type Release, type UpdateInfo } from '../update'
+import { UpdateActions } from './UpdateBanner'
 import { chat, isReady, PROVIDERS, resolved, setAiConfig, type AiConfig, type Provider } from '../ai/client'
 
 interface SettingsData {
@@ -11,6 +13,7 @@ interface SettingsData {
   ai: AiConfig
   semantic: { enabled: boolean; model: string }
   files: { settings: string; database: string }
+  update: UpdateInfo
   restart?: boolean
 }
 
@@ -75,6 +78,7 @@ export default function Settings({ onImport }: { onImport: () => void }) {
           <p className="muted">{t('Claude Desktop, Cursor & Co. können über MCP deine Notizen lesen und Karten anlegen:')}</p>
           <code className="set-code">{`${location.origin}/mcp`}</code>
         </section>
+        <UpdatesSection data={data} onSaved={setData} />
         <section className="set-section set-info">
           <h2>{t('Über')}</h2>
           <dl>
@@ -309,6 +313,72 @@ function StudySection({ data, onSaved }: { data: SettingsData; onSaved: (d: Sett
         <button className="btn primary" disabled={!dirty} onClick={async () => { onSaved(await save({ study: { new_cards_per_day: perDay, desired_retention: retention / 100 } })); setSaved(true) }}>{t('Speichern')}</button>
         {saved && <span className="set-state saved">{t('Gespeichert')}</span>}
       </div>
+    </section>
+  )
+}
+
+const INSTALL_LABEL: Record<UpdateInfo['install'], string> = {
+  installer: 'Windows-Installer',
+  portable: 'Windows, portabel (ZIP)',
+  app: 'macOS-App',
+  deb: 'Linux-Paket (.deb)',
+  tarball: 'Linux, portabel (tar.gz)',
+  docker: 'Docker',
+  source: 'aus dem Quellcode gebaut',
+}
+
+function UpdatesSection({ data, onSaved }: { data: SettingsData; onSaved: (d: SettingsData) => void }) {
+  const [state, setState] = useState<{ kind: 'idle' | 'checking' | 'current' | 'error'; msg?: string } | { kind: 'found'; release: Release }>({ kind: 'idle' })
+  const info = data.update
+  const [auto, setAuto] = useState(info.auto_check)
+  return (
+    <section className="set-section">
+      <h2>{t('Updates')}</h2>
+      <p className="muted">
+        {t('Installiert: Synapse {v} ({how}).', { v: data.version, how: t(INSTALL_LABEL[info.install] ?? info.install) })}
+      </p>
+      <label className="set-check">
+        <input
+          type="checkbox"
+          checked={auto}
+          onChange={async (e) => {
+            const on = e.target.checked
+            setAuto(on)
+            try {
+              onSaved(await save({ updates: { auto_check: on } }))
+            } catch {
+              setAuto(!on)
+            }
+          }}
+        />
+        {t('Automatisch nach Updates suchen')}
+      </label>
+      <p className="muted small">{t('Fragt beim Start und alle sechs Stunden bei GitHub nach, ob es eine neue Version gibt. Dabei werden keine Notizen oder Daten übertragen.')}</p>
+      <div className="set-row">
+        <button
+          className="btn"
+          disabled={state.kind === 'checking'}
+          onClick={async () => {
+            setState({ kind: 'checking' })
+            try {
+              const release = await checkForUpdate(info, data.version)
+              setState(release ? { kind: 'found', release } : { kind: 'current' })
+            } catch (e) {
+              setState({ kind: 'error', msg: (e as Error).message })
+            }
+          }}
+        >
+          {state.kind === 'checking' ? t('Prüfe…') : t('Jetzt prüfen')}
+        </button>
+        {state.kind === 'current' && <span className="set-state ok">✓ {t('Du hast die neueste Version.')}</span>}
+        {state.kind === 'error' && <span className="set-state error">{state.msg}</span>}
+      </div>
+      {state.kind === 'found' && (
+        <div className="update-found">
+          <b>{t('Synapse {v} ist verfügbar.', { v: state.release.version })}</b>
+          <UpdateActions release={state.release} info={info} />
+        </div>
+      )}
     </section>
   )
 }

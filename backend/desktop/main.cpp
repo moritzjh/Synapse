@@ -13,12 +13,14 @@
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <json.hpp>
 #include <memory>
 #include <string>
 #include <thread>
 
 #include "server.hpp"
 #include "settings.hpp"
+#include "updater.hpp"
 #include "version.hpp"
 
 #if defined(_WIN32)
@@ -108,6 +110,7 @@ int run() {
   o.port = 47110;  // fixed, so MCP clients can be pointed at it; another free port if taken
   if (const char* p = std::getenv("SYNAPSE_PORT")) o.port = std::atoi(p);
   o.desktop = true;
+  o.install = updater::install_kind(executable_dir());
   o.default_vault = paths::default_vault();
   o.settings_file = paths::config_dir() / "settings.json";
   o.static_dir = paths::str(fs::exists(res / "public") ? res / "public" : res / "dist");
@@ -130,6 +133,7 @@ int run() {
     return 1;
   }
 
+  std::thread update_thread;
   {
     webview::webview w(std::getenv("SYNAPSE_DEVTOOLS") != nullptr, nullptr);
     w.set_title("Synapse");
@@ -142,11 +146,42 @@ int run() {
       if (a != std::string::npos && b > a) open_external(args.substr(a + 1, b - a - 1));
       return "null";
     });
+    // ["<download url>", "sha256:<digest>"] → downloads and checks the update, then closes
+    // the window; finish() below starts the new version. Rejects with an error code.
+    w.bind(
+        "synapseInstallUpdate",
+        [&](const std::string& id, const std::string& req, void*) {
+          if (update_thread.joinable()) {
+            w.resolve(id, 1, nlohmann::json("busy").dump());
+            return;
+          }
+          std::string url, digest;
+          try {
+            auto args = nlohmann::json::parse(req);
+            url = args.at(0).get<std::string>();
+            digest = args.size() > 1 && args[1].is_string() ? args[1].get<std::string>() : "";
+          } catch (...) {
+            w.resolve(id, 1, nlohmann::json("url").dump());
+            return;
+          }
+          update_thread = std::thread([&w, id, url, digest] {
+            std::string err = updater::prepare(url, digest);
+            if (!err.empty()) {
+              w.resolve(id, 1, nlohmann::json(err).dump());
+              return;
+            }
+            w.resolve(id, 0, "true");
+            w.dispatch([&w] { w.terminate(); });
+          });
+        },
+        nullptr);
     w.navigate("http://127.0.0.1:" + std::to_string(port) + "/");
     w.run();
+    if (update_thread.joinable()) update_thread.join();  // closed during a download: finish it
   }
   server->stop();
   thread.join();
+  updater::finish();
   return 0;
 }
 

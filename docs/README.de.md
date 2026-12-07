@@ -131,6 +131,10 @@ Die App ist natives C++ und nutzt die Web-Ansicht des Systems (WebView2 bzw. Web
 mitgelieferter Browser. Beim ersten Start liegen ein paar Demo-Notizen in `Dokumente/Synapse`; einen anderen Ordner
 wählst du unter **Einstellungen → Vault**. MCP-Clients erreichen die laufende App unter `http://127.0.0.1:47110/mcp`.
 
+**Updates:** Die App prüft beim Start, ob es eine neue Version gibt, und zeigt dann oben einen Hinweis. Ein Klick lädt
+sie herunter, prüft die SHA-256-Prüfsumme, installiert sie und startet Synapse neu (Windows-Installer, macOS-App,
+Linux-`.deb` mit deinem Passwort). Notizen und Einstellungen bleiben erhalten. Abschalten unter **Einstellungen → Updates**.
+
 ## Mit Docker starten (Server, z. B. NAS)
 
 Voraussetzung: [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows/macOS) oder Docker Engine (Linux).

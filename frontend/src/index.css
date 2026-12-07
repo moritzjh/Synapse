@@ -1503,3 +1503,13 @@ button.folder-big:hover { background: var(--bg-active); }
 }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .btn.primary:disabled:hover { opacity: 0.45; }
+
+/* ---- updates ---- */
+.update-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 7px 12px 7px 16px; font-size: 13px; background: var(--accent-soft); border-bottom: 1px solid var(--border); }
+.update-actions { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.update-actions a:not(.btn) { color: var(--accent); }
+.update-cmd { font-family: var(--mono); font-size: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 2px 6px; user-select: all; }
+.update-close { margin-left: auto; border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: var(--radius); }
+.update-close:hover { background: var(--bg-hover); color: var(--text); }
+.update-found { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-subtle); font-size: 14px; }
+.set-check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }

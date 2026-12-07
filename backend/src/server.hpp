@@ -22,6 +22,9 @@ struct ServerOptions {
   std::string model_dir;   // embedding model; empty = no semantic links
   std::string allowed_hosts;
   bool desktop = false;
+  // How this copy was installed, for updates: installer, portable (Windows),
+  // app (macOS), deb, tarball (Linux), docker, source.
+  std::string install = "source";
 };
 
 // The whole app behind one HTTP server: REST API, MCP endpoint, uploads and

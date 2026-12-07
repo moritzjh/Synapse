@@ -52,6 +52,7 @@ add_library(synapse_core STATIC
   src/mcp.cpp
   src/explain.cpp
   src/settings.cpp
+  src/sha256.cpp
   src/server.cpp
   third_party/md4c/md4c.c
 )
@@ -78,10 +79,11 @@ if(SYNAPSE_DESKTOP)
   set(WEBVIEW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
   set(WEBVIEW_ENABLE_CHECKS OFF CACHE BOOL "" FORCE)
   FetchContent_MakeAvailable(webview)
-  add_executable(synapse_desktop WIN32 MACOSX_BUNDLE desktop/main.cpp)
+  add_executable(synapse_desktop WIN32 MACOSX_BUNDLE desktop/main.cpp desktop/updater.cpp)
   target_link_libraries(synapse_desktop PRIVATE synapse_core webview::core)
   if(WIN32)
     target_sources(synapse_desktop PRIVATE desktop/windows/synapse.rc desktop/windows/synapse.manifest)
+    target_link_libraries(synapse_desktop PRIVATE urlmon)
     set_target_properties(synapse_desktop PROPERTIES OUTPUT_NAME Synapse)
   endif()
   if(APPLE)

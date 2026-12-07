@@ -51,6 +51,7 @@ int main(int argc, char** argv) {
   o.model_dir = env("SYNAPSE_MODEL");
   if (o.model_dir.empty()) std::cout << "semantic links disabled (set SYNAPSE_MODEL to a model directory)\n";
   o.allowed_hosts = env("SYNAPSE_ALLOWED_HOSTS");
+  o.install = env("SYNAPSE_INSTALL", "source");  // "docker" in the image
   o.settings_file = paths::config_dir() / "settings.json";
   // Before 0.2 the database always was ./synapse.db – keep using it if it is there.
   std::error_code ec;

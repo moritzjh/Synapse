@@ -24,6 +24,9 @@ SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 WizardStyle=modern
+; in-app updates run this installer silently while Synapse is closing
+CloseApplications=force
+RestartApplications=no
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
@@ -41,3 +44,5 @@ Name: "{autodesktop}\Synapse"; Filename: "{app}\Synapse.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Synapse.exe"; Description: "{cm:LaunchProgram,Synapse}"; Flags: nowait postinstall skipifsilent
+; after an in-app update (silent install) start Synapse again
+Filename: "{app}\Synapse.exe"; Flags: nowait; Check: WizardSilent

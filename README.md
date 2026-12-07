@@ -43,6 +43,10 @@ The app is native C++ and uses the web view of your system (WebView2, WebKit), w
 It starts with a few demo notes in `Documents/Synapse`; choose another folder under **Settings → Vault**.
 While it runs, MCP clients can connect to `http://127.0.0.1:47110/mcp`.
 
+**Updates:** the app checks for new versions on start and shows a bar when one is out. One click downloads it, checks its
+SHA-256 checksum, installs it and restarts Synapse (Windows installer, macOS app, Linux `.deb` with your password).
+Your notes and settings are kept. The check can be turned off under **Settings → Updates**.
+
 ### Server (Docker)
 
 For a home server or NAS. You need [Docker](https://www.docker.com/products/docker-desktop/). Then run **one** of these:
@@ -60,7 +64,7 @@ docker run -d --name synapse -p 127.0.0.1:8080:8080 -v ./synapse-data:/data --re
 ```
 
 Open **http://localhost:8080**. The first start comes with a few demo notes so you can try everything right away
-(set `SYNAPSE_DEMO=0` to start empty). Updating is `docker compose pull && docker compose up -d`.
+(set `SYNAPSE_DEMO=0` to start empty). Updating is `docker compose pull && docker compose up -d`; **Settings → Updates** can tell you when there is a new version.
 
 <details>
 <summary>Windows (PowerShell) without curl</summary>

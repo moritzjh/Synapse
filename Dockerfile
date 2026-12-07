@@ -59,6 +59,7 @@ ENV PORT=8080 \
     SYNAPSE_STATIC=/app/public \
     SYNAPSE_CONFIG_DIR=/data \
     SYNAPSE_DEMO=1 \
+    SYNAPSE_INSTALL=docker \
     PUID=1000 \
     PGID=1000
 VOLUME /data

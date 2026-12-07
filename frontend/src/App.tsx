@@ -7,6 +7,7 @@ import Review from './components/Review'
 import Exams from './components/Exams'
 import FolderPage from './components/FolderPage'
 import ImportHub from './import/ImportHub'
+import UpdateBanner from './components/UpdateBanner'
 import Settings from './components/Settings'
 import Explain from './components/Explain'
 import Confuse from './components/Confuse'
@@ -108,6 +109,7 @@ export default function App() {
         />
       )}
       <main className="main">
+        <UpdateBanner />
         {error && <div className="error-bar">{error}</div>}
         {view.kind === 'note' ? (
           <NotePage

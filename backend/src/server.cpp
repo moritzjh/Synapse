@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <iostream>
 #include <json.hpp>
 #include <set>
@@ -23,6 +24,19 @@ using json = nlohmann::json;
 namespace fs = std::filesystem;
 
 namespace {
+
+#if defined(_WIN32)
+constexpr const char* kPlatform = "windows";
+#elif defined(__APPLE__)
+constexpr const char* kPlatform = "macos";
+#else
+constexpr const char* kPlatform = "linux";
+#endif
+#if defined(__aarch64__) || defined(_M_ARM64)
+constexpr const char* kArch = "arm64";
+#else
+constexpr const char* kArch = "x64";
+#endif
 
 void send_json(httplib::Response& res, const json& body, int status = 200) {
   res.status = status;
@@ -248,6 +262,9 @@ bool SynapseServer::serve_once(bool& restart) {
   });
 
   // ---- settings ----
+  // Where to look for new versions. Overridable for testing (SYNAPSE_UPDATE_FEED).
+  const char* feed_env = std::getenv("SYNAPSE_UPDATE_FEED");
+  const std::string update_feed = feed_env && *feed_env ? feed_env : "https://api.github.com/repos/moritzjh/Synapse/releases/latest";
   auto view = [&] {
     json s = settings.get();
     json ai = s.value("ai", json::object());
@@ -261,6 +278,13 @@ bool SynapseServer::serve_once(bool& restart) {
         {"study", {{"new_cards_per_day", study.new_cards_per_day}, {"desired_retention", study.desired_retention}}},
         {"ai",
          {{"provider", str(ai, "provider")}, {"base_url", str(ai, "base_url")}, {"model", str(ai, "model")}, {"key", str(ai, "key")}}},
+        {"update",
+         {{"install", opts_.install},
+          {"platform", kPlatform},
+          {"arch", kArch},
+          {"feed", update_feed},
+          // on by default in the desktop app; servers only check when asked to
+          {"auto_check", s.value("updates", json::object()).value("auto_check", opts_.desktop)}}},
         {"semantic", {{"enabled", semantic.enabled()}, {"model", semantic.model()}}},
         {"files", {{"settings", paths::str(opts_.settings_file)}, {"database", paths::str(fs::absolute(paths::from(db_path)))}}}};
   };
@@ -296,6 +320,12 @@ bool SynapseServer::serve_once(bool& restart) {
         }
         patch["ai"] = next;
       }
+    }
+    if (body.contains("updates")) {
+      const json& u = body["updates"];
+      if (!u.is_object() || !u.contains("auto_check") || !u["auto_check"].is_boolean())
+        throw ServiceError(400, "updates.auto_check must be true or false");
+      patch["updates"] = {{"auto_check", u["auto_check"]}};
     }
     if (body.contains("vault")) {
       if (locked) throw ServiceError(409, "the vault is set by SYNAPSE_VAULT / SYNAPSE_DB and cannot be changed here");
