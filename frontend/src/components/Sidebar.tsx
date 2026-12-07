@@ -100,7 +100,7 @@ export default function Sidebar({ tree, view, due, status, onNavigate, onCreateN
       const seen = new Set(text.map((h) => h.id))
       setHits([
         ...text,
-        ...sem.filter((s) => !seen.has(s.id) && s.score > 0.3).map((s) => ({ id: s.id, title: s.title, snippet: '', semantic: true })),
+        ...sem.filter((s) => !seen.has(s.id)).map((s) => ({ id: s.id, title: s.title, snippet: '', semantic: true })),
       ])
     }, 150)
     return () => {

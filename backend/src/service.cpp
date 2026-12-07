@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "service.hpp"
 
 #include <chrono>
@@ -357,7 +358,28 @@ void Service::delete_note(int64_t id) {
 
 json Service::backlinks(int64_t id) { return arr(store_.backlinks(id)); }
 
-json Service::similar(int64_t id, size_t k) { return arr(store_.titles_for(semantic_.similar(id, k))); }
+namespace {
+
+// Raw cosine similarity means little on its own: with multilingual-e5 even unrelated
+// notes score 0.75–0.85, with MiniLM 0.1–0.3. Rescale it against the model's link
+// threshold (where the graph starts to connect notes): threshold → 0.5, identical → 1.
+// Matches below `min` are dropped.
+SemanticIndex::Scored relatedness(const SemanticIndex::Scored& raw, float threshold, float min) {
+  SemanticIndex::Scored out;
+  const float span = std::max(1e-3f, 1.f - threshold);
+  for (const auto& [id, score] : raw) {
+    float r = std::clamp(0.5f + 0.5f * (score - threshold) / span, 0.f, 1.f);
+    if (r >= min) out.emplace_back(id, r);
+  }
+  return out;
+}
+
+}  // namespace
+
+json Service::similar(int64_t id, size_t k) {
+  // only notes the graph would also connect
+  return arr(store_.titles_for(relatedness(semantic_.similar(id, k), semantic_.link_threshold(), 0.5f)));
+}
 
 json Service::related(int64_t id) {
   auto n = store_.get(id);
@@ -374,7 +396,10 @@ json Service::search(const std::string& q) {
   return a;
 }
 
-json Service::semantic_search(const std::string& q, size_t k) { return arr(store_.titles_for(semantic_.search(q, k))); }
+json Service::semantic_search(const std::string& q, size_t k) {
+  // a short query matches less closely than a whole note, so allow a little below the threshold
+  return arr(store_.titles_for(relatedness(semantic_.search(q, k), semantic_.link_threshold(), 0.4f)));
+}
 
 json Service::graph() {
   Graph g = store_.graph();
