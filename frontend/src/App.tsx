@@ -16,7 +16,7 @@ import Palette, { type Command } from './components/Palette'
 import { rememberNote, usePaletteKey } from './components/search'
 import type { StudyScope } from './components/Review'
 import { Icon } from './components/Icons'
-import { isoDay } from './components/daily'
+import { clock, isoDay } from './components/daily'
 import { useMedia } from './useMedia'
 import { t } from './i18n'
 
@@ -91,7 +91,7 @@ export default function App() {
 
   const openDaily = async (date = isoDay()) => {
     try {
-      const { id, created } = await api.openDaily(date)
+      const { id, created } = await api.openDaily(date, clock())
       if (created) await refresh()
       openNote(id)
     } catch {
@@ -208,6 +208,7 @@ export default function App() {
             onDelete={deleteNote}
             onCreateSubpage={(title) => api.createNote(title, '', { parentId: view.id }).then(async (n) => (await refresh(), n))}
             onLocalGraph={() => setView({ kind: 'graph', focus: view.id })}
+            onSettings={() => setView({ kind: 'settings' })}
             onExplain={() => setView({ kind: 'explain', id: view.id })}
           />
         ) : view.kind === 'explain' && notes.some((n) => n.id === view.id) ? (
@@ -235,7 +236,7 @@ export default function App() {
             onChanged={refresh}
           />
         ) : view.kind === 'settings' ? (
-          <Settings onImport={() => setImporting(true)} />
+          <Settings tree={tree} onChanged={refresh} onImport={() => setImporting(true)} />
         ) : view.kind === 'exams' ? (
           <Exams exams={exams} notes={notes} onChanged={refreshMeta} onStudy={(exam) => setView({ kind: 'review', exam })} onTest={(exam) => setView({ kind: 'test', exam })} />
         ) : view.kind === 'test' ? (

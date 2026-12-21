@@ -280,12 +280,12 @@ json Service::tree() {
   for (const auto& f : vault_.folders()) folders.push_back(f);
   json meta = json::object();
   for (const auto& m : store_.folder_meta()) meta[m.path] = {{"color", m.color}, {"icon", m.icon}};
-  return {{"folders", folders}, {"folder_meta", meta}, {"notes", list_notes()}};
+  return {{"folders", folders}, {"folder_meta", meta}, {"template_folders", template_folders()}, {"notes", list_notes()}};
 }
 
 json Service::move_note(int64_t id, const std::string& folder) {
   if (!store_.get(id)) throw ServiceError(404, "note not found");
-  vault_.export_note(id, folder);
+  follow_template(id, [&] { vault_.export_note(id, folder); });
   for (const auto& n : store_.list())
     if (n.id == id) return to_json(n);
   throw ServiceError(404, "note not found");
@@ -342,7 +342,7 @@ json Service::update_note(int64_t id, const std::string& title, const std::strin
   validate_content(title, content);
   auto n = store_.update(id, title, content);
   if (!n) throw ServiceError(404, "note not found");
-  changed(id);
+  follow_template(id, [&] { changed(id); });
   return to_json(*n);
 }
 

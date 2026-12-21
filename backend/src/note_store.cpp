@@ -435,6 +435,19 @@ std::string card_select(const std::string& where) {
 
 }  // namespace
 
+// What a study session may use: never the cards of templates, they are only a pattern for other notes.
+std::string NoteStore::in_scope(const CardScope& scope) { return scope_sql(scope) + without_templates_; }
+
+void NoteStore::set_template_folders(const std::vector<std::string>& folders) {
+  std::string sql;
+  for (const auto& f : folders) {
+    const std::string dir = sql_quote(f + "/");
+    sql += " AND c.note_id NOT IN (SELECT note_id FROM vault_files WHERE substr(path, 1, length(" + dir + ")) = " + dir + ")";
+  }
+  std::lock_guard lock(mu_);
+  without_templates_ = sql;
+}
+
 std::vector<Card> NoteStore::query_cards(Stmt& s) {
   std::vector<Card> out;
   while (s.step()) {
@@ -454,7 +467,7 @@ std::vector<Card> NoteStore::query_cards(Stmt& s) {
 
 std::vector<Card> NoteStore::note_cards(int64_t note_id) {
   std::lock_guard lock(mu_);
-  Stmt s(db_, card_select("c.note_id = ? ORDER BY c.position").c_str());
+  Stmt s(db_, (card_select("c.note_id = ?" + in_scope({})) + " ORDER BY c.position").c_str());
   s.bind(1, note_id);
   return query_cards(s);
 }
@@ -470,7 +483,7 @@ std::optional<Card> NoteStore::card(int64_t id) {
 
 int NoteStore::new_introduced_today(int64_t now, const CardScope& scope) {
   Stmt s(db_, ("SELECT COUNT(DISTINCT r.card_id) FROM review_log r JOIN cards c ON c.id = r.card_id"
-               " WHERE r.state_before = 0 AND r.ts >= ?" + scope_sql(scope)).c_str());
+               " WHERE r.state_before = 0 AND r.ts >= ?" + in_scope(scope)).c_str());
   s.bind(1, local_day_start(now));
   s.step();
   return static_cast<int>(s.col_int(0));
@@ -479,7 +492,7 @@ int NoteStore::new_introduced_today(int64_t now, const CardScope& scope) {
 // New cards of an exam that still have to be introduced today so that all of
 // them have been seen at least a day before the exam.
 int NoteStore::exam_new_quota(int64_t now, int64_t exam_id, int64_t exam_date) {
-  Stmt s(db_, ("SELECT COUNT(*) FROM cards c WHERE c.state = 0" + scope_sql({exam_id, ""})).c_str());
+  Stmt s(db_, ("SELECT COUNT(*) FROM cards c WHERE c.state = 0" + in_scope({exam_id, ""})).c_str());
   s.step();
   int remaining = static_cast<int>(s.col_int(0));
   int done_today = new_introduced_today(now, {exam_id, ""});
@@ -508,14 +521,14 @@ std::vector<Card> NoteStore::review_queue(int64_t now, int new_per_day, int limi
   std::vector<Card> out;
   {
     // Cards of the nearest exam first, then by due date.
-    Stmt s(db_, card_select("c.state != 0 AND c.due <= ?" + scope_sql(scope) +
+    Stmt s(db_, card_select("c.state != 0 AND c.due <= ?" + in_scope(scope) +
                             " ORDER BY exam_date IS NULL, exam_date, c.due LIMIT ?").c_str());
     s.bind(1, now).bind(2, static_cast<int64_t>(limit));
     out = query_cards(s);
   }
   int room = std::min<int>(new_limit(now, new_per_day, scope), limit - static_cast<int>(out.size()));
   if (room > 0) {
-    Stmt s(db_, card_select("c.state = 0" + scope_sql(scope) +
+    Stmt s(db_, card_select("c.state = 0" + in_scope(scope) +
                             " ORDER BY exam_date IS NULL, exam_date, c.created_at, c.note_id, c.position LIMIT ?")
                     .c_str());
     s.bind(1, static_cast<int64_t>(room));
@@ -551,7 +564,7 @@ ReviewStats NoteStore::review_stats(int64_t now, int new_per_day, const CardScop
   ReviewStats st;
   {
     Stmt s(db_, ("SELECT COUNT(*), SUM(c.state != 0 AND c.due <= ?), SUM(c.state = 0) FROM cards c WHERE 1" +
-                 scope_sql(scope)).c_str());
+                 in_scope(scope)).c_str());
     s.bind(1, now);
     s.step();
     st.total = static_cast<int>(s.col_int(0));
@@ -559,7 +572,7 @@ ReviewStats NoteStore::review_stats(int64_t now, int new_per_day, const CardScop
     st.new_available = std::min(static_cast<int>(s.col_int(2)), new_limit(now, new_per_day, scope));
   }
   Stmt s(db_, ("SELECT COUNT(*) FROM review_log r JOIN cards c ON c.id = r.card_id WHERE r.ts >= ?" +
-               scope_sql(scope)).c_str());
+               in_scope(scope)).c_str());
   s.bind(1, local_day_start(now));
   s.step();
   st.reviewed_today = static_cast<int>(s.col_int(0));
@@ -578,7 +591,7 @@ std::vector<NoteMastery> NoteStore::note_mastery(int64_t now, int64_t at, int st
   std::vector<Card> cards;
   {
     std::lock_guard lock(mu_);
-    Stmt s(db_, (card_select("1") + " ORDER BY c.note_id, c.position").c_str());
+    Stmt s(db_, (card_select("1" + in_scope({})) + " ORDER BY c.note_id, c.position").c_str());
     cards = query_cards(s);
   }
 
@@ -635,7 +648,7 @@ std::vector<NoteMastery> NoteStore::note_mastery(int64_t now, int64_t at, int st
 
 std::vector<Card> NoteStore::cards_in(const CardScope& scope) {
   std::lock_guard lock(mu_);
-  Stmt s(db_, (card_select("1" + scope_sql(scope)) + " ORDER BY c.note_id, c.position").c_str());
+  Stmt s(db_, (card_select("1" + in_scope(scope)) + " ORDER BY c.note_id, c.position").c_str());
   return query_cards(s);
 }
 
@@ -777,7 +790,7 @@ std::vector<Exam> NoteStore::list_exams() {
 ExamProgress NoteStore::exam_progress(const Exam& e, int64_t now) {
   std::lock_guard lock(mu_);
   ExamProgress p;
-  Stmt s(db_, card_select("1" + scope_sql({e.id, ""})).c_str());
+  Stmt s(db_, card_select("1" + in_scope({e.id, ""})).c_str());
   double sum = 0;
   for (const auto& c : query_cards(s)) {
     ++p.cards;

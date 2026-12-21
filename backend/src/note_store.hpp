@@ -159,6 +159,7 @@ class NoteStore {
   Graph graph();
 
   // --- flashcards ---
+  void set_template_folders(const std::vector<std::string>& folders);  // cards of notes in there are left out everywhere
   std::vector<Card> note_cards(int64_t note_id);
   std::vector<Card> review_queue(int64_t now_ms, int new_per_day, int limit, const CardScope& scope = {});
   std::optional<Card> card(int64_t id);
@@ -234,7 +235,9 @@ class NoteStore {
   void set_exam_notes(int64_t exam_id, const std::vector<int64_t>& note_ids);
   std::optional<Exam> exam_locked(int64_t id);
   std::vector<Card> query_cards(Stmt& s);
+  std::string in_scope(const CardScope& scope);
 
+  std::string without_templates_;  // SQL condition
   std::mutex mu_;
   Db db_;
 };

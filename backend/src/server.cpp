@@ -223,11 +223,16 @@ Service::StudyOptions study_from(const json& s) {
   return o;
 }
 
-json notes_json(const Service::NoteOptions& o) { return {{"daily_folder", o.daily_folder}}; }
+json notes_json(const Service::NoteOptions& o) {
+  return {{"daily_folder", o.daily_folder}, {"daily_template", o.daily_template}, {"template_folder", o.template_folder}};
+}
 
 // `j` holds what is to be changed in `o`.
 Service::NoteOptions notes_from(const json& j, Service::NoteOptions o) {
+  if (!j.is_object()) return o;
   if (j.contains("daily_folder")) o.daily_folder = str(j, "daily_folder");
+  if (j.contains("daily_template")) o.daily_template = str(j, "daily_template");
+  if (j.contains("template_folder")) o.template_folder = str(j, "template_folder");
   return o;
 }
 
@@ -316,7 +321,12 @@ bool SynapseServer::serve_once(bool& restart) {
   vault.start();
   Service svc(store, semantic, vault);
   svc.set_study_options(study_from(initial));
-  svc.set_note_options(notes_from(initial.value("notes", json::object()), {}));
+  try {
+    svc.set_note_options(notes_from(initial.value("notes", json::object()), {}));
+  } catch (const std::exception& e) {
+    std::cerr << "ignoring the folders for daily notes and templates: " << e.what() << "\n";
+    svc.set_note_options({});
+  }
   svc.on_note_options = [&](const Service::NoteOptions& o) { settings.update({{"notes", notes_json(o)}}); };
   McpServer mcp(svc);
 
@@ -488,7 +498,12 @@ bool SynapseServer::serve_once(bool& restart) {
       if (!body["notes"].is_object()) throw ServiceError(400, "notes must be an object");
       for (const auto& [k, v] : body["notes"].items())
         if (!v.is_string()) throw ServiceError(400, "notes." + k + " must be a string");
-      svc.set_note_options(notes_from(body["notes"], svc.note_options()));  // saves them, too
+      const auto o = notes_from(body["notes"], svc.note_options());
+      const auto templates = o.template_folder.empty() ? svc.template_folders() : std::vector<std::string>{Vault::clean_folder(o.template_folder)};
+      for (const auto& f : templates)  // cards of daily notes would silently not be studied
+        if (!f.empty() && (Vault::clean_folder(o.daily_folder) + "/").rfind(f + "/", 0) == 0)
+          throw ServiceError(400, "daily notes cannot be kept in the templates folder");
+      svc.set_note_options(o);  // saves them, too
     }
     if (body.contains("ai")) {
       const json& ai = body["ai"];
@@ -772,7 +787,13 @@ bool SynapseServer::serve_once(bool& restart) {
   });
   // note of a day, e.g. /api/daily/2026-12-21: opened, or created when there is none
   srv.Post(R"(/api/daily/([\d-]+))", [&](Req req, Res res) {
-    send_json(res, svc.open_daily(req.matches[1], str(parse_body(req), "lang")));
+    json body = parse_body(req);
+    const std::string time = str(body, "time");
+    send_json(res, svc.open_daily(req.matches[1], time.empty() ? "00:00" : time, str(body, "lang")));
+  });
+  srv.Post(R"(/api/templates/(\d+)/render)", [&](Req req, Res res) {
+    json body = parse_body(req);
+    send_json(res, svc.render_template(path_id(req), str(body, "title"), str(body, "now"), str(body, "lang")));
   });
   srv.Put(R"(/api/notes/(\d+)/move)", [&](Req req, Res res) {
     send_json(res, svc.move_note(path_id(req), parse_body(req).value("folder", "")));

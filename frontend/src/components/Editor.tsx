@@ -5,8 +5,9 @@ import { Icon } from './Icons'
 import Crumbs from './Crumbs'
 import DayNav from './DayNav'
 import { isDay } from './daily'
+import { isTemplatePath, renderTemplate, templatesOf } from './templates'
 import { t } from '../i18n'
-import type { Editor as TiptapEditor } from '@tiptap/react'
+import type { Editor as TiptapEditor, JSONContent } from '@tiptap/react'
 import { chat, useAi } from '../ai/client'
 import AiPanel, { type AiRequest } from '../ai/AiPanel'
 import { cardAnswer, editSelection } from '../ai/prompts'
@@ -28,6 +29,7 @@ interface Props {
   onCreateSubpage: (title: string) => Promise<Note>
   onLocalGraph: () => void
   onExplain: () => void
+  onSettings: () => void
 }
 
 const SAVE_DELAY_MS = 500
@@ -238,6 +240,16 @@ export default function NotePage(props: Props) {
   const links = extractWikilinks(text)
   const self = notes.find((n) => n.id === noteId)
   const folder = (self?.path ?? '').split('/').slice(0, -1).join('/')
+  const inTemplates = isTemplatePath(props.tree, self?.path ?? '')
+  const templates = templatesOf(props.tree).filter((n) => n.id !== noteId)
+  const fromTemplate = async (id: number) => ((await renderTemplate(id, titleRef.current?.value.trim() ?? '')).content ?? []) as JSONContent[]
+  // a new note: nothing in it but one empty line
+  const blank = source === null && !text.trim() && (latestDoc.current?.content ?? []).every((n) => (n as JSONContent).type === 'paragraph' && !(n as JSONContent).content?.length)
+  const startWith = async (id: number) => {
+    const blocks = await fromTemplate(id).catch(() => null)
+    const ed = editorInstance.current
+    if (blocks?.length && ed && !docText(ed.getJSON()).trim()) ed.chain().focus().insertContentAt({ from: 0, to: ed.state.doc.content.size }, blocks).run()
+  }
   const days = (d: number) => Math.ceil((d - Date.now()) / 86_400_000)
 
   return (
@@ -330,6 +342,19 @@ export default function NotePage(props: Props) {
           {self?.path && source !== null && <span className="mono">{self.path}</span>}
         </div>
 
+        {inTemplates && (
+          <p className="template-note">
+            <Icon name="note" />
+            <span>{t('Das ist eine Vorlage. {{date}}, {{time}} und {{title}} werden beim Einfügen ersetzt. Karten in Vorlagen werden nicht gelernt.')}</span>
+          </p>
+        )}
+        {blank && !inTemplates && templates.length > 0 && (
+          <div className="template-chips">
+            <span>{t('Mit Vorlage beginnen:')}</span>
+            {templates.slice(0, 8).map((n) => <button key={n.id} className="btn small" onClick={() => startWith(n.id)}>{titleOf(n.title)}</button>)}
+          </div>
+        )}
+
         {source !== null ? (
           <textarea
             className="source-editor"
@@ -353,6 +378,11 @@ export default function NotePage(props: Props) {
             onOpenNote={async (id) => {
               await flush()
               onOpenNote(id)
+            }}
+            templates={{
+              getTemplates: () => templates.map((n) => ({ id: n.id, title: titleOf(n.title) })),
+              renderTemplate: fromTemplate,
+              setUpTemplates: () => void flush().then(props.onSettings),
             }}
             onCreateSubpage={(t) => propsRef.current.onCreateSubpage(t)}
             onReady={(ed) => {

@@ -176,6 +176,11 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 - **Today** in the sidebar opens the note of the day or creates it (`Journal/2026-12-21.md`, the same names as in Obsidian), with
   arrows to the previous and next one and a calendar for any other day. The folder can be changed in the settings
 
+**Templates**
+- Every note in the `Templates` folder is a template: insert it with `/`, pick it in a new note, or use it for all daily notes.
+  `{{date}}`, `{{time}}` and `{{title}}` are filled in, also with a format as in Obsidian (`{{date:dddd, D MMMM}}`). Cards inside
+  templates are never studied. A few examples can be added in the settings
+
 **Quick switcher**
 - `Ctrl+K` (`⌘K` on a Mac, the magnifying glass on a phone) jumps to any note: type a few letters of the title, or words from the
   text. It also starts a new note, studying, the graph and everything else, all from the keyboard

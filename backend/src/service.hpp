@@ -35,12 +35,18 @@ class Service {
   // Folders with a special meaning (note_templates.cpp). Empty = not chosen yet.
   struct NoteOptions {
     std::string daily_folder;
+    std::string daily_template;   // "Vorlagen/Tagesnotiz.md"
+    std::string template_folder;
   };
   NoteOptions note_options();
   void set_note_options(NoteOptions o);  // cleans the names and calls on_note_options
   std::function<void(const NoteOptions&)> on_note_options;  // saves them
   // Opens the note of a day ("2026-12-21") or creates it: {id, created}. `lang` names the folder the first time.
-  nlohmann::json open_daily(const std::string& date, const std::string& lang);
+  // `time` ("14:05") is for the {{time}} of its template.
+  nlohmann::json open_daily(const std::string& date, const std::string& time, const std::string& lang);
+  std::vector<std::string> template_folders();
+  // Content of a template with its placeholders filled in: {doc}. `now` = "2026-12-21T14:05", the time where the user is.
+  nlohmann::json render_template(int64_t id, const std::string& title, const std::string& now, const std::string& lang);
 
   // notes
   nlohmann::json list_notes();
@@ -115,6 +121,7 @@ class Service {
 
  private:
   void changed(int64_t id);
+  void follow_template(int64_t id, const std::function<void()>& change);
   void follow_folder(const std::string& from, const std::string& to);
   MockTest mock_test_now(int64_t id);
   nlohmann::json exam_json(const Exam& e);

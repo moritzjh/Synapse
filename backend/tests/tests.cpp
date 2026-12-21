@@ -710,7 +710,7 @@ static void test_daily_notes() {
     std::vector<std::thread> devices;
     for (int i = 0; i < 8; ++i)
       devices.emplace_back([&, i] {
-        const int64_t id = svc.open_daily("2026-12-21", i % 2 ? "de" : "en")["id"];
+        const int64_t id = svc.open_daily("2026-12-21", "10:00", i % 2 ? "de" : "en")["id"];
         std::lock_guard lock(mu);
         ids.insert(id);
       });
@@ -722,18 +722,18 @@ static void test_daily_notes() {
     // the folder follows a rename, and an old note is found in another folder
     svc.rename_folder(folder, "Mein Leben");
     CHECK(svc.note_options().daily_folder == "Mein Leben");
-    CHECK(svc.open_daily("2026-12-21", "de")["created"] == false);
-    svc.set_note_options({"../Neu/./Tage"});
+    CHECK(svc.open_daily("2026-12-21", "10:00", "de")["created"] == false);
+    svc.set_note_options({"../Neu/./Tage", "", ""});
     CHECK(svc.note_options().daily_folder == "Neu/Tage");
-    CHECK(svc.open_daily("2026-12-21", "de")["created"] == false);
-    CHECK(svc.open_daily("2026-12-22", "de")["created"] == true && fs::exists(dir / "vault/Neu/Tage/2026-12-22.md"));
+    CHECK(svc.open_daily("2026-12-21", "10:00", "de")["created"] == false);
+    CHECK(svc.open_daily("2026-12-22", "10:00", "de")["created"] == true && fs::exists(dir / "vault/Neu/Tage/2026-12-22.md"));
 
     // a file another app has just written is opened, not duplicated
     std::ofstream(dir / "vault/Neu/Tage/2026-12-23.md") << "aus Obsidian\n";
-    json other = svc.open_daily("2026-12-23", "de");
+    json other = svc.open_daily("2026-12-23", "10:00", "de");
     CHECK(other["created"] == false && svc.note_markdown(other["id"]).find("aus Obsidian") == 0);
     try {
-      svc.open_daily("2026-02-30", "de");
+      svc.open_daily("2026-02-30", "10:00", "de");
       CHECK(false);
     } catch (const ServiceError& e) {
       CHECK(e.status == 400);
@@ -742,7 +742,69 @@ static void test_daily_notes() {
   fs::remove_all(dir);
 }
 
+static void test_templates() {
+  namespace fs = std::filesystem;
+  const TemplateValues v{"Zelle", *Day::parse("2026-12-31"), 14, 5, true};
+  CHECK(fill_template("{{title}} {{date}} {{ Time }}", v) == "Zelle 2026-12-31 14:05");
+  CHECK(fill_template("{{date:dddd, D. MMMM YYYY}} {{time:H [Uhr] mm}}", v) == "Donnerstag, 31. Dezember 2026 14 Uhr 05");
+  CHECK(fill_template("{{yesterday}} {{tomorrow:DD.MM.YY}}", v) == "2026-12-30 01.01.27");
+  CHECK(fill_template("{{date:MMM Do, h:mm A}}", {"", v.day, 14, 5, false}) == "Dec 31st, 2:05 PM");
+  CHECK(fill_template("Die {{Zelle}} am {{date", v) == "Die {{Zelle}} am {{date");  // gaps stay gaps
+  CHECK(fill_template("{{title}}", {"a {{b}} {{{{c", v.day}) == "a {b} {c");
+  CHECK(fill_template_doc(doc({para("{{title}}")}), {"", v.day})["content"][0]["content"].empty());
+
+  const fs::path dir = fs::temp_directory_path() / ("synapse-templates-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  {
+    NoteStore store((dir / "t.db").string());
+    SemanticIndex semantic(store, nullptr);
+    Vault vault(store, dir / "vault", [](int64_t) {}, [](int64_t) {});
+    Service svc(store, semantic, vault);
+    svc.set_note_options({});
+    const int64_t tpl = svc.create_note_markdown("Tag", "# {{date}}\n\nDie {{Zelle}} >> lebt\n\nGelernt: {{title}}", "Vorlagen")["id"];
+    const int64_t real = svc.create_note_markdown("Echt", "a >> b", "Uni")["id"];
+    const int64_t exam = svc.create_exam({{"name", "K"}, {"date", "2099-01-01"}, {"note_ids", {tpl, real}}})["id"];
+
+    // nothing of a template is studied, counted or asked
+    CHECK(svc.review_queue({}).size() == 1 && svc.review_stats({})["total"] == 1 && svc.review_stats({0, "Vorlagen"})["total"] == 0);
+    CHECK(svc.note_cards(tpl).empty() && svc.mastery().size() == 1 && svc.get_exam(exam)["progress"]["cards"] == 1);
+    CHECK(svc.list_mock_tests(exam)["available"] == 1);
+
+    // renaming template or folder keeps both working
+    svc.set_note_options({"", "Vorlagen/Tag.md", ""});
+    svc.update_note(tpl, "Mein Tag", store.get(tpl)->content);
+    CHECK(svc.note_options().daily_template == "Vorlagen/Mein Tag.md");
+    svc.rename_folder("Vorlagen", "Muster");
+    CHECK(svc.note_options().daily_template == "Muster/Mein Tag.md" && svc.template_folders() == std::vector<std::string>{"Muster"});
+    CHECK(svc.review_stats({})["total"] == 1);
+
+    const int64_t day = svc.open_daily("2026-12-21", "09:30", "de")["id"];
+    const std::string md = svc.note_markdown(day);
+    CHECK(md.find("# 2026-12-21") == 0 && md.find("Gelernt: 2026-12-21") != std::string::npos);
+    CHECK(svc.note_cards(day).size() == 1);  // only the real gap
+    svc.delete_note(tpl);  // no template any more: an empty note, not an error
+    CHECK(svc.note_markdown(svc.open_daily("2026-12-22", "09:30", "de")["id"]).empty());
+    for (const char* now : {"", "2026-12-21", "2026-12-21T25:00", "2026-12-21T1x:00", "2026-02-30T10:00"}) {
+      int status = 200;
+      try {
+        svc.render_template(real, "", now, "de");
+      } catch (const ServiceError& e) {
+        status = e.status;
+      }
+      CHECK(status == 400);
+    }
+    // moved out of the folder, its cards count again
+    const int64_t other = svc.create_note_markdown("X", "q >> a", "Muster")["id"];
+    CHECK(svc.note_cards(other).empty());
+    svc.move_note(other, "Uni");
+    CHECK(svc.note_cards(other).size() == 1);
+  }
+  fs::remove_all(dir);
+}
+
 int main() {
+  test_templates();
   test_daily_notes();
   test_mock_exams();
   test_access();
