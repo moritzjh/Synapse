@@ -77,6 +77,22 @@ Open **http://localhost:8080**. The first start comes with a few demo notes so y
 Traffic inside your own network is not encrypted, so only turn this on in networks you trust.
 
 <details>
+<summary>A real https:// address with Tailscale</summary>
+
+Over the Tailscale address everything is already encrypted. With `tailscale serve` you also get an address like
+`https://my-pc.tail1234.ts.net` with a certificate browsers accept, reachable only from your own devices:
+
+```bash
+tailscale serve --bg 47111   # desktop app, after "allow access in the same network" is on
+tailscale serve --bg 8080    # own server (Docker), after a password is set
+```
+
+Tailscale prints the address. Open it on the other device and enter the pairing code or your password.
+For the desktop app use port 47111, not 47110: that one is only for the computer itself. Do not use `tailscale funnel`,
+it would put Synapse on the public internet.
+</details>
+
+<details>
 <summary>Windows (PowerShell) without curl</summary>
 
 ```powershell
@@ -318,13 +334,19 @@ and embeddings are verified against the Hugging Face reference implementation.
 - [ ] Second brain mode: inbox, projects / areas / resources / archive, step-by-step summaries
 - [ ] AI wiki mode: the AI keeps a linked wiki up to date from your sources, for you and for other AI tools via MCP
 
+## Security
+
+Scripts in notes, imports and AI answers never run, uploaded files are only shown, and other devices need a password or have
+to be paired. [SECURITY.md](SECURITY.md) says what is protected, what is not, and how to report a vulnerability in private.
+
 ## Contributing
 
 Issues, ideas and pull requests are very welcome, including bug reports with a sample note. For larger changes please open an
 issue first. The CI builds and tests the backend (`backend/build/synapse_tests`) and lints/builds the frontend.
 
 **Releasing:** the git tag is the version. `git tag v0.3.0 && git push origin v0.3.0` builds the desktop packages and the
-Docker image with that version and creates a draft release; publishing it makes the installed apps offer the update.
+Docker image with that version and creates a draft release; publishing it makes the installed apps offer the update. Go through the
+[release checklist](docs/RELEASE_CHECKLIST.md) first.
 
 ## License
 
