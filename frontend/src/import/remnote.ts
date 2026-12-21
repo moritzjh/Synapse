@@ -58,8 +58,11 @@ export function remnoteJson(data: RemExport): ImportNote[] {
   for (const r of data.docs)
     for (const powerup of Object.values(r.crt ?? {})) for (const slot of Object.values(powerup)) if (slot?._id) slots.add(slot._id)
 
-  const plain = (rt?: RichText | null): string =>
-    (rt ?? []).map((e) => (typeof e === 'string' ? e : e.i === 'q' && e._id ? plain(rems.get(e._id)?.key) : (e.text ?? ''))).join('')
+  // references may point at each other in a circle
+  const plain = (rt?: RichText | null, depth = 0): string =>
+    (rt ?? [])
+      .map((e) => (typeof e === 'string' ? e : e.i === 'q' && e._id ? (depth < 3 ? plain(rems.get(e._id)?.key, depth + 1) : '') : (e.text ?? '')))
+      .join('')
 
   const rich = (rt?: RichText | null): string =>
     (rt ?? [])
@@ -91,10 +94,12 @@ export function remnoteJson(data: RemExport): ImportNote[] {
       .join('')
       .replace(/\n+/g, ' ')
 
+  // a rem has one parent; in a damaged file one could contain itself
+  const used = new Set<string>()
   const children = (r: Rem): Rem[] =>
     (r.ch ?? [])
       .map((id) => rems.get(id))
-      .filter((c): c is Rem => !!c && !slots.has(c._id) && c.type !== 2)
+      .filter((c): c is Rem => !!c && !slots.has(c._id) && c.type !== 2 && !used.has(c._id) && !!used.add(c._id))
       .sort((a, b) => ((a.f ?? '') < (b.f ?? '') ? -1 : (a.f ?? '') > (b.f ?? '') ? 1 : 0))
 
   const isDocument = (r: Rem) => !!r.crt?.o
@@ -111,6 +116,7 @@ export function remnoteJson(data: RemExport): ImportNote[] {
   const notes: ImportNote[] = []
 
   const renderDoc = (doc: Rem, folder: string) => {
+    used.add(doc._id)
     const out: string[] = []
     const block = (s: string) => out.push(s, '')
 
@@ -160,7 +166,7 @@ export function remnoteJson(data: RemExport): ImportNote[] {
     }
 
     children(doc).forEach((c, i, all) => walk(c, 0, all[i + 1]))
-    const title = plain(doc.key).trim() || 'RemNote'
+    const title = plain(doc.key).trim().slice(0, 200) || 'RemNote'
     notes.push({ folder, title, markdown: out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n' })
   }
 
