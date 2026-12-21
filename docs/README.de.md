@@ -127,6 +127,11 @@ Wiederholungen und alle neuen Karten des Bereichs.
 
 <p align="center"><img src="screenshots/ai-demo.gif" alt="Die KI schreibt eine Kartenantwort, erklärt eine markierte Stelle, ergänzt live Karteikarten in der Notiz und erklärt eine Karte beim Lernen" width="860"></p>
 
+**Fragen an Notizen und PDFs** (Seite **Fragen** in der Seitenleiste) – über alles, einen Ordner oder ausgewählte Notizen
+und PDFs. Synapse zeigt die passenden Stellen und öffnet sie genau dort, auch ohne KI. Mit KI kommt eine Antwort nur aus
+diesen Stellen, mit anklickbaren Quellen; an den Anbieter gehen nur Frage, Unterhaltung und die gefundenen Stellen.
+Antworten lassen sich als Notiz oder Karteikarten speichern. Eingescannte PDFs ohne Text werden als solche angezeigt.
+
 **Einstellungen** – Vault wechseln (jeder Ordner, auch ein bestehender Obsidian-Vault; die Datenbank liegt dann in
 `<vault>/.synapse/`), neue Karten pro Tag, gewünschte Behaltensrate, Sprache.
 
@@ -270,6 +275,7 @@ claude mcp add --transport http synapse http://127.0.0.1:8080/mcp
 | `list_notes`    | alle Notizen                                                           |
 | `read_note`     | Notiz als Markdown + Backlinks + ähnliche Notizen (per id oder Titel)  |
 | `search_notes`  | Volltext- und/oder semantische Suche                                   |
+| `search_passages` | die passenden Stellen in Notizen und PDFs (mit Abschnitt bzw. Seite) |
 | `create_note`   | Notiz aus Markdown anlegen (inkl. Karteikarten-Syntax)                 |
 | `update_note`   | ersetzen, anhängen, umbenennen                                         |
 | `delete_note`   | löschen (Datei → `.trash`)                                             |
@@ -328,6 +334,9 @@ gegen die HuggingFace-Referenz geprüft (identische Token-IDs, identische Kosinu
 | GET     | `/api/confusables`           | Kartenpaare mit Verwechslungsgefahr (`?path=` / `?exam=` wie bei der Lern-Warteschlange) |
 | POST    | `/api/notes/:id/explain`     | `{text}` – Erklär-Modus: Abdeckung pro Abschnitt |
 | PUT     | `/api/folders/meta`          | `{path, color, icon}` – Ordnerfarbe/-emoji (leer = entfernen) |
+| POST    | `/api/ask/search`            | `{question, scope?, limit?}` – passende Stellen in Notizen und PDFs |
+| GET     | `/api/ask/sources`           | PDFs im Vault und ob ihr Text lesbar ist    |
+| GET/POST/PUT/DELETE | `/api/ask/chats[/:id]` | gespeicherte Unterhaltungen             |
 | GET     | `/api/status`                | Modell, Anzahl indexierter Notizen, Vault   |
 | POST    | `/mcp`                       | MCP (JSON-RPC)                              |
 
