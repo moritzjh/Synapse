@@ -129,10 +129,13 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 - Headings, lists, to-dos, toggles, callouts, quotes, tables, images (paste or drop), [Mermaid](https://mermaid.js.org) diagrams
 - **LaTeX** with `$…$` and `$$…$$` (KaTeX), click a formula to edit it with a live preview
 - Code blocks with syntax highlighting and automatic language detection; pasted code lands in a code block
-- **Databases** like Notion: table, board (kanban) and chart views, properties (select, status, date, number…) and **formulas** (`if(prop("Done"), "✓", dateBetween(prop("Due"), now(), "days"))`)
+- **Databases** like Notion: table, board (kanban), calendar and chart views, properties (select, status, date, number…) and **formulas** (`if(prop("Done"), "✓", dateBetween(prop("Due"), now(), "days"))`)
 - Folders, subfolders and subpages, folder pages, colours and emoji icons, clickable breadcrumbs
 - `[[Wikilinks]]` with autocomplete, hover previews and backlinks. Mentions of other notes' titles are underlined with a one-click **"link it"** suggestion
 - Every note is a `.md` file in the vault. Edit it in Obsidian or VS Code and Synapse picks it up. Raw Markdown mode built in
+
+- **History:** every note keeps its earlier versions. See what changed since then, word by word, and bring one back; that can be undone too. Synapse also keeps the text from before an AI edit, a change in another app or a big deletion
+- **Trash:** deleted notes and folders come back with their flashcards, learning progress and exams
 
 **Flashcards (RemNote-style)**, written right in your notes:
 
