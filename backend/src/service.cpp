@@ -177,6 +177,22 @@ json display_rows(const json& attrs) {
   return rows;
 }
 
+// How the user looks at the database: [{name, type, by}], `by` being the property behind a board's
+// columns or a calendar's days.
+json view_list(const json& attrs) {
+  auto text = [](const json& o, const char* key) { return o.contains(key) && o[key].is_string() ? o[key].get<std::string>() : std::string(); };
+  json out = json::array();
+  for (const auto& v : attrs.value("views", json::array())) {
+    if (!v.is_object()) continue;
+    json view = {{"name", text(v, "name")}, {"type", text(v, "type")}};
+    const std::string by = text(v, view["type"] == "calendar" ? "dateBy" : "groupBy");
+    for (const auto& p : attrs.value("properties", json::array()))
+      if (!by.empty() && p.is_object() && text(p, "id") == by) view["by"] = text(p, "name");
+    out.push_back(view);
+  }
+  return out;
+}
+
 // Converts a user/LLM-supplied value to the stored cell format of a property.
 json to_cell(json& prop, const json& v) {
   std::string type = prop.value("type", "text");
@@ -233,7 +249,7 @@ json Service::databases(int64_t note_id) {
       if (p.contains("formula")) pj["formula"] = p["formula"];
       props.push_back(pj);
     }
-    out.push_back({{"id", a.value("id", "")}, {"title", a.value("title", "")}, {"properties", props}, {"rows", display_rows(a)}});
+    out.push_back({{"id", a.value("id", "")}, {"title", a.value("title", "")}, {"properties", props}, {"views", view_list(a)}, {"rows", display_rows(a)}});
   }
   return out;
 }

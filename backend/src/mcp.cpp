@@ -160,7 +160,8 @@ void McpServer::register_tools() {
                     false});
 
   tools_.push_back({"get_databases", "Read databases",
-                    "Database blocks (Notion-style tables, e.g. task trackers) inside a note: properties and rows.",
+                    "Database blocks (Notion-style tables, e.g. task trackers) inside a note: properties, rows and views (table, board, "
+                    "calendar, chart). To move an entry on a board or in a calendar, change its value with upsert_database_row.",
                     schema(note_ref), [this](const json& a) {
                       json dbs = service_.databases(resolve_note(a));
                       std::ostringstream out;

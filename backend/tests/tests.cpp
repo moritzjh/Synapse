@@ -532,6 +532,28 @@ void test_history() {
   CHECK(store.uid(svc.find_note("Kern")) == kern_uid && svc.trash().empty());
   CHECK(svc.find_note("Ganz anders") != 0);
 
+  // board and calendar views survive Markdown and row changes from MCP; other apps see a table
+  const std::string views = R"([{"id":"v1","name":"Board","type":"board","filters":[],"groupBy":"s"},{"id":"v2","name":"Kalender","type":"calendar","filters":[],"dateBy":"d"}])";
+  json db = {{"type", "database"}, {"attrs", {{"id", "db"}, {"title", "Aufgaben"}, {"properties", json::parse(R"([{"id":"t","name":"Aufgabe","type":"title"},
+    {"id":"s","name":"Status","type":"status","options":[{"id":"o","name":"Offen","color":"gray"}]},{"id":"d","name":"Fällig","type":"date"}])")},
+    {"rows", json::parse(R"([{"id":"r","cells":{"t":"Lesen","s":"o","d":"2026-02-14"}}])")}, {"views", json::parse(views)}}}};
+  const int64_t plan = svc.create_note("Plan", doc({db}).dump())["id"];
+  svc.upsert_database_row(plan, "db", "r", {{"Status", "Fertig"}, {"Fällig", "2026-02-20"}});
+  svc.update_note_markdown(plan, "Plan", text(plan));
+  CHECK(json::parse(store.get(plan)->content)["content"][0]["attrs"]["views"] == json::parse(views));
+  CHECK(text(plan).find("| Lesen | Fertig | 2026-02-20 |") != std::string::npos);
+  json seen = svc.databases(plan)[0]["views"];
+  CHECK(seen.size() == 2 && seen[0]["by"] == "Status" && seen[1]["by"] == "Fällig" && seen[1]["type"] == "calendar");
+
+  // a block that another program broke does not keep the rest of the note from being read
+  const std::string broken = R"(Text davor
+
+<!-- synapse-db {"id":"b","title":7,"properties":[null,{"id":"t","type":"title"},{"id":"s","type":"select","options":[1]}],"rows":[3,{"id":"r","cells":{"t":5,"s":{"a":1}}},{"id":"q"}],"views":[{"id":"v","type":4}]} -->)";
+  svc.update_note_markdown(plan, "Plan", broken);
+  CHECK(text(plan).find("Text davor") != std::string::npos && svc.databases(plan)[0]["rows"].size() == 2);
+  svc.update_note_markdown(plan, "Plan", "Text davor\n\n<!-- synapse-db [1] -->");
+  CHECK(svc.databases(plan).size() == 1);
+
   // only files that are in .trash can be named
   std::ofstream(dir / "vault/.trash/Alt.md") << "Von früher\n";
   std::ofstream(dir / "geheim.md") << "geheim\n";
