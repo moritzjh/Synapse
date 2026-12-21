@@ -71,7 +71,13 @@ constexpr const char* kCardColumns = R"sql(
 
 }  // namespace
 
-NoteStore::NoteStore(const std::string& db_path) : db_(db_path) { migrate(); }
+NoteStore::NoteStore(const std::string& db_path) : db_(db_path) {
+  migrate();
+  history_.migrate();
+  Tx tx(db_);
+  history_.prune(now_ms());
+  tx.commit();
+}
 
 void NoteStore::migrate() {
   int version = 0;
@@ -252,7 +258,7 @@ void NoteStore::migrate_v2() {
 
 // Derives everything that depends on note content: plain text (FTS),
 // wikilinks and flashcards. Caller holds the lock and a transaction.
-void NoteStore::index_note(int64_t id, const std::string& content) {
+std::string NoteStore::index_note(int64_t id, const std::string& content, const std::string& uid) {
   json doc = parse_content(content);
   std::string text = plain_text(doc);
   Stmt(db_, "UPDATE notes SET text = ? WHERE id = ?").bind(1, text).bind(2, id).run();
@@ -277,6 +283,7 @@ void NoteStore::index_note(int64_t id, const std::string& content) {
     INSERT OR IGNORE INTO cards(note_id, key, kind, front, data, position, created_at, due)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   )sql");
+  const bool remembers = !uid.empty() && history_.remembers(uid);
   int64_t pos = 0;
   for (const auto& c : extract_cards(doc)) {
     std::string data = c.data.dump();
@@ -288,14 +295,18 @@ void NoteStore::index_note(int64_t id, const std::string& content) {
       add.bind(1, id).bind(2, c.key).bind(3, c.kind).bind(4, c.front).bind(5, data).bind(6, pos).bind(7, t).bind(8, t)
           .run();
       add.reset();
+      // a question that was here before continues where it was
+      if (remembers && sqlite3_changes(db_.handle()) > 0) history_.recall_card(db_.last_insert_id(), uid, c.key);
     }
     ++pos;
   }
   Stmt del(db_, "DELETE FROM cards WHERE id = ?");
   for (const auto& [_, card_id] : old) {
+    if (!uid.empty()) history_.remember_card(card_id, uid);
     del.bind(1, card_id).run();
     del.reset();
   }
+  return text;
 }
 
 std::vector<NoteSummary> NoteStore::list() {
@@ -321,33 +332,143 @@ std::optional<Note> NoteStore::get(int64_t id) {
   return get_locked(id);
 }
 
-Note NoteStore::create(const std::string& title, const std::string& content) {
+std::optional<NoteText> NoteStore::text_locked(int64_t id) {
+  Stmt s(db_, "SELECT uid, title, content, text, created_at, updated_at FROM notes WHERE id = ?");
+  s.bind(1, id);
+  if (!s.step()) return std::nullopt;
+  return NoteText{s.col_text(0), s.col_text(1), s.col_text(2), s.col_text(3), s.col_int(4), s.col_int(5)};
+}
+
+Note NoteStore::create(const std::string& title, const std::string& content, const std::string& uid) {
   std::lock_guard lock(mu_);
   Tx tx(db_);
   int64_t t = now_ms();
-  Stmt(db_, "INSERT INTO notes(title, content, created_at, updated_at) VALUES (?, ?, ?, ?)")
-      .bind(1, title).bind(2, content).bind(3, t).bind(4, t).run();
+  Stmt(db_, "INSERT INTO notes(title, content, created_at, updated_at, uid) VALUES (?, ?, ?, ?, ?)")
+      .bind(1, title).bind(2, content).bind(3, t).bind(4, t).bind(5, uid).run();
   int64_t id = db_.last_insert_id();
-  index_note(id, content);
+  index_note(id, content, uid);
+  if (!uid.empty()) history_.undeleted(id, uid);
   tx.commit();
   return Note{id, title, content, t, t};
 }
 
-std::optional<Note> NoteStore::update(int64_t id, const std::string& title, const std::string& content) {
+std::optional<Note> NoteStore::update(int64_t id, const std::string& title, const std::string& content, const SaveInfo& info) {
   std::lock_guard lock(mu_);
   Tx tx(db_);
+  auto old = text_locked(id);
+  if (!old) return std::nullopt;
+  const int64_t now = now_ms();
   Stmt(db_, "UPDATE notes SET title = ?, content = ?, updated_at = ? WHERE id = ?")
-      .bind(1, title).bind(2, content).bind(3, now_ms()).bind(4, id).run();
-  if (sqlite3_changes(db_.handle()) == 0) return std::nullopt;
-  index_note(id, content);
+      .bind(1, title).bind(2, content).bind(3, now).bind(4, id).run();
+  history_.saved(*old, title, content, index_note(id, content, old->uid), info, now);
   tx.commit();
-  return get_locked(id);
+  return Note{id, title, content, old->created_at, now};
 }
 
-bool NoteStore::remove(int64_t id) {
+bool NoteStore::remove(int64_t id, const std::string& trash, const std::string& batch) {
   std::lock_guard lock(mu_);
+  Tx tx(db_);
+  auto old = text_locked(id);
+  if (!old) return false;
+  std::string path;
+  {
+    Stmt s(db_, "SELECT path FROM vault_files WHERE note_id = ?");
+    s.bind(1, id);
+    if (s.step()) path = s.col_text(0);
+  }
+  std::vector<int64_t> cards;
+  {
+    Stmt s(db_, "SELECT id FROM cards WHERE note_id = ? AND reps > 0");
+    s.bind(1, id);
+    while (s.step()) cards.push_back(s.col_int(0));
+  }
+  for (int64_t c : cards) history_.remember_card(c, old->uid);
+  history_.deleted(id, *old, path, trash, batch, now_ms());
   Stmt(db_, "DELETE FROM notes WHERE id = ?").bind(1, id).run();
-  return sqlite3_changes(db_.handle()) > 0;
+  tx.commit();
+  return true;
+}
+
+// ---- history and trash ------------------------------------------------------------
+
+std::string NoteStore::uid(int64_t id) {
+  std::lock_guard lock(mu_);
+  Stmt s(db_, "SELECT uid FROM notes WHERE id = ?");
+  s.bind(1, id);
+  return s.step() ? s.col_text(0) : "";
+}
+
+std::vector<Version> NoteStore::versions(int64_t id) {
+  const std::string note = uid(id);
+  std::lock_guard lock(mu_);
+  return note.empty() ? std::vector<Version>{} : history_.list(note);
+}
+
+std::optional<std::pair<Version, std::string>> NoteStore::version(int64_t id, int64_t version) {
+  const std::string note = uid(id);
+  std::lock_guard lock(mu_);
+  std::string content;
+  auto v = history_.get(note, version, content);
+  if (!v) return std::nullopt;
+  return std::pair{*v, content};
+}
+
+int64_t NoteStore::keep_version(int64_t id, const std::string& reason) {
+  std::lock_guard lock(mu_);
+  auto n = text_locked(id);
+  if (!n) return 0;
+  Tx tx(db_);
+  const int64_t v = history_.keep(*n, reason, now_ms());
+  history_.thin(n->uid, now_ms());
+  tx.commit();
+  return v;
+}
+
+std::vector<DeletedNote> NoteStore::trash() {
+  std::lock_guard lock(mu_);
+  return history_.trash();
+}
+
+std::optional<std::pair<DeletedNote, std::string>> NoteStore::trashed(const std::string& uid) {
+  std::lock_guard lock(mu_);
+  auto d = history_.trashed(uid);
+  std::string content;
+  if (!d || !history_.get(uid, d->version, content)) return std::nullopt;
+  return std::pair{*d, content};
+}
+
+std::string NoteStore::uid_of_returning(int64_t note_id, const std::string& title) {
+  std::lock_guard lock(mu_);
+  return history_.uid_of_returning(note_id, title);
+}
+
+void NoteStore::purge(const std::string& uid) {
+  std::lock_guard lock(mu_);
+  Tx tx(db_);
+  if (history_.trashed(uid)) history_.purge(uid);
+  tx.commit();
+}
+
+void NoteStore::log_folder(const std::string& op, const std::string& from, const std::string& to) {
+  std::lock_guard lock(mu_);
+  history_.log_folder(op, from, to);
+}
+
+std::vector<Change> NoteStore::changes(int64_t since, int limit) {
+  std::lock_guard lock(mu_);
+  return history_.changes(since, limit);
+}
+
+void NoteStore::prune_history(int64_t now, int64_t max_bytes) {
+  std::lock_guard lock(mu_);
+  Tx tx(db_);
+  history_.prune(now, max_bytes);
+  tx.commit();
+}
+
+int64_t NoteStore::history_bytes() {
+  std::lock_guard lock(mu_);
+  return history_.bytes();
 }
 
 std::vector<SearchHit> NoteStore::search(const std::string& query, int limit) {
@@ -817,7 +938,9 @@ void NoteStore::set_vault_entry(const VaultEntry& e) {
   std::lock_guard lock(mu_);
   Tx tx(db_);
   Stmt(db_, "DELETE FROM vault_files WHERE path = ? AND note_id != ?").bind(1, e.path).bind(2, e.note_id).run();
-  Stmt(db_, "INSERT OR REPLACE INTO vault_files(note_id, path, hash, mtime) VALUES (?, ?, ?, ?)")
+  // not INSERT OR REPLACE: a changed path has to show up as an update (change log)
+  Stmt(db_, "INSERT INTO vault_files(note_id, path, hash, mtime) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(note_id) DO UPDATE SET path = excluded.path, hash = excluded.hash, mtime = excluded.mtime")
       .bind(1, e.note_id).bind(2, e.path).bind(3, e.hash).bind(4, e.mtime).run();
   tx.commit();
 }

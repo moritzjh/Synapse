@@ -76,6 +76,7 @@ endif()
 add_library(synapse_core STATIC
   src/db.cpp
   src/note_store.cpp
+  src/history.cpp
   src/wikilinks.cpp
   src/content.cpp
   src/fsrs.cpp
@@ -86,6 +87,7 @@ add_library(synapse_core STATIC
   src/markdown.cpp
   src/vault.cpp
   src/service.cpp
+  src/service_history.cpp
   src/mcp.cpp
   src/explain.cpp
   src/settings.cpp

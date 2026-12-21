@@ -266,12 +266,11 @@ void Vault::move_prefix(const std::string& from, const std::string& to) {
 }
 
 void Vault::export_locked(const Note& note, const std::optional<VaultEntry>& entry,
-                          const std::optional<std::string>& folder) {
+                          const std::optional<std::string>& folder, std::vector<std::string> front) {
   fs::path dir = folder ? fs::path(*folder) : entry ? fs::path(entry->path).parent_path() : fs::path();
   std::string rel = unique_path((dir / (file_stem(note.title) + ".md")).generic_string(), note.id);
 
   // Keep front matter written by other tools (tags, aliases, …).
-  std::vector<std::string> front;
   if (entry)
     if (auto old = read_file(root_ / entry->path)) front = parse_file(*old).front;
 
@@ -338,23 +337,16 @@ void Vault::rename_folder(const std::string& from, const std::string& to) {
   move_prefix(a, b);
 }
 
-std::vector<int64_t> Vault::notes_in(const std::string& rel) {
-  std::string prefix = clean_folder(rel) + "/";
-  std::vector<int64_t> out;
-  for (const auto& e : store_.vault_entries())
-    if (e.path.rfind(prefix, 0) == 0) out.push_back(e.note_id);
-  return out;
-}
-
-void Vault::trash_folder(const std::string& rel) {
+std::string Vault::trash_folder(const std::string& rel) {
   std::string clean = clean_folder(rel);
-  if (clean.empty()) return;
+  if (clean.empty()) return "";
   std::lock_guard lock(mu_);
   fs::path trash = free_trash_path(root_ / ".trash" / clean);
   std::error_code ec;
   fs::create_directories(trash.parent_path(), ec);
   fs::rename(root_ / clean, trash, ec);
   if (ec) throw std::runtime_error("cannot move folder to .trash: " + ec.message());
+  return fs::relative(trash, root_).generic_string();
 }
 
 std::optional<std::string> Vault::subpage_folder(int64_t id) {
@@ -377,8 +369,9 @@ void Vault::export_note(int64_t id, std::optional<std::string> folder) {
   export_locked(*note, entry, folder);
 }
 
-void Vault::remove_note(int64_t id) {
+std::string Vault::remove_note(int64_t id) {
   std::lock_guard lock(mu_);
+  std::string where;
   for (const auto& e : store_.vault_entries()) {
     if (e.note_id != id) continue;
     // Like Obsidian: deleted notes go to .trash instead of vanishing.
@@ -386,7 +379,57 @@ void Vault::remove_note(int64_t id) {
     std::error_code ec;
     fs::create_directories(trash.parent_path(), ec);
     fs::rename(root_ / e.path, trash, ec);
+    if (!ec) where = fs::relative(trash, root_).generic_string();
   }
+  return where;
+}
+
+std::vector<Vault::TrashFile> Vault::trash_files() {
+  constexpr size_t kMax = 5000;
+  std::vector<TrashFile> out;
+  std::error_code ec;
+  const fs::path dir = root_ / ".trash";
+  for (fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end && out.size() < kMax; it.increment(ec)) {
+    std::error_code e2;
+    // a link could point at any file on the computer
+    if (it->is_symlink(e2) || !it->is_regular_file(e2) || it->path().extension() != ".md") continue;
+    const fs::path rel = fs::relative(it->path(), dir, e2);
+    const auto age = fs::file_time_type::clock::now() - fs::last_write_time(it->path(), e2);
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    out.push_back({(fs::path(".trash") / rel).generic_string(), sanitize_utf8(rel.stem().string()), rel.parent_path().generic_string(), "",
+                   std::chrono::duration_cast<std::chrono::milliseconds>(now).count() - std::chrono::duration_cast<std::chrono::milliseconds>(age).count()});
+  }
+  return out;
+}
+
+std::optional<Vault::TrashFile> Vault::read_trash(const std::string& path) {
+  // the path comes from a request: only ever use one we found ourselves
+  for (auto& f : trash_files()) {
+    if (f.path != path) continue;
+    auto raw = read_file(root_ / f.path);
+    if (!raw) return std::nullopt;
+    f.body = parse_file(sanitize_utf8(*raw)).body;
+    return f;
+  }
+  return std::nullopt;
+}
+
+void Vault::restore_note(int64_t id, const std::string& folder, const std::string& trash) {
+  std::lock_guard lock(mu_);
+  auto note = store_.get(id);
+  if (!note) return;
+  std::vector<std::string> front;
+  if (!trash.empty())
+    if (auto raw = read_file(root_ / trash)) front = parse_file(sanitize_utf8(*raw)).front;
+  export_locked(*note, std::nullopt, clean_folder(folder), front);
+  std::error_code ec;
+  if (!trash.empty()) fs::remove(root_ / trash, ec);
+}
+
+void Vault::remove_trash(const std::string& path) {
+  std::lock_guard lock(mu_);
+  std::error_code ec;
+  if (path.rfind(".trash/", 0) == 0) fs::remove(root_ / path, ec);
 }
 
 void Vault::import_file(const std::string& rel, const std::string& raw, int64_t mtime, std::optional<int64_t> note_id) {
@@ -401,10 +444,11 @@ void Vault::import_file(const std::string& rel, const std::string& raw, int64_t 
 
   int64_t id;
   std::string final_text = raw;
-  if (note_id && store_.update(*note_id, title, content)) {
+  if (note_id && store_.update(*note_id, title, content, {"file"})) {
     id = *note_id;
   } else {
-    id = store_.create(title, content).id;
+    // a deleted note whose file came back (e.g. moved out of .trash) continues with its history
+    id = store_.create(title, content, p.id ? store_.uid_of_returning(*p.id, title) : "").id;
   }
   if (p.id != id || text != raw) {
     // New file (or copied one): stamp our id into its front matter. Also rewrites files that were not valid UTF-8.

@@ -1,4 +1,5 @@
 // Small self-contained test runner (no external framework).
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -325,6 +326,231 @@ void test_vault_scopes() {
   }
   fs::remove_all(dir);
 }
+// A database as version 0.3 (schema 6) left it.
+constexpr const char* kSchema6 = R"sql(
+  CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT NOT NULL, content TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL, text TEXT NOT NULL DEFAULT '');
+  CREATE TABLE wikilinks (source_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, target_title TEXT NOT NULL COLLATE NOCASE,
+    PRIMARY KEY (source_id, target_title));
+  CREATE VIRTUAL TABLE notes_fts USING fts5(title, text, content='notes', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+  CREATE TRIGGER notes_ai AFTER INSERT ON notes BEGIN INSERT INTO notes_fts(rowid, title, text) VALUES (new.id, new.title, new.text); END;
+  CREATE TRIGGER notes_ad AFTER DELETE ON notes BEGIN
+    INSERT INTO notes_fts(notes_fts, rowid, title, text) VALUES ('delete', old.id, old.title, old.text); END;
+  CREATE TRIGGER notes_au AFTER UPDATE ON notes BEGIN
+    INSERT INTO notes_fts(notes_fts, rowid, title, text) VALUES ('delete', old.id, old.title, old.text);
+    INSERT INTO notes_fts(rowid, title, text) VALUES (new.id, new.title, new.text); END;
+  CREATE TABLE embeddings (note_id INTEGER PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE, model TEXT NOT NULL, version INTEGER NOT NULL, vec BLOB NOT NULL);
+  CREATE TABLE semantic_links (a INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, b INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    score REAL NOT NULL, PRIMARY KEY (a, b));
+  CREATE TABLE cards (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, key TEXT NOT NULL, kind TEXT NOT NULL,
+    front TEXT NOT NULL, data TEXT NOT NULL, position INTEGER NOT NULL, created_at INTEGER NOT NULL, state INTEGER NOT NULL DEFAULT 0,
+    stability REAL NOT NULL DEFAULT 0, difficulty REAL NOT NULL DEFAULT 0, due INTEGER NOT NULL DEFAULT 0, last_review INTEGER NOT NULL DEFAULT 0,
+    reps INTEGER NOT NULL DEFAULT 0, lapses INTEGER NOT NULL DEFAULT 0, UNIQUE (note_id, key));
+  CREATE TABLE review_log (id INTEGER PRIMARY KEY, card_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE, ts INTEGER NOT NULL,
+    rating INTEGER NOT NULL, state_before INTEGER NOT NULL);
+  CREATE TABLE exams (id INTEGER PRIMARY KEY, name TEXT NOT NULL, date INTEGER NOT NULL, created_at INTEGER NOT NULL);
+  CREATE TABLE exam_notes (exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE, note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    PRIMARY KEY (exam_id, note_id));
+  CREATE TABLE vault_files (note_id INTEGER PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE, path TEXT NOT NULL UNIQUE, hash TEXT NOT NULL, mtime INTEGER NOT NULL);
+  CREATE TABLE folder_meta (path TEXT PRIMARY KEY, color TEXT NOT NULL DEFAULT '', icon TEXT NOT NULL DEFAULT '');
+  CREATE TABLE explain_attempts (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, ts INTEGER NOT NULL, score REAL NOT NULL);
+  CREATE TABLE card_embeddings (card_id INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE, model TEXT NOT NULL, text TEXT NOT NULL, vec BLOB NOT NULL);
+  INSERT INTO notes(id, title, content, created_at, updated_at, text) VALUES (3, 'Zelle', 'Kern >> Steuerzentrale', 1000, 2000, 'Kern >> Steuerzentrale'),
+    (4, 'Mitose', 'Phasen', 1000, 2000, 'Phasen');
+  INSERT INTO cards(id, note_id, key, kind, front, data, position, created_at, state, stability, reps) VALUES (7, 3, 'k', 'basic', 'Kern', '{}', 0, 1000, 2, 3.5, 1);
+  INSERT INTO review_log(card_id, ts, rating, state_before) VALUES (7, 1500, 3, 0);
+  INSERT INTO exams VALUES (1, 'Bio', 99, 1000);
+  INSERT INTO exam_notes VALUES (1, 3);
+  INSERT INTO folder_meta VALUES ('Bio', 'green', '');
+  PRAGMA user_version = 6;
+)sql";
+
+void test_history() {
+  namespace fs = std::filesystem;
+  fs::path dir = fs::temp_directory_path() / ("synapse-history-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  auto count = [](const std::vector<Change>& c, const std::string& kind, const std::string& op) {
+    return std::count_if(c.begin(), c.end(), [&](const Change& x) { return x.kind == kind && x.op == op; });
+  };
+  {
+    // an existing database: everything stays, notes and exams get ids, the change log starts with all of it
+    { Db old((dir / "old.db").string()); old.exec(kSchema6); }
+    std::string uid;
+    {
+      NoteStore s((dir / "old.db").string());
+      CHECK(s.list().size() == 2 && s.get(3)->content == "Kern >> Steuerzentrale" && s.get(3)->updated_at == 2000);
+      CHECK(s.note_cards(3).size() == 1 && s.note_cards(3)[0].sched.reps == 1);
+      CHECK(s.search("Steuerz", 5).size() == 1);
+      uid = s.uid(3);
+      CHECK(uid.size() == 32 && s.uid(4).size() == 32 && uid != s.uid(4));
+      auto c = s.changes(0);
+      CHECK(count(c, "note", "put") == 2 && count(c, "exam", "put") == 1 && count(c, "card", "put") == 1 && count(c, "folder_meta", "put") == 1);
+      CHECK(s.list_exams().size() == 1 && s.list_exams()[0].note_ids.size() == 1);
+    }
+    const auto before = [&] { NoteStore s((dir / "old.db").string()); return std::pair{s.uid(3), s.changes(0).size()}; }();
+    CHECK(before.first == uid && before.second == 5);  // the second start changes nothing
+  }
+
+  NoteStore store((dir / "t.db").string());
+  SemanticIndex semantic(store, nullptr);
+  Vault vault(store, dir / "vault", [](int64_t) {}, [](int64_t) {});
+  Service svc(store, semantic, vault);
+  auto text = [&](int64_t id) { return svc.note_markdown(id); };
+  auto wait = [] { std::this_thread::sleep_for(std::chrono::milliseconds(3)); };  // versions have different times
+  const std::string page(900, 'x');
+
+  const int64_t id = svc.create_note_markdown("Zelle", "Eins", "Bio")["id"];
+  const std::string uid = store.uid(id);
+  // edits shortly after another are one step, not one version each
+  for (int i = 0; i < 20; i++) svc.update_note_markdown(id, "Zelle", "Eins" + std::string(i, 'a'));
+  CHECK(store.versions(id).empty());
+  svc.update_note_markdown(id, "Zelle", page);
+  wait();
+  svc.update_note_markdown(id, "Zelle", "Rest");  // a large deletion
+  CHECK(store.versions(id).size() == 1 && store.versions(id)[0].reason == "removed");
+  CHECK(svc.version(id, store.versions(id)[0].id)["content"].get<std::string>().find(page) != std::string::npos);
+  // … also bit by bit
+  svc.update_note_markdown(id, "Zelle", page + "y");
+  wait();
+  for (size_t n = 880; n > 100; n -= 60) svc.update_note_markdown(id, "Zelle", page.substr(0, n));
+  bool found = false;
+  for (const auto& v : store.versions(id)) found |= svc.version(id, v.id)["content"].get<std::string>().find(page + "y") != std::string::npos;
+  CHECK(found);
+
+  // restoring keeps what was there, and can be undone
+  svc.update_note_markdown(id, "Zelle", "Vor dem Zurückholen");
+  wait();
+  int64_t wanted = 0;
+  for (const auto& v : store.versions(id))
+    if (svc.version(id, v.id)["content"].get<std::string>().find(page + "y") != std::string::npos) wanted = v.id;
+  const int64_t undo = svc.restore_version(id, wanted)["undo"];
+  CHECK(text(id).find(page + "y") == 0 && undo > 0);
+  svc.restore_version(id, undo);
+  CHECK(text(id).find("Vor dem Zurückholen") == 0);
+
+  // written elsewhere since the editor loaded the note
+  size_t had = store.versions(id).size();
+  svc.update_note_markdown(id, "Zelle", "Vom Handy", {"ai", true});
+  CHECK(store.versions(id).size() == had);  // that text was kept already by restoring it
+  svc.update_note(id, "Zelle", "Vom Rechner", {"edit", false, 5});
+  CHECK(store.versions(id).size() == had + 1);
+  // an edit in another app
+  svc.update_note_markdown(id, "Zelle", "Hier geschrieben");
+  wait();
+  std::this_thread::sleep_for(std::chrono::milliseconds(1100));  // mtime granularity
+  std::ofstream(dir / "vault/Bio/Zelle.md", std::ios::app) << "\n\nDort geschrieben\n";
+  vault.scan();
+  CHECK(text(id).find("Dort") != std::string::npos);
+  CHECK(store.versions(id)[0].reason == "file" && store.uid(id) == uid);
+  // nothing of all this shows up in the file
+  std::ifstream file(dir / "vault/Bio/Zelle.md");
+  std::string raw((std::istreambuf_iterator<char>(file)), {});
+  CHECK(raw.find(uid) == std::string::npos);
+
+  // large texts share what is the same
+  std::string book;
+  for (int i = 0; i < 4000; i++) book += "Absatz " + std::to_string(i * 7919) + " mit etwas Text.\n\n";
+  const int64_t big = svc.create_note_markdown("Buch", book)["id"];
+  store.keep_version(big, "import");
+  const int64_t one = store.history_bytes();
+  for (int i = 0; i < 10; i++) {
+    svc.update_note_markdown(big, "Buch", "Neu " + std::to_string(i) + "\n\n" + book);
+    store.keep_version(big, "import");
+  }
+  CHECK(store.versions(big).size() == 11);
+  CHECK(store.history_bytes() < one * 13 / 10);
+  CHECK(json::parse(svc.version(big, store.versions(big).back().id)["content"].get<std::string>()) == markdown_to_doc(book));
+
+  // older versions are thinned out; the size limit leaves at least the latest one of every note
+  const int64_t day = 86'400'000;
+  store.prune_history(now_ms() + 2 * day, History::kMaxBytes);
+  CHECK(store.versions(big).size() == 11);  // kept for a reason: a week
+  store.prune_history(now_ms() + 10 * day, History::kMaxBytes);
+  CHECK(store.versions(big).size() <= 2 && !store.versions(big).empty());
+  CHECK(svc.version(big, store.versions(big)[0].id)["content"].get<std::string>().find("Neu 9") != std::string::npos);
+  store.prune_history(now_ms(), 1);
+  CHECK(store.versions(big).size() == 1 && store.versions(id).size() == 1);
+
+  // cards: progress survives removing the question and deleting the note
+  const int64_t kern = svc.create_note_markdown("Kern", "DNA >> Erbgut\n\nHülle >> Schutz", "Bio")["id"];
+  const int64_t card = store.note_cards(kern)[0].id;
+  svc.review_card(card, 3);
+  const auto due = store.note_cards(kern)[0].sched.due;
+  svc.update_note_markdown(kern, "Kern", "Hülle >> Schutz");
+  CHECK(store.note_cards(kern).size() == 1);
+  svc.update_note_markdown(kern, "Kern", "DNA >> Erbgut\n\nHülle >> Schutz");
+  CHECK(store.note_cards(kern)[0].sched.due == due && svc.review_stats({})["reviewed_today"] == 1);
+  const int64_t exam = svc.create_exam({{"name", "Bio"}, {"date", "2099-01-01"}, {"note_ids", {kern}}})["id"];
+
+  // deleting and restoring: same note, progress, exam and front matter
+  const std::string kern_uid = store.uid(kern);
+  {
+    std::ifstream in(dir / "vault/Bio/Kern.md");
+    std::string t((std::istreambuf_iterator<char>(in)), {});
+    in.close();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+    std::ofstream(dir / "vault/Bio/Kern.md") << "---\ntags: [bio]\n" + t.substr(4);
+    vault.scan();
+  }
+  const int64_t seq = store.changes(0, 100000).back().seq;
+  svc.delete_note(kern);
+  CHECK(count(store.changes(seq), "note", "delete") == 1);
+  json trash = svc.trash();
+  CHECK(trash.size() == 1 && trash[0]["key"] == kern_uid && trash[0]["folder"] == "Bio");
+  CHECK(svc.trash_item(kern_uid)["content"].get<std::string>().find("Erbgut") != std::string::npos);
+  json back = svc.restore_trash({kern_uid});
+  CHECK(back["failed"] == 0 && back["restored"].size() == 1 && svc.trash().empty());
+  const int64_t again = back["restored"][0];
+  CHECK(store.uid(again) == kern_uid && store.note_cards(again)[0].sched.due == due);
+  CHECK(svc.get_exam(exam)["notes"].size() == 1);
+  {
+    std::ifstream in(dir / "vault/Bio/Kern.md");
+    std::string t((std::istreambuf_iterator<char>(in)), {});
+    CHECK(t.find("tags: [bio]") != std::string::npos);
+    CHECK(!fs::exists(dir / "vault/.trash/Bio/Kern.md"));
+  }
+
+  // a folder goes and comes back as a whole; the log knows moves
+  svc.rename_folder("Bio", "Uni");
+  svc.delete_folder("Uni");
+  CHECK(svc.trash().size() == 2 && svc.trash()[0]["batch_name"] == "Uni");
+  auto log = store.changes(seq);
+  CHECK(count(log, "folder", "move") == 1 && count(log, "folder", "delete") == 1);
+  for (size_t i = 1; i < log.size(); i++) CHECK(log[i].seq > log[i - 1].seq);
+  json keys = json::array();
+  for (const auto& t : svc.trash()) keys.push_back(t["key"]);
+  CHECK(svc.restore_trash(keys)["restored"].size() == 2);
+  CHECK(fs::exists(dir / "vault/Uni/Zelle.md") && fs::exists(dir / "vault/Uni/Kern.md"));
+
+  // a file moved out of .trash by hand is the same note again
+  const int64_t kern2 = svc.find_note("Kern");
+  svc.delete_note(kern2);
+  svc.create_note_markdown("Ganz anders", "belegt die Nummer neu");
+  fs::rename(dir / "vault/.trash/Uni/Kern.md", dir / "vault/Kern.md");
+  vault.scan();
+  CHECK(store.uid(svc.find_note("Kern")) == kern_uid && svc.trash().empty());
+  CHECK(svc.find_note("Ganz anders") != 0);
+
+  // only files that are in .trash can be named
+  std::ofstream(dir / "vault/.trash/Alt.md") << "Von früher\n";
+  std::ofstream(dir / "geheim.md") << "geheim\n";
+  CHECK(svc.trash().size() == 1);
+  for (const char* key : {"../geheim.md", ".trash/../../geheim.md", "Kern.md", "", "/etc/passwd"}) {
+    CHECK(svc.restore_trash({key})["failed"] == 1);
+    CHECK(svc.purge_trash({key}) == 0);
+  }
+  CHECK(svc.restore_trash({".trash/Alt.md"})["restored"].size() == 1);
+  CHECK(text(svc.find_note("Alt")).find("Von früher") == 0);
+  svc.delete_note(svc.find_note("Alt"));
+  CHECK(svc.purge_trash("all") == 1 && svc.trash().empty() && !fs::exists(dir / "vault/.trash/Alt.md"));
+  for (json bad : {json(), json("x"), json::array(), json::array({1}), json::object()}) {
+    bool threw = false;
+    try { svc.restore_trash(bad); } catch (const ServiceError&) { threw = true; }
+    CHECK(threw);
+  }
+  fs::remove_all(dir);
+}
 }  // namespace
 
 static void test_sha256() {
@@ -584,6 +810,7 @@ int main() {
   test_markdown_math();
   test_explain();
   test_vault_scopes();
+  test_history();
   if (failures) {
     std::cerr << failures << " check(s) failed\n";
     return 1;

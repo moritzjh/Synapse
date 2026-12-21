@@ -222,7 +222,7 @@ void McpServer::register_tools() {
                       std::string title = a.value("new_title", note["title"].get<std::string>());
                       std::string md = a.contains("markdown") ? a.value("markdown", "") : service_.note_markdown(id);
                       if (a.contains("append_markdown")) md += "\n" + a.value("append_markdown", "");
-                      service_.update_note_markdown(id, title, md);
+                      service_.update_note_markdown(id, title, md, {"ai", true});
                       json cards = service_.note_cards(id);
                       return ToolResult{"Updated note " + std::to_string(id) + " (" + std::to_string(cards.size()) + " flashcard(s)).",
                                         {{"id", id}, {"title", title}, {"cards", cards.size()}}};

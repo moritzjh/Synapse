@@ -269,7 +269,7 @@ json Service::upsert_database_row(int64_t note_id, const std::string& db_id, con
     (*row)["cells"][prop->value("id", "")] = to_cell(*prop, v);
   }
   std::string id = (*row).value("id", "");
-  update_note(note_id, n->title, doc.dump());
+  update_note(note_id, n->title, doc.dump(), {"ai"});  // only MCP clients come here
   return {{"row_id", id}, {"rows", display_rows(attrs)}};
 }
 
@@ -299,7 +299,9 @@ json Service::create_subpage(int64_t parent_id, const std::string& title, const 
 
 std::string Service::create_folder(const std::string& path) {
   try {
-    return vault_.create_folder(path);
+    std::string clean = vault_.create_folder(path);
+    store_.log_folder("create", "", clean);
+    return clean;
   } catch (const std::exception& e) {
     throw ServiceError(400, e.what());
   }
@@ -309,6 +311,7 @@ void Service::rename_folder(const std::string& from, const std::string& to) {
   try {
     vault_.rename_folder(from, to);
     store_.move_folder_meta(Vault::clean_folder(from), Vault::clean_folder(to));
+    store_.log_folder("move", Vault::clean_folder(from), Vault::clean_folder(to));
   } catch (const std::exception& e) {
     throw ServiceError(400, e.what());
   }
@@ -317,17 +320,22 @@ void Service::rename_folder(const std::string& from, const std::string& to) {
 void Service::delete_folder(const std::string& path) {
   if (Vault::clean_folder(path).empty()) throw ServiceError(400, "invalid folder");
   // Move the files first: if that fails nothing is deleted, and a vault scan in between cannot re-import them.
-  std::vector<int64_t> ids = vault_.notes_in(path);
+  const std::string clean = Vault::clean_folder(path);
+  std::string trash;
+  std::vector<std::pair<int64_t, std::string>> notes;  // id, path below the folder
+  for (const auto& e : store_.vault_entries())
+    if (e.path.rfind(clean + "/", 0) == 0) notes.emplace_back(e.note_id, e.path.substr(clean.size()));
   try {
-    vault_.trash_folder(path);  // files (incl. non-notes) go to .trash as a whole
+    trash = vault_.trash_folder(path);  // files (incl. non-notes) go to .trash as a whole
   } catch (const std::exception& e) {
     throw ServiceError(500, e.what());
   }
-  for (int64_t id : ids) {
-    store_.remove(id);
+  for (const auto& [id, rest] : notes) {
+    store_.remove(id, trash + rest, trash);
     semantic_.note_removed(id);
   }
-  store_.remove_folder_meta(Vault::clean_folder(path));
+  store_.remove_folder_meta(clean);
+  store_.log_folder("delete", clean, "");
 }
 
 void Service::set_folder_meta(const std::string& path, const std::string& color, const std::string& icon) {
@@ -337,22 +345,21 @@ void Service::set_folder_meta(const std::string& path, const std::string& color,
   store_.set_folder_meta({clean, color, icon});
 }
 
-json Service::update_note(int64_t id, const std::string& title, const std::string& content) {
+json Service::update_note(int64_t id, const std::string& title, const std::string& content, const SaveInfo& info) {
   validate_content(title, content);
-  auto n = store_.update(id, title, content);
+  auto n = store_.update(id, title, content, info);
   if (!n) throw ServiceError(404, "note not found");
   changed(id);
   return to_json(*n);
 }
 
-json Service::update_note_markdown(int64_t id, const std::string& title, const std::string& markdown) {
-  return update_note(id, title, markdown_to_doc(markdown).dump());
+json Service::update_note_markdown(int64_t id, const std::string& title, const std::string& markdown, const SaveInfo& info) {
+  return update_note(id, title, markdown_to_doc(markdown).dump(), info);
 }
 
 void Service::delete_note(int64_t id) {
   if (!store_.get(id)) throw ServiceError(404, "note not found");
-  vault_.remove_note(id);
-  store_.remove(id);
+  store_.remove(id, vault_.remove_note(id));
   semantic_.note_removed(id);
 }
 

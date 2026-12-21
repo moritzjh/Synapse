@@ -785,7 +785,29 @@ bool SynapseServer::serve_once(bool& restart) {
     if (!body.contains("content") && !body.contains("markdown")) body["content"] = svc.get_note(id)["content"];
     if (!body.contains("title")) body["title"] = svc.get_note(id)["title"];
     note_fields(body, title, content, md);
-    send_json(res, md ? svc.update_note_markdown(id, title, content) : svc.update_note(id, title, content));
+    // `base`: updated_at of the text the editor started from; what others wrote since then goes to the history
+    SaveInfo info;
+    if (body.contains("base") && body["base"].is_number_integer()) info.base = body["base"].get<int64_t>();
+    send_json(res, md ? svc.update_note_markdown(id, title, content, info) : svc.update_note(id, title, content, info));
+  });
+
+  // ---- earlier versions, trash ----
+  // Paired devices may look and restore; only the computer itself may delete for good.
+  srv.Get(R"(/api/notes/(\d+)/versions)", [&](Req req, Res res) { send_json(res, svc.versions(path_id(req))); });
+  srv.Get(R"(/api/notes/(\d+)/versions/(\d+))", [&](Req req, Res res) { send_json(res, svc.version(path_id(req), std::stoll(req.matches[2]))); });
+  srv.Post(R"(/api/notes/(\d+)/versions/(\d+)/restore)", [&](Req req, Res res) {
+    send_json(res, svc.restore_version(path_id(req), std::stoll(req.matches[2])));
+  });
+  srv.Post(R"(/api/notes/(\d+)/versions)", [&](Req req, Res res) {
+    svc.keep_version(path_id(req), str(parse_body(req), "reason"));
+    res.status = 204;
+  });
+  srv.Get("/api/trash", [&](Req, Res res) { send_json(res, svc.trash()); });
+  srv.Get("/api/trash/item", [&](Req req, Res res) { send_json(res, svc.trash_item(req.get_param_value("key"))); });
+  srv.Post("/api/trash/restore", [&](Req req, Res res) { send_json(res, svc.restore_trash(parse_body(req).value("keys", json()))); });
+  srv.Post("/api/trash/purge", [&](Req req, Res res) {
+    if (limited(req)) throw ServiceError(403, "only possible on the computer itself");
+    send_json(res, {{"removed", svc.purge_trash(parse_body(req).value("keys", json()))}});
   });
   srv.Delete(R"(/api/notes/(\d+))", [&](Req req, Res res) {
     svc.delete_note(path_id(req));

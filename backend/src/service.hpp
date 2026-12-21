@@ -38,9 +38,19 @@ class Service {
   int64_t find_note(const std::string& title);          // 0 if none
   nlohmann::json create_note(const std::string& title, const std::string& content, const std::string& folder = "");
   nlohmann::json create_note_markdown(const std::string& title, const std::string& markdown, const std::string& folder = "");
-  nlohmann::json update_note(int64_t id, const std::string& title, const std::string& content);
-  nlohmann::json update_note_markdown(int64_t id, const std::string& title, const std::string& markdown);
+  nlohmann::json update_note(int64_t id, const std::string& title, const std::string& content, const SaveInfo& info = {});
+  nlohmann::json update_note_markdown(int64_t id, const std::string& title, const std::string& markdown, const SaveInfo& info = {});
   void delete_note(int64_t id);
+
+  // earlier versions and trash (service_history.cpp)
+  nlohmann::json versions(int64_t id);                   // newest first: [{id, at, reason, title, size}]
+  nlohmann::json version(int64_t id, int64_t version);   // … with its content (TipTap JSON)
+  nlohmann::json restore_version(int64_t id, int64_t version);  // the note, plus `undo`: the version before it
+  void keep_version(int64_t id, const std::string& reason);     // before something else changes the note
+  nlohmann::json trash();                                // [{key, title, folder, batch, batch_name, at}]
+  nlohmann::json trash_item(const std::string& key);     // … with its content
+  nlohmann::json restore_trash(const nlohmann::json& keys);     // {restored: [note ids], failed}
+  int purge_trash(const nlohmann::json& keys);           // for good; "all" or a list of keys
 
   // folders & subpages
   nlohmann::json tree();  // {folders: [...], folder_meta: {path: {color, icon}}, notes: [{id, title, path}]}

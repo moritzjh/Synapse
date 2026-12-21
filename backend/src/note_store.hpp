@@ -11,6 +11,7 @@
 
 #include "db.hpp"
 #include "fsrs.hpp"
+#include "history.hpp"
 
 struct Note {
   int64_t id = 0;
@@ -131,9 +132,26 @@ class NoteStore {
   // --- notes ---
   std::vector<NoteSummary> list();
   std::optional<Note> get(int64_t id);
-  Note create(const std::string& title, const std::string& content);
-  std::optional<Note> update(int64_t id, const std::string& title, const std::string& content);
-  bool remove(int64_t id);
+  // With the `uid` of a deleted note, that note comes back (history, learning progress, exams).
+  Note create(const std::string& title, const std::string& content, const std::string& uid = "");
+  std::optional<Note> update(int64_t id, const std::string& title, const std::string& content, const SaveInfo& info = {});
+  // Keeps the text for the trash. `trash` is where the file went, `batch` the folder deleted with it.
+  bool remove(int64_t id, const std::string& trash = "", const std::string& batch = "");
+
+  // --- history and trash, see history.hpp ---
+  std::vector<Version> versions(int64_t id);
+  std::optional<std::pair<Version, std::string>> version(int64_t id, int64_t version);  // with its content
+  int64_t keep_version(int64_t id, const std::string& reason);  // the current text; 0 if there is no such note
+  std::vector<DeletedNote> trash();
+  std::optional<std::pair<DeletedNote, std::string>> trashed(const std::string& uid);
+  std::string uid_of_returning(int64_t note_id, const std::string& title);
+  void purge(const std::string& uid);
+  std::string uid(int64_t id);
+  void log_folder(const std::string& op, const std::string& from, const std::string& to);
+  std::vector<Change> changes(int64_t since, int limit = 1000);
+  // For tests: thinning out as if it was `now`, and the size limit.
+  void prune_history(int64_t now, int64_t max_bytes);
+  int64_t history_bytes();
 
   std::vector<SearchHit> search(const std::string& query, int limit);
   std::vector<NoteSummary> backlinks(int64_t id);
@@ -194,7 +212,9 @@ class NoteStore {
  private:
   void migrate();
   void migrate_v2();
-  void index_note(int64_t id, const std::string& content);
+  // Returns the plain text. With the note's uid, the progress of vanishing cards is remembered.
+  std::string index_note(int64_t id, const std::string& content, const std::string& uid = "");
+  std::optional<NoteText> text_locked(int64_t id);
   std::optional<Note> get_locked(int64_t id);
   int new_introduced_today(int64_t now_ms, const CardScope& scope);
   int exam_new_quota(int64_t now_ms, int64_t exam_id, int64_t exam_date);
@@ -205,4 +225,5 @@ class NoteStore {
 
   std::mutex mu_;
   Db db_;
+  History history_{db_};
 };
