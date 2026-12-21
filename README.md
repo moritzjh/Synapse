@@ -322,8 +322,9 @@ and embeddings are verified against the Hugging Face reference implementation.
 - [x] Phone layout, installable to the home screen
 - [x] Connect a phone or second computer in the same network with a QR code
 - [x] Password login for server installs
-- [ ] Security to the standard of an app that is already public: encrypted connection in the home network (HTTPS), strict
-  browser rules (CSP), automatic checks of the code and of all libraries, a way to report vulnerabilities, a review before every release
+- [x] Security to the standard of an app that is already public: strict browser rules (CSP), automatic checks of the code and of all
+  libraries, a way to report vulnerabilities, a review before every release
+- [ ] Encrypted connection between phone and computer at home without extra software
 - [ ] Several users on one server, each with their own notes
 - [ ] Sync between devices, directly from one to the other without a server, or through your own server
 - [ ] Offline use on the phone
