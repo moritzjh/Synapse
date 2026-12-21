@@ -172,6 +172,10 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 
 <p align="center"><img src="docs/screenshots/ai-demo.gif" alt="The AI writes a card answer, explains a selected passage, adds flashcards to the note live and explains a card while studying" width="860"></p>
 
+**Quick switcher**
+- `Ctrl+K` (`⌘K` on a Mac, the magnifying glass on a phone) jumps to any note: type a few letters of the title, or words from the
+  text. It also starts a new note, studying, the graph and everything else, all from the keyboard
+
 **Knowledge graph (Obsidian-style)**
 - Drawn like a map: one softly shaded region per folder or per topic (found by content, whatever folder a note is in), labels beside the notes, local graph around a note, filters, groups, time-lapse
 - **Knowledge view:** switch the colours from folders to *how well you know each note right now* (solid, fading, nearly forgotten, not studied yet), computed from your review history. One click studies the weakest note

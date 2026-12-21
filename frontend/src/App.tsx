@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, cardApi, examApi, semanticApi, type Exam, type Status, type Tree } from './api'
 import Sidebar from './components/Sidebar'
 import NotePage from './components/Editor'
@@ -12,6 +12,8 @@ import UpdateBanner from './components/UpdateBanner'
 import Settings from './components/Settings'
 import Explain from './components/Explain'
 import Confuse from './components/Confuse'
+import Palette, { type Command } from './components/Palette'
+import { rememberNote, usePaletteKey } from './components/search'
 import type { StudyScope } from './components/Review'
 import { Icon } from './components/Icons'
 import { useMedia } from './useMedia'
@@ -83,6 +85,9 @@ export default function App() {
     return note
   }
 
+  const createNoteRef = useRef(createNote)
+  createNoteRef.current = createNote
+
   const openByTitle = async (title: string) => {
     const existing = notes.find((n) => n.title.toLowerCase() === title.toLowerCase())
     if (existing) openNote(existing.id)
@@ -95,6 +100,21 @@ export default function App() {
     if (view.kind === 'note' && view.id === id) setView(folder ? { kind: 'folder', path: folder } : { kind: 'home' })
     await refresh()
   }
+
+  const [switching, setSwitching] = useState(false)
+  usePaletteKey(() => setSwitching((s) => !s))
+  const openId = view.kind === 'note' ? view.id : undefined
+  useEffect(() => {
+    if (openId) rememberNote(openId)
+  }, [openId])
+  const commands = useMemo((): Command[] => [
+    { id: 'new', title: t('Neue Notiz'), icon: 'plus', keywords: 'new note notiz create anlegen', run: () => createNoteRef.current() },
+    { id: 'study', title: t('Lernen'), icon: 'cards', keywords: 'study review karten cards lernen', run: () => setView({ kind: 'review' }) },
+    { id: 'exams', title: t('Prüfungen'), icon: 'calendar', keywords: 'exams test probeprüfung mock klausur', run: () => setView({ kind: 'exams' }) },
+    { id: 'graph', title: t('Graph'), icon: 'graph', keywords: 'graph map karte netz', run: () => setView({ kind: 'graph' }) },
+    { id: 'import', title: t('Importieren'), icon: 'import', keywords: 'import anki notion obsidian pdf', run: () => setImporting(true) },
+    { id: 'settings', title: t('Einstellungen'), icon: 'gear', keywords: 'settings options sprache language', run: () => setView({ kind: 'settings' }) },
+  ], [])
 
   const folderName = (path: string) => path.split('/').pop() || t('Notizen')
   const heading =
@@ -122,6 +142,7 @@ export default function App() {
         onDeleteNote={deleteNote}
         onStudy={study}
         onImport={() => setImporting(true)}
+        onSwitch={() => setSwitching(true)}
         onChanged={refresh}
       />
       {importing && (
@@ -136,6 +157,9 @@ export default function App() {
           }}
         />
       )}
+      {switching && (
+        <Palette notes={notes} current={openId} commands={commands} onOpenNote={openNote} onCreate={createNote} onClose={() => setSwitching(false)} />
+      )}
       <main className="main">
         {phone && (
           <header className="phone-bar">
@@ -143,6 +167,9 @@ export default function App() {
               <Icon name="menu" />
             </button>
             <b>{heading}</b>
+            <button className="icon-btn" aria-label={t('Schnellsuche')} onClick={() => setSwitching(true)}>
+              <Icon name="search" />
+            </button>
             <button className="icon-btn" aria-label={t('Neue Notiz')} onClick={() => createNote()}>
               <Icon name="plus" />
             </button>

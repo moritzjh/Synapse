@@ -49,4 +49,14 @@ export default {
   'leer': 'empty',
   'Frage {n} bewerten': 'Grade question {n}',
   'automatisch': 'automatic',
+
+  // quick switcher
+  'Strg+K': 'Ctrl+K',
+  'Schnellsuche': 'Quick switcher',
+  'Schnellsuche: zu Notizen und Befehlen springen': 'Quick switcher: jump to notes and commands',
+  'Notiz oder Befehl suchen': 'Search notes and commands',
+  'Zuletzt geöffnet': 'Recent',
+  'Befehle': 'Commands',
+  'Im Text gefunden': 'Found in the text',
+  'Notiz „{title}“ anlegen': 'Create note “{title}”',
 } as Record<string, string>

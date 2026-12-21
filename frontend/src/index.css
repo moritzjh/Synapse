@@ -1781,3 +1781,26 @@ button.mock-topic:hover { color: var(--accent); }
   .exam { grid-template-columns: 1fr; }
   .exam-actions { grid-row: auto; grid-column: 1; flex-wrap: wrap; margin-top: 6px; }
 }
+
+/* ---------- quick switcher ---------- */
+.side-kbd { flex-shrink: 0; font: 11px var(--mono); color: var(--muted); }
+.side-kbd:hover { color: var(--text); }
+.palette-backdrop { place-items: start center; padding: min(14vh, 120px) 16px 16px; z-index: 95; animation: none; }
+.palette {
+  width: min(600px, 100%); max-height: min(520px, 72vh); display: flex; flex-direction: column; overflow: hidden;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
+}
+.palette-input { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); color: var(--muted); }
+.palette-input input { flex: 1; min-width: 0; border: none; outline: none; background: none; font-size: 16px; color: var(--text); }
+.palette ul { list-style: none; margin: 0; padding: 4px 6px 8px; overflow-y: auto; overscroll-behavior: contain; }
+.palette-group { padding: 9px 8px 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.palette li[role='option'] { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: var(--radius); font-size: 14.5px; cursor: pointer; scroll-margin: 32px 0; }
+.palette li .icon { color: var(--muted); }
+.palette li.on { background: var(--bg-active); }
+.palette-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-snippet { display: block; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.palette-snippet b { color: var(--text); font-weight: 600; }
+.palette-hint { flex-shrink: 0; max-width: 40%; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone .palette-backdrop { padding: calc(8px + env(safe-area-inset-top)) 8px 8px; }
+.phone .palette { max-height: calc(100dvh - 16px - env(safe-area-inset-top)); }
+.phone .palette li[role='option'] { min-height: 44px; }
