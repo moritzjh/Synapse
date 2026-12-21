@@ -77,6 +77,9 @@ add_library(synapse_core STATIC
   src/db.cpp
   src/note_store.cpp
   src/history.cpp
+  src/mock_exam.cpp
+  src/note_templates.cpp
+  src/mock_exam_store.cpp
   src/wikilinks.cpp
   src/content.cpp
   src/fsrs.cpp

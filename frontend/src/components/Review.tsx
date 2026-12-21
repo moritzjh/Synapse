@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, cardApi, titleOf, type Card, type Exam, type Mask, type ReviewStats } from '../api'
+import { api, cardApi, titleOf, type Card, type Exam, type ReviewStats } from '../api'
 import { chat, useAi } from '../ai/client'
 import Markdown from '../ai/Markdown'
 import { explainCard } from '../ai/prompts'
 import { Icon } from './Icons'
 import MathText from './MathText'
+import { clean, maskOrder, maskStyle } from './cards'
 import { locale, t } from '../i18n'
 
 type Rating = 1 | 2 | 3 | 4
@@ -24,8 +25,6 @@ const KIND: Record<Card['kind'], { name: string; icon: 'text' | 'reset' | 'multi
   occlusion: { name: t('Bild'), icon: 'image' },
 }
 
-/** "[[Titel|Alias]]" → "Alias", "[[Titel]]" → "Titel" for display on cards. */
-const clean = (s: string) => s.replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_, t, a) => a ?? t)
 const long = (s: string) => (s.length > 160 || s.split('\n').length > 4 ? ' long' : '')
 
 function formatInterval(ms: number) {
@@ -46,12 +45,6 @@ function partCount(card: Card) {
   if (card.kind === 'occlusion') return card.data.masks?.length ?? 0
   return 1
 }
-
-/** Masks are revealed in reading order: top-to-bottom, left-to-right. */
-const maskOrder = (card: Card) =>
-  [...(card.data.masks ?? [])].sort((a, b) => (Math.abs(a.y - b.y) > 0.04 ? a.y - b.y : a.x - b.x))
-
-const maskStyle = (m: Mask) => ({ left: `${m.x * 100}%`, top: `${m.y * 100}%`, width: `${m.w * 100}%`, height: `${m.h * 100}%` })
 
 /** A folder ("Uni/Bio") or note file ("Uni/Bio/Zelle.md") to study on its own. */
 export interface StudyScope {
@@ -320,7 +313,7 @@ function CardBody({ card, revealed, allRevealed, reveal }: { card: Card; reveale
     <div className="fc-body">
       <div className="fc-image">
         <img src={card.data.src} alt={card.front} />
-        {maskOrder(card).map((m, i) =>
+        {maskOrder(card.data.masks).map((m, i) =>
           revealed.has(i) ? (
             <div key={m.id} className="fc-mask open" style={maskStyle(m)}>
               {m.label && <span>{m.label}</span>}

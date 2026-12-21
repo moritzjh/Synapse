@@ -1,4 +1,4 @@
-import { t } from './i18n'
+import { lang, t } from './i18n'
 
 export interface NoteSummary {
   id: number
@@ -22,6 +22,8 @@ export interface Tree {
   /** Colour / emoji per folder path, only for customised folders. */
   folder_meta?: Record<string, FolderMeta>
   notes: NoteSummary[]
+  /** Notes in these folders are templates. */
+  template_folders?: string[]
 }
 
 export interface Note extends NoteSummary {
@@ -68,6 +70,8 @@ export const api = {
   /** `base`: updated_at of the text this edit started from, so that nothing written elsewhere gets lost. */
   updateMarkdown: (id: number, title: string, markdown: string, base?: number) =>
     request<Note>(`/notes/${id}`, { method: 'PUT', body: JSON.stringify({ title, markdown, base }) }),
+  /** The note of a day ("2026-12-21"), created if there is none yet. */
+  openDaily: (date: string, time: string) => request<{ id: number; created: boolean }>(`/daily/${date}`, { method: 'POST', body: JSON.stringify({ lang, time }) }),
   moveNote: (id: number, folder: string) =>
     request<NoteSummary>(`/notes/${id}/move`, { method: 'PUT', body: JSON.stringify({ folder }) }),
   tree: () => request<Tree>('/tree'),

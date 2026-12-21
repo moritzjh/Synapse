@@ -14,7 +14,7 @@ import { Callout, PageLink } from './blocks'
 import { Database } from './database/Database'
 import type { NoteSummary } from '../api'
 import { SyntaxHighlight } from './syntax'
-import { SlashCommands, WikilinkSuggest } from './commands'
+import { SlashCommands, WikilinkSuggest, type SlashOptions } from './commands'
 import { insertImages } from './upload'
 import { CodeBlock } from './CodeBlock'
 import { BlockBackspace, CardTyping, CaretMargin } from './typing'
@@ -38,6 +38,7 @@ interface Props {
   onOpenNote: (id: number) => void
   onCreateSubpage: (title: string) => Promise<{ id: number; title: string }>
   getNotes: () => NoteSummary[]
+  templates: Omit<SlashOptions, 'createSubpage'>
   getTitle?: () => string
   /** Gives the page access to the editor (AI answers are inserted through it). */
   onReady?: (editor: Editor | null) => void
@@ -108,7 +109,12 @@ export default function RichEditor(props: Props) {
           return ai && editorRef.current ? (card) => ai.fillCard(editorRef.current!, card) : null
         },
       }),
-      SlashCommands.configure({ createSubpage: (t) => cb.current.onCreateSubpage(t) }),
+      SlashCommands.configure({
+        createSubpage: (t) => cb.current.onCreateSubpage(t),
+        getTemplates: () => cb.current.templates.getTemplates(),
+        renderTemplate: (id) => cb.current.templates.renderTemplate(id),
+        setUpTemplates: () => cb.current.templates.setUpTemplates(),
+      }),
       WikilinkSuggest.configure({ getTitles: () => cb.current.getNotes().map((n) => n.title) }),
     ],
     content: props.initial,

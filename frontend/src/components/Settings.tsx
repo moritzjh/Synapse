@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import ModelSection from './ModelSection'
 import DevicesSection from './DevicesSection'
 import { getSession, logout } from '../auth'
+import NotesSection, { type NoteFolders } from './NotesSection'
+import type { Tree } from '../api'
 import { Icon } from './Icons'
 import { lang, setLang, t } from '../i18n'
 import { checkForUpdate, type Release, type UpdateInfo } from '../update'
@@ -16,6 +18,7 @@ interface SettingsData {
   vault: { path: string; locked: boolean; recent: string[] }
   study: { new_cards_per_day: number; desired_retention: number }
   ai: AiConfig
+  notes: NoteFolders
   semantic: { enabled: boolean; model: string }
   files?: { settings: string; database: string }
   update: UpdateInfo
@@ -43,7 +46,7 @@ async function waitForRestart() {
   location.reload()
 }
 
-export default function Settings({ onImport }: { onImport: () => void }) {
+export default function Settings({ tree, onChanged, onImport }: { tree: Tree; onChanged: () => void; onImport: () => void }) {
   const [data, setData] = useState<SettingsData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [manage, setManage] = useState(false)
@@ -66,6 +69,7 @@ export default function Settings({ onImport }: { onImport: () => void }) {
         {manage && <DevicesSection />}
         {!data.remote && <AiSection data={data} onSaved={setData} />}
         <StudySection data={data} onSaved={setData} />
+        <NotesSection data={data.notes} tree={tree} onChanged={onChanged} onSave={async (notes) => { const next = await save({ notes }); setData(next); onChanged(); return next.notes }} />
         {!data.remote && <ModelSection />}
         <section className="set-section">
           <h2>{t('Sprache')}</h2>

@@ -8,6 +8,7 @@ interface Props {
   notes: NoteSummary[]
   onChanged: () => void
   onStudy: (exam: number) => void
+  onTest: (exam: number) => void
 }
 
 const DAY = 86_400_000
@@ -16,7 +17,7 @@ const isoDate = (ms: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-export default function Exams({ exams, notes, onChanged, onStudy }: Props) {
+export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Props) {
   const [editing, setEditing] = useState<Exam | 'new' | null>(null)
 
   const save = async (input: ExamInput) => {
@@ -65,6 +66,7 @@ export default function Exams({ exams, notes, onChanged, onStudy }: Props) {
                 </div>
                 <div className="exam-actions">
                   <button className="btn primary" onClick={() => onStudy(e.id)} disabled={!p.cards}>{t('Lernen')}</button>
+                  <button className="btn" onClick={() => onTest(e.id)} title={t('Test auf Zeit über alle Notizen dieser Prüfung')}>{t('Probeprüfung')}</button>
                   <button className="icon-btn" title={t('Bearbeiten')} onClick={() => setEditing(e)}><Icon name="edit" /></button>
                   <button
                     className="icon-btn"
