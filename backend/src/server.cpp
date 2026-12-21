@@ -835,8 +835,8 @@ bool SynapseServer::serve_once(bool& restart) {
 
   // ---- uploads (images live in the vault's attachments folder) ----
   srv.Post("/api/uploads", [&](Req req, Res res) {
-    if (!req.has_file("file")) throw ServiceError(400, "multipart field 'file' missing");
-    const auto& f = req.get_file_value("file");
+    if (!req.form.has_file("file")) throw ServiceError(400, "multipart field 'file' missing");
+    const auto f = req.form.get_file("file");
     send_json(res, {{"url", svc.save_upload(f.filename, f.content)}}, 201);
   });
   srv.set_mount_point("/uploads/", vault.attachments().string());

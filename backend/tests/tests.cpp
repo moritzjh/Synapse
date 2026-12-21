@@ -408,7 +408,7 @@ static void test_access() {
     std::thread t([&] { server.run(); });
     httplib::Client pc("127.0.0.1", server.wait_until_ready());
     CHECK(pc.Get("/api/notes")->status == 200);  // the computer itself needs no login
-    CHECK(pc.Get("/api/notes", {{"Host", "evil.example"}})->status == 403);
+    CHECK(pc.Get("/api/notes", httplib::Headers{{"Host", "evil.example"}})->status == 403);
     CHECK(pc.Post("/api/access/pair", "{}", J)->status == 409);  // off by default
     CHECK(pc.Put("/api/access", R"({"password":"long enough"})", J)->status == 409);
     auto on = json::parse(pc.Put("/api/access", R"({"lan":true})", J)->body);
@@ -422,8 +422,8 @@ static void test_access() {
     for (const char* p : {"/api/notes", "/mcp", "/api/access/pair", "/index.html"}) CHECK(phone.Post(p, "{}", J)->status == 401);
     CHECK(phone.Get("/")->status == 200);
     CHECK(phone.Get("/..%2foutside.png")->status != 200);
-    CHECK(phone.Get("/api/notes", {{"Cookie", "synapse_session="}})->status == 401);
-    CHECK(phone.Get("/api/notes", {{"Host", "localhost"}, {"X-Forwarded-For", "127.0.0.1"}})->status == 401);
+    CHECK(phone.Get("/api/notes", httplib::Headers{{"Cookie", "synapse_session="}})->status == 401);
+    CHECK(phone.Get("/api/notes", httplib::Headers{{"Host", "localhost"}, {"X-Forwarded-For", "127.0.0.1"}})->status == 401);
     CHECK(json::parse(phone.Get("/api/status")->body).contains("vault") == false);
 
     const std::string code = json::parse(pc.Post("/api/access/pair", "{}", J)->body)["code"];
@@ -489,7 +489,7 @@ static void test_access() {
     httplib::Client slow("127.0.0.1", port);
     std::atomic<bool> sending{false}, over{false};
     std::thread trickle([&] {
-      slow.Post("/api/auth/pair", 1000000, [&](size_t, size_t, httplib::DataSink& sink) {
+      slow.Post("/api/auth/pair", 10000, [&](size_t, size_t, httplib::DataSink& sink) {
         sending = true;
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         return !over && sink.write(" ", 1);
@@ -529,7 +529,7 @@ static void test_access() {
       CHECK(c.Post("/api/access/keys", phone, "{}", J)->status == 403);
       CHECK(c.Put("/api/access", me, R"({"lan":false})", J)->status == 200);
     }
-    CHECK(c.Get("/api/notes", {{"Host", "notes.example.com"}, *me.begin()})->status == 200);
+    CHECK(c.Get("/api/notes", httplib::Headers{{"Host", "notes.example.com"}, *me.begin()})->status == 200);
     auto login = c.Post("/api/auth/login", R"({"password":"correct horse","name":"Laptop"})", J);
     CHECK(login->status == 200);
     const auto laptop = cookie(login);
