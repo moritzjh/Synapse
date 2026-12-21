@@ -30,6 +30,9 @@ struct ExplainResult {
 // Texts → L2-normalised embeddings, in order. Empty function = no model (key terms only).
 using EmbedFn = std::function<std::vector<std::vector<float>>(const std::vector<std::string>&)>;
 
+// Card and link syntax as plain prose: "Q >> A" → "Q – A", "{{gap}}" → "gap", "[[Target|Text]]" → "Text".
+std::string strip_syntax(std::string s);
+
 // The passages of a note worth explaining (paragraphs, lists, tables; cards without their syntax).
 std::vector<ExplainPassage> explain_passages(const nlohmann::json& doc);
 

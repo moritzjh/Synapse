@@ -21,7 +21,6 @@ class McpServer {
   // Handles one JSON-RPC message (or batch); returns nothing for notifications.
   std::optional<nlohmann::json> handle(const nlohmann::json& message);
 
- private:
   struct ToolResult {
     std::string text;
     nlohmann::json structured;
@@ -32,7 +31,10 @@ class McpServer {
     std::function<ToolResult(const nlohmann::json&)> run;
     bool read_only = true;
   };
+  // For features that bring their own tools (ask.cpp). Before the first message.
+  void add_tool(Tool tool) { tools_.push_back(std::move(tool)); }
 
+ private:
   std::optional<nlohmann::json> handle_one(const nlohmann::json& msg);
   nlohmann::json call_tool(const nlohmann::json& params);
   void register_tools();
