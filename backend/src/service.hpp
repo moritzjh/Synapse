@@ -87,6 +87,16 @@ class Service {
   nlohmann::json update_exam(int64_t id, const nlohmann::json& body);
   void delete_exam(int64_t id);
 
+  // mock exams (mock_exam.cpp)
+  nlohmann::json list_mock_tests(int64_t exam_id);  // {available: questions, tests: [...]}
+  nlohmann::json start_mock_test(int64_t exam_id, const nlohmann::json& body);  // {questions, minutes}
+  nlohmann::json mock_test_json(int64_t id);  // solutions only once it is finished
+  void save_mock_answer(int64_t id, const nlohmann::json& body);
+  nlohmann::json finish_mock_test(int64_t id);
+  nlohmann::json grade_mock_test(int64_t id, const nlohmann::json& body);
+  nlohmann::json schedule_mock_test(int64_t id);
+  void delete_mock_test(int64_t id);
+
   nlohmann::json status();
 
   // uploads: images and PDFs
@@ -94,6 +104,7 @@ class Service {
 
  private:
   void changed(int64_t id);
+  MockTest mock_test_now(int64_t id);
   nlohmann::json exam_json(const Exam& e);
   void parse_exam(const nlohmann::json& body, std::string& name, int64_t& date, std::vector<int64_t>& notes);
 

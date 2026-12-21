@@ -833,6 +833,22 @@ bool SynapseServer::serve_once(bool& restart) {
     res.status = 204;
   });
 
+  // ---- mock exams: only questions and grades of notes the caller may read anyway, so paired devices may use them ----
+  srv.Get(R"(/api/exams/(\d+)/tests)", [&](Req req, Res res) { send_json(res, svc.list_mock_tests(path_id(req))); });
+  srv.Post(R"(/api/exams/(\d+)/tests)", [&](Req req, Res res) { send_json(res, svc.start_mock_test(path_id(req), parse_body(req)), 201); });
+  srv.Get(R"(/api/tests/(\d+))", [&](Req req, Res res) { send_json(res, svc.mock_test_json(path_id(req))); });
+  srv.Put(R"(/api/tests/(\d+)/answer)", [&](Req req, Res res) {
+    svc.save_mock_answer(path_id(req), parse_body(req));
+    res.status = 204;
+  });
+  srv.Post(R"(/api/tests/(\d+)/finish)", [&](Req req, Res res) { send_json(res, svc.finish_mock_test(path_id(req))); });
+  srv.Put(R"(/api/tests/(\d+)/grades)", [&](Req req, Res res) { send_json(res, svc.grade_mock_test(path_id(req), parse_body(req))); });
+  srv.Post(R"(/api/tests/(\d+)/schedule)", [&](Req req, Res res) { send_json(res, svc.schedule_mock_test(path_id(req))); });
+  srv.Delete(R"(/api/tests/(\d+))", [&](Req req, Res res) {
+    svc.delete_mock_test(path_id(req));
+    res.status = 204;
+  });
+
   // ---- uploads (images live in the vault's attachments folder) ----
   srv.Post("/api/uploads", [&](Req req, Res res) {
     if (!req.has_file("file")) throw ServiceError(400, "multipart field 'file' missing");

@@ -146,6 +146,9 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 
 - Scheduling with **FSRS-5** (the algorithm of modern Anki), keys `Space` and `1`–`4`
 - **Exams:** set a date and the notes it covers. New cards are spread over the days left and weak cards are pulled before the exam, with a predicted retention on exam day
+- **Mock exams:** a timed test across all notes of an exam, with more questions where you are unsure. Answers are hidden until
+  the end, then you compare, grade yourself (clear cases are graded for you) and see the result per note, weakest first. If you
+  like, the result updates your study plan
 - Study everything, one exam, one folder or a single note, right from the sidebar
 - **Mix-up training:** Synapse finds cards that are similar in meaning but have different answers (mitosis / meiosis, arteries / veins, TCP / UDP) and shows them side by side, so you learn to tell them apart. Cards you mix up come back sooner
 - **Explain mode** (Feynman technique): the note is hidden, you write what you remember, and the local model marks which passages you explained, which only partly and which are missing, with the key terms you left out

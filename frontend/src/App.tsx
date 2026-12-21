@@ -5,6 +5,7 @@ import NotePage from './components/Editor'
 import GraphView from './components/GraphView'
 import Review from './components/Review'
 import Exams from './components/Exams'
+import MockExam from './components/MockExam'
 import FolderPage from './components/FolderPage'
 import ImportHub from './import/ImportHub'
 import UpdateBanner from './components/UpdateBanner'
@@ -24,6 +25,7 @@ export type View =
   | { kind: 'explain'; id: number }
   | { kind: 'confuse'; exam?: number; scope?: StudyScope }
   | { kind: 'exams' }
+  | { kind: 'test'; exam: number }
   | { kind: 'settings' }
   | { kind: 'home' }
 
@@ -101,6 +103,7 @@ export default function App() {
     : view.kind === 'graph' ? t('Graph')
     : view.kind === 'review' || view.kind === 'confuse' ? t('Lernen')
     : view.kind === 'exams' ? t('Prüfungen')
+    : view.kind === 'test' ? t('Probeprüfung')
     : view.kind === 'settings' ? t('Einstellungen')
     : 'Synapse'
 
@@ -191,7 +194,9 @@ export default function App() {
         ) : view.kind === 'settings' ? (
           <Settings onImport={() => setImporting(true)} />
         ) : view.kind === 'exams' ? (
-          <Exams exams={exams} notes={notes} onChanged={refreshMeta} onStudy={(exam) => setView({ kind: 'review', exam })} />
+          <Exams exams={exams} notes={notes} onChanged={refreshMeta} onStudy={(exam) => setView({ kind: 'review', exam })} onTest={(exam) => setView({ kind: 'test', exam })} />
+        ) : view.kind === 'test' ? (
+          <MockExam key={view.exam} examId={view.exam} exam={exams.find((e) => e.id === view.exam)} notes={notes} onBack={() => setView({ kind: 'exams' })} onOpenNote={openNote} onStudy={study} onChanged={refreshMeta} />
         ) : (
           <div className="empty-state">
             <p>{t('Wähle eine Notiz oder lege eine neue an.')}</p>

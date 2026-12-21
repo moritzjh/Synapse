@@ -4,6 +4,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <random>
+#include <set>
 #include <string>
 #include <thread>
 #include <unistd.h>
@@ -16,6 +18,7 @@
 #include "explain.hpp"
 #include "fsrs.hpp"
 #include "markdown.hpp"
+#include "mock_exam.hpp"
 #include "service.hpp"
 #include "sha256.hpp"
 #include "secrets.hpp"
@@ -569,7 +572,124 @@ static void test_access() {
   fs::remove_all(dir);
 }
 
+static void test_mock_exams() {
+  namespace fs = std::filesystem;
+  using mock_exam::check;
+  // grading by comparison
+  CHECK(check("basic", {{"back", "Die Mitochondrien"}}, "mitochondrien.") == 2);
+  CHECK(check("basic", {{"back", "ÄTHER"}}, "äther") == 2);
+  CHECK(check("basic", {{"back", "3.14"}}, "3,14") == 2);
+  CHECK(!check("basic", {{"back", "-5"}}, "5"));  // the user decides
+  CHECK(!check("basic", {{"back", "x"}}, "  "));
+  CHECK(!check("basic", {{"back", "x"}}, json::array({"x"})));
+  const json cloze = {{"segments", {{{"text", "Die "}}, {{"cloze", "A"}}, {{"text", " und "}}, {{"cloze", "[[B|C]]"}}}}};
+  CHECK(check("cloze", cloze, {"a", "c"}) == 2 && check("cloze", cloze, {"a", ""}) == 1 && check("cloze", cloze, {"x", "y"}) == 0);
+  CHECK(!check("cloze", cloze, {"", ""}) && !check("cloze", cloze, "a"));
+  const json list = {{"items", {"Prophase", "Metaphase"}}};
+  CHECK(check("list", list, "- metaphase\n2. Prophase") == 2 && check("list", list, "Prophase") == 1 && !check("list", list, "?"));
+  CHECK(!check("occlusion", {{"masks", {{{"id", "a"}}}}}, {"x"}));  // no label to compare with
+  CHECK(mock_exam::without_answer("cloze", cloze).dump().find('A') == std::string::npos);
+
+  // spread over the notes, weak cards more often, never both directions of one line
+  std::mt19937 rng{7};
+  std::vector<Card> cards;
+  const int64_t now = 1'700'000'000'000;
+  for (int i = 0; i < 60; ++i) {
+    Card c{i + 1, i < 50 ? 1 : i < 55 ? 2 : 3, "", "basic", "f" + std::to_string(i), {{"back", "b"}}, {}};
+    c.sched.state = fsrs::State::Review;
+    c.sched.last_review = now - 86'400'000;
+    c.sched.stability = i % 2 ? 1000 : 0.05;  // even = weak
+    cards.push_back(c);
+  }
+  cards.push_back({100, 3, "", "reverse", "b", {{"back", "f59"}}, {}});
+  CHECK(mock_exam::question_count(cards) == 60);
+  int weak = 0, strong = 0;
+  for (int run = 0; run < 50; ++run) {
+    std::set<int64_t> notes, ids;
+    for (const auto& c : mock_exam::draw(cards, 10, now, rng)) {
+      notes.insert(c.note_id);
+      ids.insert(c.id);
+      (c.id % 2 ? weak : strong)++;
+    }
+    CHECK(ids.size() == 10 && notes.size() == 3);
+    CHECK(!(ids.count(60) && ids.count(100)));
+  }
+  CHECK(weak > strong && strong > 20);
+  CHECK(mock_exam::draw(cards, 200, now, rng).size() == 60);
+  CHECK(mock_exam::draw({}, 5, now, rng).empty());
+
+  // a whole test
+  const fs::path dir = fs::temp_directory_path() / ("synapse-mock-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  {
+    NoteStore store((dir / "t.db").string());
+    SemanticIndex semantic(store, nullptr);
+    Vault vault(store, dir / "vault", [](int64_t) {}, [](int64_t) {});
+    Service svc(store, semantic, vault);
+    auto status = [](auto&& f) {
+      try {
+        f();
+      } catch (const ServiceError& e) {
+        return e.status;
+      }
+      return 200;
+    };
+    const int64_t a = svc.create_note_markdown("Bio", "Frage eins >> GEHEIM1\n\nFrage zwei >> GEHEIM2")["id"];
+    const int64_t b = svc.create_note_markdown("Leer", "nichts")["id"];
+    const int64_t empty = svc.create_exam({{"name", "E"}, {"date", "2099-01-01"}, {"note_ids", {b}}})["id"];
+    CHECK(status([&] { svc.start_mock_test(empty, json::object()); }) == 409);
+    const int64_t exam = svc.create_exam({{"name", "K"}, {"date", "2099-01-01"}, {"note_ids", {a, b}}})["id"];
+    for (json bad : {json{{"questions", 0}}, json{{"questions", "5"}}, json{{"minutes", 1e300}}, json{{"minutes", -1}}, json{{"questions", 9999}}})
+      CHECK(status([&] { svc.start_mock_test(exam, bad); }) == 400);
+    CHECK(status([&] { svc.start_mock_test(999, json::object()); }) == 404);
+
+    json t = svc.start_mock_test(exam, {{"questions", 20}, {"minutes", 5}});
+    const int64_t id = t["id"];
+    CHECK(t["items"].size() == 2 && t["remaining_ms"].get<int64_t>() > 290'000);
+    CHECK(t.dump().find("GEHEIM") == std::string::npos && t.dump().find("Bio") == std::string::npos);
+    CHECK(status([&] { svc.start_mock_test(exam, json::object()); }) == 409);  // one at a time
+    CHECK(status([&] { svc.grade_mock_test(id, {{"grades", json::array()}}); }) == 409);
+    const int one = t["items"][0]["front"] == "Frage eins" ? 0 : 1;
+    svc.save_mock_answer(id, {{"position", one}, {"answer", "geheim1"}});
+    CHECK(status([&] { svc.save_mock_answer(id, {{"position", 7}, {"answer", "x"}}); }) == 404);
+    CHECK(status([&] { svc.save_mock_answer(id, {{"position", 0}, {"answer", {1}}}); }) == 400);
+    CHECK(status([&] { svc.save_mock_answer(id, {{"position", 0}, {"answer", std::string(30'000, 'x')}}); }) == 400);
+
+    t = svc.finish_mock_test(id);
+    CHECK(t["items"][one]["grade"] == 2 && t["items"][one]["automatic"] == true && t["items"][1 - one]["grade"].is_null());
+    CHECK(t["score"].is_null() && t.dump().find("GEHEIM2") != std::string::npos);
+    CHECK(status([&] { svc.save_mock_answer(id, {{"position", 0}, {"answer", "x"}}); }) == 409);
+    CHECK(status([&] { svc.schedule_mock_test(id); }) == 409);  // not graded yet
+    CHECK(status([&] { svc.grade_mock_test(id, {{"grades", {{{"position", 0}, {"grade", 3}}}}}); }) == 400);
+    json s = svc.grade_mock_test(id, {{"grades", {{{"position", 1 - one}, {"grade", 1}}}}});
+    CHECK(s["score"] == 0.75);
+    CHECK(svc.review_stats({})["reviewed_today"] == 0);  // results alone change nothing
+    json used = svc.schedule_mock_test(id);
+    CHECK(used["updated"] == 2 && svc.review_stats({})["reviewed_today"] == 2);
+    CHECK(status([&] { svc.schedule_mock_test(id); }) == 409);  // once
+
+    CHECK(svc.mock_test_json(id)["can_schedule"] == false);
+
+    // a test whose time ran out while the browser was closed is over, with the answers it had
+    const auto late = store.create_mock_test(exam, now_ms() - 100'000, now_ms() - 60'000, store.cards_in({exam, ""}));
+    CHECK(svc.mock_test_json(*late)["finished_at"].is_number());
+    const auto old = store.create_mock_test(exam, now_ms() - 3 * 86'400'000, 0, store.cards_in({exam, ""}));
+    store.finish_mock_test(*old, now_ms() - 2 * 86'400'000, [](auto&&...) { return std::optional<int>(2); });
+    CHECK(status([&] { svc.schedule_mock_test(*old); }) == 409);  // says nothing about today
+    svc.delete_mock_test(*old);
+    svc.delete_note(a);  // results outlive the note
+    CHECK(svc.mock_test_json(id)["items"][0]["note_exists"] == false);
+    json all = svc.list_mock_tests(exam);
+    CHECK(all["available"] == 0 && all["tests"].size() == 2 && all["tests"][0]["score"] == 0.75);
+    svc.delete_exam(exam);
+    CHECK(status([&] { svc.mock_test_json(id); }) == 404);
+  }
+  fs::remove_all(dir);
+}
+
 int main() {
+  test_mock_exams();
   test_access();
   test_secrets();
   test_sha256();

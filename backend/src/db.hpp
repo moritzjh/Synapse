@@ -51,6 +51,20 @@ class Stmt {
   sqlite3_stmt* stmt_ = nullptr;
 };
 
+// Transaction: rolled back unless committed.
+struct Tx {
+  explicit Tx(Db& db) : db(db) { db.exec("BEGIN"); }
+  ~Tx() {
+    if (!done) db.exec("ROLLBACK");
+  }
+  void commit() {
+    db.exec("COMMIT");
+    done = true;
+  }
+  Db& db;
+  bool done = false;
+};
+
 struct DbError : std::runtime_error {
   using std::runtime_error::runtime_error;
 };

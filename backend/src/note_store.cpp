@@ -49,19 +49,6 @@ std::string to_fts_query(const std::string& input) {
   return out;
 }
 
-struct Tx {
-  explicit Tx(Db& db) : db(db) { db.exec("BEGIN"); }
-  ~Tx() {
-    if (!done) db.exec("ROLLBACK");
-  }
-  void commit() {
-    db.exec("COMMIT");
-    done = true;
-  }
-  Db& db;
-  bool done = false;
-};
-
 constexpr const char* kCardColumns = R"sql(
   c.id, c.note_id, n.title, c.kind, c.front, c.data,
   c.state, c.stability, c.difficulty, c.due, c.last_review, c.reps, c.lapses,
@@ -71,7 +58,10 @@ constexpr const char* kCardColumns = R"sql(
 
 }  // namespace
 
-NoteStore::NoteStore(const std::string& db_path) : db_(db_path) { migrate(); }
+NoteStore::NoteStore(const std::string& db_path) : db_(db_path) {
+  migrate();
+  create_mock_exam_tables();
+}
 
 void NoteStore::migrate() {
   int version = 0;

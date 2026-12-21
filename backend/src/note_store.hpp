@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <json.hpp>
 #include <mutex>
 #include <map>
@@ -78,6 +79,24 @@ struct CardScope {
   int64_t exam_id = 0;
   std::string path;  // vault folder ("Uni/Bio") or note file ("Uni/Bio/Zelle.md")
 };
+
+// One mock exam (see mock_exam.hpp) and its questions.
+struct MockTest {
+  int64_t id, exam_id, started_at;
+  int64_t ends_at;       // 0 = no time limit
+  int64_t finished_at;   // 0 = still running
+  int64_t scheduled_at;  // 0 = results not used for the review schedule
+  int questions, graded, points;  // up to two points per question
+};
+struct MockQuestion {
+  int position;
+  int64_t card_id, note_id;
+  std::string note_title, kind, front;
+  nlohmann::json data, answer;
+  std::optional<int> grade;
+  bool automatic;  // graded by comparison, not by the user
+};
+using MockCheck = std::function<std::optional<int>(const std::string& kind, const nlohmann::json& data, const nlohmann::json& answer)>;
 
 struct FolderMeta {
   std::string path, color, icon;
@@ -172,6 +191,17 @@ class NoteStore {
   bool delete_exam(int64_t id);
   ExamProgress exam_progress(const Exam& e, int64_t now_ms);
 
+  // --- mock exams (mock_exam_store.cpp) ---
+  std::optional<int64_t> create_mock_test(int64_t exam_id, int64_t started_at, int64_t ends_at, const std::vector<Card>& cards);  // none if one is running
+  std::optional<MockTest> mock_test(int64_t id);
+  std::vector<MockTest> mock_tests(int64_t exam_id);  // newest first
+  std::vector<MockQuestion> mock_questions(int64_t test_id);
+  bool save_mock_answer(int64_t test_id, int position, const std::string& answer);  // only while it is running
+  void finish_mock_test(int64_t id, int64_t at, const MockCheck& check);
+  void grade_mock_test(int64_t id, const std::vector<std::pair<int, int>>& grades);  // (position, grade)
+  bool claim_mock_schedule(int64_t id, int64_t at);  // true once per test
+  bool delete_mock_test(int64_t id);
+
   // --- markdown vault bookkeeping ---
   std::vector<VaultEntry> vault_entries();
   void set_vault_entry(const VaultEntry& e);
@@ -194,6 +224,8 @@ class NoteStore {
  private:
   void migrate();
   void migrate_v2();
+  void create_mock_exam_tables();
+  std::vector<MockQuestion> mock_questions_locked(int64_t test_id);
   void index_note(int64_t id, const std::string& content);
   std::optional<Note> get_locked(int64_t id);
   int new_introduced_today(int64_t now_ms, const CardScope& scope);
