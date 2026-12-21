@@ -290,7 +290,7 @@ export default function NotePage(props: Props) {
   const templates = templatesOf(props.tree).filter((n) => n.id !== noteId)
   const fromTemplate = async (id: number) => ((await renderTemplate(id, titleRef.current?.value.trim() ?? '')).content ?? []) as JSONContent[]
   // a new note: nothing in it but one empty line
-  const blank = source === null && !text.trim() && (latestDoc.current?.content ?? []).every((n) => (n as JSONContent).type === 'paragraph' && !(n as JSONContent).content?.length)
+  const blank = source === null && !text.trim() && ((latestDoc.current as JSONContent | null)?.content ?? []).every((n) => n.type === 'paragraph' && !n.content?.length)
   const startWith = async (id: number) => {
     const blocks = await fromTemplate(id).catch(() => null)
     const ed = editorInstance.current

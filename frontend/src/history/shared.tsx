@@ -28,6 +28,7 @@ export function Preview({ doc }: { doc: Doc }) {
       onOpenNote={() => {}}
       onCreateSubpage={() => Promise.reject(new Error('read only'))}
       getNotes={() => []}
+      templates={{ getTemplates: () => [], renderTemplate: async () => [], setUpTemplates: () => {} }}
     />
   )
 }
