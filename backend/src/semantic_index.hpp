@@ -48,6 +48,11 @@ class SemanticIndex {
     auto e = current();
     return e ? e->link_threshold() : 0.5f;
   }
+  // Threshold for the scores of similar() and the semantic graph edges (note against note).
+  float note_threshold() const {
+    auto e = current();
+    return e ? note_threshold(*e) : 0.5f;
+  }
 
   bool enabled() const { return current() != nullptr; }
   std::string model() const {
@@ -62,11 +67,16 @@ class SemanticIndex {
     std::lock_guard lock(model_mu_);
     return embedder_;
   }
+  static float note_threshold(const Embedder& e) {
+    return e.centred_threshold() > 0 ? e.centred_threshold() : e.link_threshold();
+  }
   void build_index(const std::shared_ptr<Embedder>& e);
   void worker();
   void process(int64_t id);
   void index_put(int64_t id, const std::vector<float>& v);
   Scored knn(const std::vector<float>& v, size_t k, int64_t exclude);
+  std::vector<float> centre() const;  // needs index_mu_
+  void relink_all();
 
   NoteStore& store_;
   mutable std::mutex model_mu_;
@@ -77,12 +87,15 @@ class SemanticIndex {
   std::unique_ptr<hnswlib::InnerProductSpace> space_;
   std::unique_ptr<hnswlib::HierarchicalNSW<float>> hnsw_;
   std::unordered_map<int64_t, std::vector<float>> vectors_;
+  std::vector<float> background_;  // mean embedding of unrelated texts; empty = notes are compared as they are
   size_t capacity_ = 0;
   size_t dim_ = 0;
 
   std::mutex queue_mu_;
   std::condition_variable queue_cv_;
   std::map<int64_t, int64_t> queue_;  // note id -> earliest processing time (ms)
+  bool relink_ = false;         // recompute the semantic links of all notes
+  size_t linked_notes_ = 0;     // number of notes at the last relink (worker thread only)
   bool stop_ = false;
   std::thread thread_;
 };

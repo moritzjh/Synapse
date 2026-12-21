@@ -47,8 +47,8 @@ export default {
   'keins (semantische Links aus)': 'none (semantic links off)',
   'Datenbank': 'Database',
   'Einstellungsdatei': 'Settings file',
-  'Der Ordner mit deinen Notizen als Markdown-Dateien. Lernstand und Index liegen im Unterordner .synapse – ein Vault ist damit vollständig und lässt sich kopieren oder synchronisieren (Syncthing, iCloud, Git…).':
-    'The folder with your notes as Markdown files. Study progress and index live in its .synapse subfolder, so a vault is self-contained and can be copied or synced (Syncthing, iCloud, Git…).',
+  'Der Ordner mit deinen Notizen als Markdown-Dateien. Lernstand und Index liegen im Unterordner .synapse – ein Vault ist damit vollständig und lässt sich kopieren. Liegt er in Syncthing, iCloud oder OneDrive, öffne Synapse immer nur auf einem Gerät gleichzeitig und warte, bis alles übertragen ist, sonst kann der Lernstand beschädigt werden.':
+    'The folder with your notes as Markdown files. Study progress and index live in its .synapse subfolder, so a vault is self-contained and can be copied. If it is in Syncthing, iCloud or OneDrive, only open Synapse on one device at a time and wait until everything has been transferred, otherwise your study progress can get damaged.',
   'Wechseln…': 'Switch…',
   'Festgelegt über SYNAPSE_VAULT / SYNAPSE_DB (z. B. in Docker). Zum Wechseln dort ändern.': 'Set by SYNAPSE_VAULT / SYNAPSE_DB (e.g. in Docker). Change it there to switch.',
   'Ordner': 'Folder',

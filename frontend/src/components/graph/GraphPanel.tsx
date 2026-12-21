@@ -57,7 +57,7 @@ export default function GraphPanel({ settings: s, series, set, replace, onClose 
         <Row label={t('Farben zeigen')}>
           <Segmented
             value={s.view}
-            options={[['folders', t('Ordner')], ['mastery', t('Wissensstand')]]}
+            options={[['auto', t('Auto')], ['folders', t('Ordner')], ['topics', t('Themen')], ['mastery', t('Wissen')]]}
             set={(v) => set('view', v as Settings['view'])}
           />
         </Row>
@@ -69,7 +69,7 @@ export default function GraphPanel({ settings: s, series, set, replace, onClose 
         <Toggle label={t('Unterseiten')} on={s.subpages} set={(v) => set('subpages', v)} />
         <Toggle label={t('Ähnlicher Inhalt')} on={s.semantic} set={(v) => set('semantic', v)} />
         {s.semantic && (
-          <Slider label={t('ab Ähnlichkeit')} value={s.minSimilarity} min={0} max={0.95} step={0.05} fmt={pct} set={(v) => set('minSimilarity', v)} />
+          <Slider label={t('ab Ähnlichkeit')} value={Math.max(0.5, s.minSimilarity)} min={0.5} max={0.95} step={0.05} fmt={pct} set={(v) => set('minSimilarity', v)} />
         )}
         <Toggle label={t('Notizen ohne Verbindung')} on={s.orphans} set={(v) => set('orphans', v)} />
       </>) })}

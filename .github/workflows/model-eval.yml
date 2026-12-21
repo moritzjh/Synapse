@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install onnxruntime tokenizers huggingface_hub numpy
+      - run: pip install onnxruntime "tokenizers<1" huggingface_hub numpy
       - run: python scripts/model-eval/eval.py
       - run: cat model-eval.md >> "$GITHUB_STEP_SUMMARY"
       - name: Model files for local tests

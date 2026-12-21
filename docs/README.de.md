@@ -47,8 +47,8 @@ Obsidian. Ähnliche Inhalte werden von einem **lokalen KI-Modell** automatisch v
 **Verknüpfung**
 - `[[Notiz]]`-Links + Backlinks, Volltextsuche (FTS5, BM25)
 - Jede Notiz wird lokal eingebettet (Embedding); per HNSW-Index werden ähnliche Notizen gefunden und als
-  gestrichelte Kanten in den Graphen eingetragen – ohne dass du etwas verlinken musst
-- **Graph**: Farben nach Ordner (validierte, farbenblind-taugliche Palette), Beschriftungen ohne Überlappung,
+  feine Kanten (je ähnlicher, desto kräftiger) in den Graphen eingetragen – ohne dass du etwas verlinken musst
+- **Graph**: Farben nach Ordner oder Thema (validierte, farbenblind-taugliche Palette), Beschriftungen ohne Überlappung,
   Hover hebt Nachbarn hervor, Suche, Filter (Links / Unterseiten / Ähnlichkeit mit Schwellwert / Waisen / Ordner
   per Legende), **lokaler Graph** um eine Notiz mit 1–4 Schritten, einstellbare Kräfte und Knotengröße
 - „Ähnliche Notizen“-Leiste neben dem Editor, semantische Suche (`/api/semantic-search`)
@@ -66,7 +66,7 @@ Obsidian. Ähnliche Inhalte werden von einem **lokalen KI-Modell** automatisch v
 Gelernt wird mit dem FSRS-5-Algorithmus (wie im modernen Anki): Nochmal / Schwer / Gut / Einfach, Tasten
 `Leertaste` (aufdecken) und `1`–`4`. 20 neue Karten pro Tag. Lange Karten scrollen innerhalb der Karte.
 
-**Wissensstand und Zeitreise**: Im Graph färbt der Schalter „Wissensstand“ jede Notiz danach, wie gut du ihre Karten
+**Wissensstand und Zeitreise**: Im Graph färbt der Schalter „Wissen“ jede Notiz danach, wie gut du ihre Karten
 gerade kannst. Mit dem Zeitregler siehst du dieselbe Karte für einen späteren Tag, z. B. den Prüfungstag – ohne Lernen
 oder bei 15 bzw. 30 Minuten am Tag.
 
@@ -223,7 +223,8 @@ das Frontend selbst aus.
 | `SYNAPSE_STATIC`  | gebautes Frontend ausliefern                                    |
 
 `synapse.json` im Modellordner: `prefix`/`query_prefix` (für e5: `"passage: "`/`"query: "`),
-`max_tokens`, `max_windows`, `link_threshold` (ab welcher Kosinus-Ähnlichkeit eine Kante entsteht).
+`max_tokens`, `max_windows`, `link_threshold` (ab welcher Kosinus-Ähnlichkeit eine Kante entsteht) und `centred_threshold` (für Modelle wie e5, bei denen
+alle Texte einander ähnlich sehen: Notizen werden dann ohne diesen gemeinsamen Anteil verglichen, ab diesem Wert).
 
 **Genaueres Modell:** Unter Einstellungen → „Notizen verknüpfen“ lässt sich
 [paraphrase-multilingual-mpnet-base-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-mpnet-base-v2)

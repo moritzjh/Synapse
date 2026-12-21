@@ -2,7 +2,9 @@
 
 #include <hnswlib/hnswlib.h>
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <iostream>
 
 namespace {
@@ -10,6 +12,70 @@ namespace {
 constexpr int64_t kDebounceMs = 1500;
 constexpr size_t kLinksPerNote = 6;
 constexpr size_t kInitialCapacity = 1024;
+constexpr size_t kAlwaysRelink = 2000;  // up to this many notes, comparing all pairs takes a fraction of a second
+
+// Unrelated everyday texts. Models of the e5 family give any two texts a similarity of 0.75 or more,
+// because all vectors share a large common part. The mean of these texts estimates that part; without
+// it a small vault, whose own mean is still dominated by its topics, could not be centred.
+constexpr const char* kBackground[] = {
+    "A recipe for soup with vegetables.",
+    "The train leaves at eight in the morning.",
+    "Der Hund spielt im Garten.",
+    "Die Hauptstadt von Spanien ist Madrid.",
+    "The company published its annual report.",
+    "Er hat gestern ein neues Fahrrad gekauft.",
+    "Music theory: major and minor chords.",
+    "Die Mannschaft gewann das Spiel mit zwei zu eins.",
+    "def main(): print(\"hello\")",
+    "A contract needs offer and acceptance.",
+    "Das Herz pumpt Blut durch den Körper.",
+    "The painting was finished in 1889.",
+    "Klimawandel und erneuerbare Energien",
+    "x^2 + y^2 = r^2",
+    "How to install a printer",
+    "Philosophy asks what we can know.",
+    "Psychologie: Lernen durch Verstärkung",
+    "The river flows into the sea.",
+    "- buy milk\n- call mom",
+    "Grammatik: Nomen, Verben und Adjektive",
+    "The planet Mars has two moons.",
+    "Steuern werden vom Staat erhoben.",
+    "SELECT * FROM table",
+    "Chemical bonds: ionic and covalent",
+    "Ein Gedicht hat Strophen und Verse.",
+    "Meeting on Tuesday about the budget",
+    "Die Bibel und der Koran",
+    "A plane takes off against the wind.",
+    "Marketing: product, price, place, promotion",
+    "Der Roman handelt von einer Familie.",
+};
+constexpr size_t kBackgroundSize = std::size(kBackground);
+// The vault's own mean counts at most this much: a vault about a single subject should still
+// see its notes as related.
+constexpr float kMaxVaultShare = 0.6f;
+
+float dot(const std::vector<float>& a, const std::vector<float>& b) {
+  float s = 0;
+  for (size_t i = 0; i < a.size(); ++i) s += a[i] * b[i];
+  return s;
+}
+
+// v without the shared part, normalized again. An empty centre leaves v as it is.
+std::vector<float> centred(std::vector<float> v, const std::vector<float>& centre) {
+  if (centre.size() != v.size()) return v;
+  for (size_t i = 0; i < v.size(); ++i) v[i] -= centre[i];
+  const float norm = std::sqrt(dot(v, v));
+  if (norm > 0)
+    for (auto& x : v) x /= norm;
+  return v;
+}
+
+void keep_best(SemanticIndex::Scored& s, size_t k) {
+  k = std::min(k, s.size());
+  std::partial_sort(s.begin(), s.begin() + static_cast<std::ptrdiff_t>(k), s.end(),
+                    [](const auto& a, const auto& b) { return a.second > b.second; });
+  s.resize(k);
+}
 
 int64_t now_ms() {
   using namespace std::chrono;
@@ -47,24 +113,14 @@ void SemanticIndex::set_embedder(std::unique_ptr<Embedder> embedder) {
   if (!e) return;
   int64_t t = now_ms();
   std::vector<int64_t> stale = store_.stale_embeddings(e->name());
-  // graph edges of the previous model: recompute them for the notes this model already
-  // knows, clear them for the others until they are embedded
-  std::vector<std::pair<int64_t, std::vector<float>>> known;
-  {
-    std::lock_guard lock(index_mu_);
-    known.assign(vectors_.begin(), vectors_.end());
-  }
-  for (const auto& [id, v] : known) {
-    Scored links;
-    for (const auto& [other, score] : knn(v, kLinksPerNote, id))
-      if (score >= e->link_threshold()) links.emplace_back(other, score);
-    store_.set_semantic_links(id, links);
-  }
+  // Links of the previous model: gone for notes this model does not know yet, the worker
+  // recomputes the others first.
   for (int64_t id : stale) store_.set_semantic_links(id, {});
   size_t queued = 0;
   {
     std::lock_guard lock(queue_mu_);
     for (int64_t id : stale) queue_[id] = t;
+    relink_ = true;
     queued = queue_.size();
   }
   queue_cv_.notify_all();
@@ -76,12 +132,21 @@ void SemanticIndex::build_index(const std::shared_ptr<Embedder>& e) {
   std::unique_ptr<hnswlib::InnerProductSpace> space;
   std::unique_ptr<hnswlib::HierarchicalNSW<float>> hnsw;
   std::unordered_map<int64_t, std::vector<float>> vectors;
+  std::vector<float> background;
   size_t dim = 0, capacity = 0;
   if (e) {
     dim = e->dim();
     if (dim == 0) {
       std::lock_guard lock(embed_mu_);
       dim = e->embed("init").size();
+    }
+    if (e->centred_threshold() > 0) {
+      background.assign(dim, 0.f);
+      std::lock_guard lock(embed_mu_);
+      for (const char* text : kBackground) {
+        const auto v = e->embed(text);
+        for (size_t i = 0; i < dim; ++i) background[i] += v[i] / kBackgroundSize;
+      }
     }
     auto stored = store_.load_embeddings(e->name());
     capacity = std::max(kInitialCapacity, stored.size() * 2);
@@ -99,6 +164,7 @@ void SemanticIndex::build_index(const std::shared_ptr<Embedder>& e) {
   std::swap(space, space_);
   std::swap(hnsw, hnsw_);
   vectors_.swap(vectors);
+  background_.swap(background);
   capacity_ = capacity;
   dim_ = dim;
 }
@@ -124,6 +190,17 @@ void SemanticIndex::note_removed(int64_t id) {
 void SemanticIndex::worker() {
   std::unique_lock lock(queue_mu_);
   while (!stop_) {
+    if (relink_) {
+      relink_ = false;
+      lock.unlock();
+      try {
+        relink_all();
+      } catch (const std::exception& e) {
+        std::cerr << "linking similar notes failed: " << e.what() << "\n";
+      }
+      lock.lock();
+      continue;
+    }
     if (queue_.empty()) {
       queue_cv_.wait(lock);
       continue;
@@ -143,7 +220,11 @@ void SemanticIndex::worker() {
     } catch (const std::exception& e) {
       std::cerr << "embedding note " << id << " failed: " << e.what() << "\n";
     }
+    const size_t n = indexed();
     lock.lock();
+    // Every new note shifts the vault's mean a little, so once the queue is empty all links are
+    // brought up to date – in a large vault only after it has grown noticeably.
+    if (queue_.empty() && (n <= kAlwaysRelink || n > linked_notes_ + linked_notes_ / 10)) relink_ = true;
   }
 }
 
@@ -164,9 +245,51 @@ void SemanticIndex::process(int64_t id) {
 
   index_put(id, v);
   Scored links;
-  for (const auto& [other, score] : knn(v, kLinksPerNote, id))
-    if (score >= e->link_threshold()) links.emplace_back(other, score);
+  for (const auto& [other, score] : similar(id, kLinksPerNote))
+    if (score >= note_threshold(*e)) links.emplace_back(other, score);
   store_.set_semantic_links(id, links);
+}
+
+std::vector<float> SemanticIndex::centre() const {
+  if (background_.empty()) return {};
+  const size_t n = vectors_.size();
+  const float share = std::min(kMaxVaultShare, float(n) / float(n + kBackgroundSize));
+  std::vector<float> c(background_.size(), 0.f);
+  for (const auto& [_, v] : vectors_)
+    for (size_t i = 0; i < c.size(); ++i) c[i] += v[i];
+  for (size_t i = 0; i < c.size(); ++i) c[i] = (n ? share * c[i] / float(n) : 0.f) + (1 - share) * background_[i];
+  return c;
+}
+
+void SemanticIndex::relink_all() {
+  auto e = current();
+  if (!e) return;
+  std::vector<std::pair<int64_t, std::vector<float>>> notes;
+  {
+    std::lock_guard lock(index_mu_);
+    const auto c = centre();
+    notes.reserve(vectors_.size());
+    for (const auto& [id, v] : vectors_) notes.emplace_back(id, centred(v, c));
+  }
+  const float threshold = note_threshold(*e);
+  std::vector<NoteStore::SemanticLink> links;
+  for (size_t i = 0; i < notes.size(); ++i) {
+    {
+      std::lock_guard lock(queue_mu_);
+      if (stop_ || relink_) return;  // shutting down, or already outdated
+    }
+    Scored best;
+    for (size_t j = 0; j < notes.size(); ++j) {
+      if (j == i) continue;
+      const float s = dot(notes[i].second, notes[j].second);
+      if (s >= threshold) best.emplace_back(notes[j].first, s);
+    }
+    keep_best(best, kLinksPerNote);
+    for (const auto& [other, score] : best) links.push_back({notes[i].first, other, score});
+  }
+  if (e != current()) return;
+  store_.replace_semantic_links(links);
+  linked_notes_ = notes.size();
 }
 
 void SemanticIndex::index_put(int64_t id, const std::vector<float>& v) {
@@ -198,14 +321,19 @@ SemanticIndex::Scored SemanticIndex::knn(const std::vector<float>& v, size_t k, 
 }
 
 SemanticIndex::Scored SemanticIndex::similar(int64_t id, size_t k) {
-  std::vector<float> v;
-  {
-    std::lock_guard lock(index_mu_);
-    auto it = vectors_.find(id);
-    if (it == vectors_.end()) return {};
-    v = it->second;
-  }
-  return knn(v, k, id);
+  // Compares with every note: the HNSW index is ordered by the uncentred vectors and would
+  // return other neighbours. A few milliseconds for thousands of notes.
+  std::lock_guard lock(index_mu_);
+  auto it = vectors_.find(id);
+  if (it == vectors_.end()) return {};
+  const auto c = centre();
+  const auto v = centred(it->second, c);
+  Scored out;
+  out.reserve(vectors_.size());
+  for (const auto& [other, u] : vectors_)
+    if (other != id && u.size() == v.size()) out.emplace_back(other, dot(v, centred(u, c)));
+  keep_best(out, k);
+  return out;
 }
 
 SemanticIndex::Scored SemanticIndex::search(const std::string& query, size_t k) {

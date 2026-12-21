@@ -4,7 +4,7 @@ Compares embedding models for "similar notes" on the demo vault plus a few extra
 Mirrors the app: "passage: " + title + text, 512-token windows averaged, mean pooling,
 L2-normalised. Reports how well same-topic pairs are separated from unrelated ones.
 
-    pip install onnxruntime tokenizers huggingface_hub numpy
+    pip install onnxruntime "tokenizers<1" huggingface_hub numpy
     python scripts/model-eval/eval.py
 """
 import json

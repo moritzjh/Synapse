@@ -364,11 +364,14 @@ namespace {
 // notes score 0.75–0.85, with MiniLM 0.1–0.3. Rescale it against the model's link
 // threshold (where the graph starts to connect notes): threshold → 0.5, identical → 1.
 // Matches below `min` are dropped.
+float relatedness(float score, float threshold) {
+  return std::clamp(0.5f + 0.5f * (score - threshold) / std::max(1e-3f, 1.f - threshold), 0.f, 1.f);
+}
+
 SemanticIndex::Scored relatedness(const SemanticIndex::Scored& raw, float threshold, float min) {
   SemanticIndex::Scored out;
-  const float span = std::max(1e-3f, 1.f - threshold);
   for (const auto& [id, score] : raw) {
-    float r = std::clamp(0.5f + 0.5f * (score - threshold) / span, 0.f, 1.f);
+    const float r = relatedness(score, threshold);
     if (r >= min) out.emplace_back(id, r);
   }
   return out;
@@ -378,7 +381,7 @@ SemanticIndex::Scored relatedness(const SemanticIndex::Scored& raw, float thresh
 
 json Service::similar(int64_t id, size_t k) {
   // only notes the graph would also connect
-  return arr(store_.titles_for(relatedness(semantic_.similar(id, k), semantic_.link_threshold(), 0.5f)));
+  return arr(store_.titles_for(relatedness(semantic_.similar(id, k), semantic_.note_threshold(), 0.5f)));
 }
 
 json Service::related(int64_t id) {
@@ -403,9 +406,13 @@ json Service::semantic_search(const std::string& q, size_t k) {
 
 json Service::graph() {
   Graph g = store_.graph();
+  const float threshold = semantic_.note_threshold();
   json edges = json::array();
-  for (const auto& e : g.edges)
-    edges.push_back({{"source", e.source}, {"target", e.target}, {"kind", e.kind}, {"weight", e.weight}});
+  for (const auto& e : g.edges) {
+    // the same percentage as in the note's list of similar notes
+    const double weight = e.kind == "semantic" ? relatedness(static_cast<float>(e.weight), threshold) : e.weight;
+    edges.push_back({{"source", e.source}, {"target", e.target}, {"kind", e.kind}, {"weight", weight}});
+  }
   return {{"nodes", arr(g.nodes)}, {"edges", edges}};
 }
 

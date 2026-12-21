@@ -883,6 +883,21 @@ void NoteStore::set_semantic_links(int64_t id, const std::vector<std::pair<int64
   tx.commit();
 }
 
+void NoteStore::replace_semantic_links(const std::vector<SemanticLink>& links) {
+  std::lock_guard lock(mu_);
+  Tx tx(db_);
+  Stmt(db_, "DELETE FROM semantic_links").run();
+  // a note may have been deleted since the links were computed
+  Stmt ins(db_,
+           "INSERT OR REPLACE INTO semantic_links(a, b, score) SELECT ?1, ?2, ?3 "
+           "WHERE EXISTS (SELECT 1 FROM notes WHERE id = ?1) AND EXISTS (SELECT 1 FROM notes WHERE id = ?2)");
+  for (const auto& l : links) {
+    ins.bind(1, std::min(l.a, l.b)).bind(2, std::max(l.a, l.b)).bind(3, static_cast<double>(l.score)).run();
+    ins.reset();
+  }
+  tx.commit();
+}
+
 std::vector<Neighbor> NoteStore::titles_for(const std::vector<std::pair<int64_t, float>>& scored) {
   std::lock_guard lock(mu_);
   std::vector<Neighbor> out;

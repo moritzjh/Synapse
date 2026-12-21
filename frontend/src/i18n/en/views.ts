@@ -139,6 +139,11 @@ export default {
 
   // Graph view
   'Ohne Ordner': 'No folder',
+  'Themen': 'Topics',
+  'Wissen': 'Knowledge',
+  'Ohne Thema': 'No topic',
+  'Gruppiert Notizen, die inhaltlich zusammengehören, egal in welchem Ordner sie liegen': 'Groups notes that belong together by content, whichever folder they are in',
+  'Menü': 'Menu',
   'Notizen': 'Notes',
   'Im Graph suchen': 'Search graph',
   'Tiefe': 'Depth',

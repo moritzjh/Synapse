@@ -8,8 +8,9 @@ export interface Group {
 }
 
 export interface Settings {
-  /** What the colours mean: the folder a note is in, or how well its flashcards are known. */
-  view: 'folders' | 'mastery'
+  /** What the colours mean: the folder a note is in, what it is about, or how well its flashcards are
+   *  known. 'auto' = by topic while most notes are in no folder, otherwise by folder. */
+  view: 'auto' | 'folders' | 'topics' | 'mastery'
   /** Tinted areas with a caption behind the notes of each group, like regions on a map. */
   regions: boolean
   // filters
@@ -39,12 +40,12 @@ export interface Settings {
 }
 
 export const DEFAULTS: Settings = {
-  view: 'folders',
+  view: 'auto',
   regions: true,
   links: true,
   subpages: true,
   semantic: true,
-  minSimilarity: 0,
+  minSimilarity: 0.5,
   orphans: true,
   hiddenGroups: [],
   autoGroups: true,
@@ -55,10 +56,10 @@ export const DEFAULTS: Settings = {
   textFade: 0.3,
   nodeSize: 1,
   linkWidth: 1,
-  center: 0.06,
-  repel: 220,
+  center: 0.08,
+  repel: 200,
   linkForce: 0.5,
-  distance: 58,
+  distance: 52,
   depth: 2,
 }
 
@@ -116,11 +117,17 @@ export function withAlpha(color: string, a: number) {
   return `rgba(${r}, ${g}, ${b}, ${a})`
 }
 
-const STORE = 'synapse.graph.v4'
+const STORE = 'synapse.graph.v5'
+const OLD_STORE = 'synapse.graph.v4'
 
 export function loadSettings(): Settings {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(STORE) ?? '{}') }
+    const saved = localStorage.getItem(STORE)
+    if (saved) return { ...DEFAULTS, ...JSON.parse(saved) }
+    // v5 changed the layout and the similarity scale: keep everything else
+    const old: Partial<Settings> = JSON.parse(localStorage.getItem(OLD_STORE) ?? '{}')
+    for (const k of ['view', 'minSimilarity', 'center', 'repel', 'linkForce', 'distance'] as const) delete old[k]
+    return { ...DEFAULTS, ...old }
   } catch {
     return DEFAULTS
   }

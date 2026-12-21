@@ -17,7 +17,7 @@ case "$MODEL" in
     curl -fL -o "$DEST/model.onnx" "$HF/onnx/model.onnx"
     curl -fL -o "$DEST/tokenizer.json" "$HF/tokenizer.json"
     # e5 expects "query: " / "passage: " prefixes; we embed notes as passages.
-    echo '{"prefix": "passage: ", "query_prefix": "query: ", "max_tokens": 512, "link_threshold": 0.84}' > "$DEST/synapse.json"
+    echo '{"prefix": "passage: ", "query_prefix": "query: ", "max_tokens": 512, "link_threshold": 0.84, "centred_threshold": 0.30}' > "$DEST/synapse.json"
     ;;
   e5q)
     DEST="$ROOT/models/multilingual-e5-small-q8"
@@ -25,7 +25,7 @@ case "$MODEL" in
     mkdir -p "$DEST"
     curl -fL -o "$DEST/model.onnx" "$HF/onnx/model_quantized.onnx"
     curl -fL -o "$DEST/tokenizer.json" "$HF/tokenizer.json"
-    echo '{"prefix": "passage: ", "query_prefix": "query: ", "max_tokens": 512, "link_threshold": 0.84}' > "$DEST/synapse.json"
+    echo '{"prefix": "passage: ", "query_prefix": "query: ", "max_tokens": 512, "link_threshold": 0.84, "centred_threshold": 0.30}' > "$DEST/synapse.json"
     ;;
   minilm)
     DEST="$ROOT/models/all-MiniLM-L6-v2"

@@ -12,6 +12,8 @@ import Settings from './components/Settings'
 import Explain from './components/Explain'
 import Confuse from './components/Confuse'
 import type { StudyScope } from './components/Review'
+import { Icon } from './components/Icons'
+import { useMedia } from './useMedia'
 import { t } from './i18n'
 
 export type View =
@@ -34,6 +36,16 @@ export default function App() {
   const [status, setStatus] = useState<Status | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
+  // On a phone the sidebar is a drawer over the page, opened from the bar at the top.
+  const phone = useMedia('(max-width: 720px)')
+  const [drawer, setDrawer] = useState(false)
+  useEffect(() => setDrawer(false), [view, importing])
+  useEffect(() => {
+    if (!drawer) return
+    const close = (e: KeyboardEvent) => e.key === 'Escape' && setDrawer(false)
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [drawer])
 
   const refreshMeta = useCallback(() => {
     cardApi.stats().then((s) => setDue(s.due + s.new)).catch(() => {})
@@ -82,9 +94,22 @@ export default function App() {
     await refresh()
   }
 
+  const folderName = (path: string) => path.split('/').pop() || t('Notizen')
+  const heading =
+    view.kind === 'note' || view.kind === 'explain' ? notes.find((n) => n.id === view.id)?.title.trim() || t('Ohne Titel')
+    : view.kind === 'folder' ? folderName(view.path)
+    : view.kind === 'graph' ? t('Graph')
+    : view.kind === 'review' || view.kind === 'confuse' ? t('Lernen')
+    : view.kind === 'exams' ? t('Prüfungen')
+    : view.kind === 'settings' ? t('Einstellungen')
+    : 'Synapse'
+
   return (
-    <div className="app">
+    <div className={`app ${phone ? 'phone' : ''} ${phone && drawer ? 'drawer-open' : ''}`}>
+      {phone && drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
       <Sidebar
+        phone={phone}
+        hidden={phone && !drawer}
         tree={tree}
         view={view}
         due={due}
@@ -109,6 +134,17 @@ export default function App() {
         />
       )}
       <main className="main">
+        {phone && (
+          <header className="phone-bar">
+            <button className="icon-btn" aria-label={t('Menü')} aria-expanded={drawer} onClick={() => setDrawer(true)}>
+              <Icon name="menu" />
+            </button>
+            <b>{heading}</b>
+            <button className="icon-btn" aria-label={t('Neue Notiz')} onClick={() => createNote()}>
+              <Icon name="plus" />
+            </button>
+          </header>
+        )}
         <UpdateBanner />
         {error && <div className="error-bar">{error}</div>}
         {view.kind === 'note' ? (

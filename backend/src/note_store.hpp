@@ -182,6 +182,12 @@ class NoteStore {
   // Stores the vector only if the note is still at `version`; returns false otherwise.
   bool save_embedding(int64_t id, const std::string& model, int64_t version, const std::vector<float>& vec);
   std::vector<std::pair<int64_t, std::vector<float>>> load_embeddings(const std::string& model);
+  struct SemanticLink {
+    int64_t a, b;
+    float score;
+  };
+  // Replaces the semantic links of the whole vault.
+  void replace_semantic_links(const std::vector<SemanticLink>& links);
   void set_semantic_links(int64_t id, const std::vector<std::pair<int64_t, float>>& neighbors);
   std::vector<Neighbor> titles_for(const std::vector<std::pair<int64_t, float>>& scored);
 

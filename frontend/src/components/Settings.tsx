@@ -119,7 +119,7 @@ function VaultSection({ data }: { data: SettingsData }) {
     <section className="set-section">
       <h2>{t('Vault')}</h2>
       <p className="muted">
-        {t('Der Ordner mit deinen Notizen als Markdown-Dateien. Lernstand und Index liegen im Unterordner .synapse – ein Vault ist damit vollständig und lässt sich kopieren oder synchronisieren (Syncthing, iCloud, Git…).')}
+        {t('Der Ordner mit deinen Notizen als Markdown-Dateien. Lernstand und Index liegen im Unterordner .synapse – ein Vault ist damit vollständig und lässt sich kopieren. Liegt er in Syncthing, iCloud oder OneDrive, öffne Synapse immer nur auf einem Gerät gleichzeitig und warte, bis alles übertragen ist, sonst kann der Lernstand beschädigt werden.')}
       </p>
       <div className="set-row">
         <code className="set-code grow">{data.vault.path}</code>

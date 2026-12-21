@@ -7,6 +7,10 @@ import { ancestors, baseOf, buildTree, parentOf, type TreeNode } from './tree'
 import { lang, setLang, t } from '../i18n'
 
 interface Props {
+  /** Shown as a drawer: never collapsed to the icon rail. */
+  phone?: boolean
+  /** The drawer is closed. */
+  hidden?: boolean
   tree: Tree
   view: View
   due: number
@@ -42,7 +46,7 @@ function loadExpanded(): Set<string> {
   }
 }
 
-export default function Sidebar({ tree, view, due, status, onNavigate, onCreateNote, onDeleteNote, onStudy, onImport, onChanged }: Props) {
+export default function Sidebar({ phone, hidden, tree, view, due, status, onNavigate, onCreateNote, onDeleteNote, onStudy, onImport, onChanged }: Props) {
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<Hit[]>([])
   const [expanded, setExpanded] = useState<Set<string>>(loadExpanded)
@@ -292,7 +296,7 @@ export default function Sidebar({ tree, view, due, status, onNavigate, onCreateN
   const toggleLabel = collapsed ? t('Seitenleiste einblenden (Strg+\\)') : t('Seitenleiste ausblenden (Strg+\\)')
   const indexing = status?.semantic.enabled && status.semantic.pending > 0
 
-  if (collapsed) {
+  if (collapsed && !phone) {
     const railItem = (kind: 'graph' | 'review' | 'exams' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'gear', label: string, badge?: number) => (
       <button className={`rail-item ${view.kind === kind ? 'active' : ''}`} title={label} onClick={() => onNavigate({ kind } as View)}>
         <Icon name={icon} />
@@ -320,12 +324,14 @@ export default function Sidebar({ tree, view, due, status, onNavigate, onCreateN
   }
 
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" inert={hidden}>
       <div className="brand">
         <span className="brand-dot" /> Synapse
-        <button className="icon-btn brand-toggle" title={toggleLabel} onClick={() => setCollapsed(true)}>
-          <Icon name="sidebar" />
-        </button>
+        {!phone && (
+          <button className="icon-btn brand-toggle" title={toggleLabel} onClick={() => setCollapsed(true)}>
+            <Icon name="sidebar" />
+          </button>
+        )}
       </div>
       <label className="side-search">
         <Icon name="search" />

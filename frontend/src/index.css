@@ -847,7 +847,9 @@ kbd { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--borde
   background: color-mix(in srgb, var(--bg) 85%, transparent); border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px;
   font-variant-numeric: tabular-nums;
 }
-.graph-hint { color: var(--muted); }
+.graph-hint { color: var(--muted); animation: hint-out .6s ease 9s forwards; pointer-events: none; }
+@keyframes hint-out { to { opacity: 0; } }
+@media (hover: none) { .graph-hint { display: none; } }
 
 .gp {
   position: absolute; top: 60px; right: 16px; z-index: 3; width: 300px; max-height: calc(100% - 84px); overflow-y: auto;
@@ -1605,3 +1607,38 @@ button.folder-big:hover { background: var(--bg-active); }
 .update-close:hover { background: var(--bg-hover); color: var(--text); }
 .update-found { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-subtle); font-size: 14px; }
 .set-check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+
+/* ---------- phone: sidebar as a drawer, bar at the top ---------- */
+.phone-bar {
+  display: flex; align-items: center; gap: 4px; flex-shrink: 0; border-bottom: 1px solid var(--border); background: var(--bg);
+  padding: calc(4px + env(safe-area-inset-top)) 6px 4px;
+}
+.phone-bar b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 15px; font-weight: 600; }
+.phone-bar .icon-btn { width: 40px; height: 40px; color: var(--text); }
+.phone-bar .icon-btn svg.icon { width: 20px; height: 20px; }
+.scrim { position: fixed; inset: 0; z-index: 39; background: rgba(0, 0, 0, 0.32); animation: fade-in .18s ease-out; }
+@keyframes fade-in { from { opacity: 0; } }
+.phone .sidebar {
+  position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(300px, 84vw); font-size: 15px;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); transform: translateX(-102%); visibility: hidden;
+  transition: transform .2s ease-out, visibility 0s .2s;
+}
+.phone.drawer-open .sidebar { transform: none; visibility: visible; box-shadow: var(--shadow); transition: transform .2s ease-out; }
+.phone .nav-item, .phone .side-search { padding-top: 9px; padding-bottom: 9px; }
+.phone .tree-row { min-height: 38px; }
+/* 16px keeps iOS from zooming into a focused field */
+.phone input, .phone textarea:not(.title-input), .phone select { font-size: 16px; }
+.phone .page { padding: 28px 22px 30vh; }
+.phone .page-title, .phone .title-input { font-size: 27px; }
+.phone .graph-bar { flex-wrap: wrap; top: 10px; left: 12px; right: 12px; gap: 8px; }
+.phone .graph-search { width: 100%; padding: 7px 10px; }
+.phone .graph .graph-legend {
+  left: 0; right: 0; bottom: calc(10px + env(safe-area-inset-bottom)); max-width: none; padding: 0 12px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+}
+.phone .graph .graph-chip { flex-shrink: 0; }
+.phone .gp { left: 12px; right: 12px; width: auto; top: 104px; max-height: calc(100% - 120px); }
+.phone .study-top { flex-wrap: wrap; gap: 10px 14px; padding: 16px 20px 0; }
+.phone .study-counts { white-space: nowrap; }
+@media (hover: none) { .reveal-btn kbd, .grade-btn kbd { display: none; } }
+.phone .graph-study { bottom: auto; top: 104px; right: 12px; }
+@media (prefers-reduced-motion: reduce) { .phone .sidebar, .scrim { transition: none; animation: none; } }

@@ -4,7 +4,9 @@ import { forceCollide, forceX, forceY } from 'd3-force'
 import { api, cardApi, type Exam, type GraphData, type NoteMastery } from '../api'
 import { Icon } from './Icons'
 import GraphPanel from './graph/GraphPanel'
+import { useMedia } from '../useMedia'
 import { locale, t } from '../i18n'
+import { topics } from './graph/topics'
 import { hull, loadSettings, matchesGroup, mix, palette, saveSettings, withAlpha, type Palette, type Settings, type Status } from './graph/settings'
 
 interface GNode {
@@ -32,7 +34,11 @@ interface GLink {
 // Group names are identifiers (stored in settings.hiddenGroups) – translate only for display.
 const ROOT_GROUP = 'Ohne Ordner'
 const NOTES_GROUP = 'Notizen'
-const groupLabel = (g: string) => (g === ROOT_GROUP || g === NOTES_GROUP ? t(g) : g)
+const NO_TOPIC = 'Ohne Thema'
+const TOPIC = 'topic:' // keeps a topic named after a note apart from a folder of the same name
+const groupLabel = (g: string) => (g === ROOT_GROUP || g === NOTES_GROUP || g === NO_TOPIC ? t(g) : g.startsWith(TOPIC) ? g.slice(TOPIC.length) : g)
+const hasRegion = (g: string) => g !== ROOT_GROUP && g !== NOTES_GROUP && g !== NO_TOPIC
+const REGION_PAD = 26
 const idOf = (v: number | GNode) => (typeof v === 'object' ? v.id : v)
 const FONT = 'Inter, ui-sans-serif, system-ui, sans-serif'
 
@@ -84,10 +90,15 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
   const fitted = useRef(false)
   const alpha = useRef(new Map<number, number>()) // animated per-node emphasis 0..1
   const prevNodes = useRef<GNode[]>([])
-  const cssTheme = useCssTheme()
+  const cssTheme = useMedia('(prefers-color-scheme: dark)')
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const pal: Palette = useMemo(() => palette(getComputedStyle(document.documentElement)), [cssTheme])
-  const byMastery = settings.view === 'mastery'
+  const view = useMemo(() => {
+    if (settings.view !== 'auto') return settings.view
+    const nodes = raw?.nodes ?? []
+    return nodes.filter((n) => !n.path.includes('/')).length > nodes.length / 2 ? 'topics' : 'folders'
+  }, [settings.view, raw])
+  const byMastery = view === 'mastery'
 
   useEffect(() => {
     api.graph().then(setRaw).catch(() => setRaw({ nodes: [], edges: [] }))
@@ -135,8 +146,9 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
     const nodes = raw?.nodes ?? []
     const counts = new Map<string, number>()
     for (const n of nodes) counts.set(folderOf(n.path, 1), (counts.get(folderOf(n.path, 1)) ?? 0) + 1)
-    const top = Math.max(0, ...counts.values())
-    return nodes.length && top / nodes.length > 0.55 ? 2 : 1
+    counts.delete(ROOT_GROUP)
+    const filed = [...counts.values()].reduce((a, b) => a + b, 0)
+    return filed && Math.max(...counts.values()) / filed > 0.55 ? 2 : 1
   }, [raw, settings.colorDepth])
 
   const folders = useMemo(
@@ -147,8 +159,27 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
     [raw, depth],
   )
 
+  // note id → topic name, and the topics by size (the eight largest get a colour)
+  const topicOf = useMemo(() => {
+    const byId = new Map<number, string>()
+    if (view !== 'topics' || !raw) return { byId, names: [] as string[] }
+    const titles = new Map(raw.nodes.map((n) => [n.id, n.title.trim() || t('Ohne Titel')]))
+    const sizes = new Map<string, number>()
+    for (const [id, hub] of topics(raw.nodes.map((n) => n.id), raw.edges)) {
+      const name = TOPIC + titles.get(hub)
+      byId.set(id, name)
+      sizes.set(name, (sizes.get(name) ?? 0) + 1)
+    }
+    return { byId, names: [...sizes.keys()].sort((a, b) => sizes.get(b)! - sizes.get(a)! || a.localeCompare(b, locale)) }
+  }, [raw, view])
+
   const classify = useCallback(
-    (title: string, path: string): { group: string; color: string } => {
+    (id: number, title: string, path: string): { group: string; color: string } => {
+      if (view === 'topics') {
+        const group = topicOf.byId.get(id) ?? NO_TOPIC
+        const i = topicOf.names.indexOf(group)
+        return { group, color: i < 0 || i >= 8 ? pal.muted : pal.series[i] }
+      }
       for (const g of settings.groups)
         if (matchesGroup(g, title, path)) return { group: g.query.trim(), color: pal.series[g.color % 8] }
       if (settings.autoGroups) {
@@ -158,7 +189,7 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
       }
       return { group: NOTES_GROUP, color: pal.muted }
     },
-    [settings.groups, settings.autoGroups, depth, folders, pal],
+    [settings.groups, settings.autoGroups, depth, folders, pal, view, topicOf],
   )
 
   // ---- data -----------------------------------------------------------------------------
@@ -174,7 +205,7 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
     const hidden = new Set(s.hiddenGroups)
     const shownByTime = reveal !== null ? new Set(order.slice(0, reveal)) : null
     let nodes = raw.nodes
-      .map((n) => ({ ...n, ...classify(n.title, n.path) }))
+      .map((n) => ({ ...n, ...classify(n.id, n.title, n.path) }))
       .filter((n) => !hidden.has(n.group) && (!shownByTime || shownByTime.has(n.id)))
     let ids = new Set(nodes.map((n) => n.id))
 
@@ -271,15 +302,19 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
   useEffect(() => {
     const g = fg.current
     if (!g) return
-    const charge = g.d3Force('charge') as unknown as { strength: (v: number) => void; distanceMax: (v: number) => void } | undefined
-    charge?.strength(-settings.repel)
-    charge?.distanceMax(520)
+    const charge = g.d3Force('charge') as unknown as { strength: (v: (n: GNode) => number) => void; distanceMax: (v: number) => void } | undefined
+    // unconnected notes push less, so they settle around the rest instead of drifting off
+    charge?.strength((n) => -settings.repel * (n.degree ? 1 : 0.45))
+    charge?.distanceMax(300)
     const link = g.d3Force('link') as unknown as { distance: (v: number) => void; strength: (v: number) => void } | undefined
     link?.distance(settings.distance)
     link?.strength(settings.linkForce)
     g.d3Force('collide', forceCollide<GNode>((n) => radius(n) + 7) as never)
-    g.d3Force('x', forceX<GNode>(0).strength(settings.center) as never)
-    g.d3Force('y', forceY<GNode>(0).strength(settings.center) as never)
+    // drawn to the middle more strongly along the short side, so the graph takes the shape of the window
+    const shape = Math.min(1.6, Math.max(0.6, box.current ? box.current.clientHeight / Math.max(1, box.current.clientWidth) : 1))
+    const pull = (n: GNode) => (n.degree ? 1 : 2) // nothing else holds an unconnected note
+    g.d3Force('x', forceX<GNode>(0).strength((n) => settings.center * shape * pull(n)) as never)
+    g.d3Force('y', forceY<GNode>(0).strength((n) => (settings.center / shape) * pull(n)) as never)
     // Notes of one group drift towards their common centre, so regions stay in one piece.
     let nodes: GNode[] = []
     const cluster = Object.assign(
@@ -289,11 +324,43 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
           const e = c.get(n.group) ?? [0, 0, 0]
           c.set(n.group, [e[0] + (n.x ?? 0), e[1] + (n.y ?? 0), e[2] + 1])
         }
+        const regions = [...c].filter(([g, [, , k]]) => k >= 2 && hasRegion(g)).map(([g, [sx, sy, k]]) => ({ g, x: sx / k, y: sy / k, r: 0, vx: 0, vy: 0 }))
+        const own = new Map(regions.map((r) => [r.g, r]))
         for (const n of nodes) {
-          const [sx, sy, k] = c.get(n.group)!
-          if (k < 2) continue
-          n.vx = (n.vx ?? 0) + (sx / k - (n.x ?? 0)) * 0.16 * a
-          n.vy = (n.vy ?? 0) + (sy / k - (n.y ?? 0)) * 0.16 * a
+          const r = own.get(n.group)
+          if (!r) continue
+          const dx = r.x - (n.x ?? 0), dy = r.y - (n.y ?? 0)
+          r.r = Math.max(r.r, Math.hypot(dx, dy))
+          n.vx = (n.vx ?? 0) + dx * 0.2 * a
+          n.vy = (n.vy ?? 0) + dy * 0.2 * a
+        }
+        // Regions keep clear of each other …
+        for (let i = 0; i < regions.length; i++)
+          for (let j = i + 1; j < regions.length; j++) {
+            const p = regions[i], q = regions[j]
+            const dx = q.x - p.x || 0.1, dy = q.y - p.y || 0.1
+            const d = Math.hypot(dx, dy)
+            const push = (Math.max(0, p.r + q.r + REGION_PAD * 2 + 10 - d) / d) * 0.35 * a
+            p.vx -= dx * push
+            p.vy -= dy * push
+            q.vx += dx * push
+            q.vy += dy * push
+          }
+        for (const n of nodes) {
+          const r = own.get(n.group)
+          if (r) {
+            n.vx = (n.vx ?? 0) + r.vx
+            n.vy = (n.vy ?? 0) + r.vy
+            continue
+          }
+          // … and notes that belong to none stay outside
+          for (const p of regions) {
+            const dx = (n.x ?? 0) - p.x || 0.1, dy = (n.y ?? 0) - p.y || 0.1
+            const d = Math.hypot(dx, dy)
+            const push = (Math.max(0, p.r + REGION_PAD + 14 - d) / d) * 0.5 * a
+            n.vx = (n.vx ?? 0) + dx * push
+            n.vy = (n.vy ?? 0) + dy * push
+          }
         }
       },
       { initialize: (ns: GNode[]) => (nodes = ns) },
@@ -302,6 +369,11 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
     g.d3ReheatSimulation()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.repel, settings.distance, settings.linkForce, settings.center, settings.nodeSize, settings.regions, byMastery, data])
+
+  // another grouping is another layout: show all of it again
+  useEffect(() => {
+    fitted.current = false
+  }, [view])
 
   // ---- time-lapse (Obsidian's "Animate") -------------------------------------------------------
 
@@ -337,16 +409,18 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
   const nodeColor = (n: GNode) => (byMastery ? (n.status === 'strong' || n.status === 'fading' || n.status === 'weak' ? pal.status[n.status] : pal.muted) : n.color)
 
   // Regions: one tinted, rounded area per group with its name as a caption – the notes sit on it like places on a map.
+  const captions = useRef<[number, number, number, number][]>([]) // where they were drawn, so labels keep clear
   const drawRegions = (ctx: CanvasRenderingContext2D, scale: number) => {
     if (!settings.regions) return
     const groups = new Map<string, GNode[]>()
     for (const n of data.nodes) {
       if (n.x === undefined || n.y === undefined) continue
-      if (n.group === NOTES_GROUP || n.group === ROOT_GROUP) continue
+      if (!hasRegion(n.group)) continue
       groups.set(n.group, [...(groups.get(n.group) ?? []), n])
     }
     const dim = lit !== null
-    const pad = 26
+    const pad = REGION_PAD
+    captions.current = []
     const regions = [...groups.entries()]
       .filter(([, ns]) => ns.length >= 2)
       .map(([name, ns]) => {
@@ -375,15 +449,21 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
     // captions on top of all areas
     ctx.textAlign = 'center'
     ctx.textBaseline = 'bottom'
-    const fontSize = Math.min(13, Math.max(9.5, 10.5 / Math.sqrt(scale))) / scale
+    const fontSize = 10.5 / scale
     ctx.font = `600 ${fontSize}px ${FONT}`
     const spaced = ctx as CanvasRenderingContext2D & { letterSpacing?: string }
     if ('letterSpacing' in spaced) spaced.letterSpacing = `${fontSize * 0.09}px`
     for (const r of regions) {
-      const label = groupLabel(r.name).split(' / ').pop()!.toUpperCase()
+      const name = groupLabel(r.name).split(' / ').pop()!.toUpperCase()
+      const label = name.length > 26 ? name.slice(0, 25) + '…' : name
+      const cx = (r.minX + r.maxX) / 2, top = r.minY - pad
+      // inside the upper edge; above it when zoomed out so far that it would cover the notes
+      const bottom = fontSize * 1.5 < pad * 0.7 ? top + fontSize * 1.5 : top - fontSize * 0.3
+      const w = ctx.measureText(label).width
+      captions.current.push([cx - w / 2, bottom - fontSize, w, fontSize])
       ctx.globalAlpha = dim ? 0.35 : 0.9
       ctx.fillStyle = mix(pal.muted, byMastery ? pal.muted : r.color, 0.55)
-      ctx.fillText(label, (r.minX + r.maxX) / 2, r.minY - pad + fontSize * 1.9)
+      ctx.fillText(label, cx, bottom)
     }
     if ('letterSpacing' in spaced) spaced.letterSpacing = '0px'
     ctx.globalAlpha = 1
@@ -402,6 +482,7 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
       const r = radius(n) + 1.5 / scale
       placed.push([n.x - r, n.y - r, 2 * r, 2 * r])
     }
+    if (settings.regions) placed.push(...captions.current)
     const hits = (x: number, y: number, w: number, h: number, own: number) =>
       placed.some(([px, py, pw, ph], i) => i !== own && x < px + pw && x + w > px && y < py + ph && y + h > py)
     const priority = (n: GNode) => (n.id === hover ? 1e6 : 0) + (n.id === focus ? 1e5 : 0) + (lit?.has(n.id) ? 1e4 : 0) + (byMastery ? n.cards : n.degree)
@@ -412,7 +493,7 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
       const hub = byMastery ? n.cards >= 6 : n.degree >= 5
       let a = 1
       if (settings.labels === 'hover') a = important ? 1 : 0
-      else if (settings.labels === 'auto') a = important ? 1 : Math.max(zoomFade, hub ? 0.92 : n.degree >= 3 ? zoomFade * 0.5 + 0.4 : 0)
+      else if (settings.labels === 'auto') a = important ? 1 : Math.max(zoomFade && 0.65 + zoomFade * 0.35, hub ? 0.92 : n.degree >= 3 ? zoomFade * 0.5 + 0.4 : 0)
       a *= alpha.current.get(n.id) ?? 1
       if (a < 0.05) continue
       const strong = hub || n.id === hover || n.id === focus
@@ -445,17 +526,37 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
     ctx.globalAlpha = 1
   }
 
+  // Pointing at a note shows how similar its neighbours are.
+  const drawSimilarity = (l: GLink, ctx: CanvasRenderingContext2D, scale: number) => {
+    if (l.kind !== 'semantic' || !linkTouches(l, hover) || typeof l.source !== 'object' || typeof l.target !== 'object') return
+    const x = (l.source.x! + l.target.x!) / 2, y = (l.source.y! + l.target.y!) / 2
+    const fs = 10.5 / scale
+    ctx.font = `500 ${fs}px ${FONT}`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = 4 / scale
+    ctx.strokeStyle = pal.bg
+    const text = `${Math.round(l.weight * 100)} %`
+    ctx.strokeText(text, x, y)
+    ctx.fillStyle = pal.label
+    ctx.fillText(text, x, y)
+  }
+
   const linkTouches = (l: GLink, id: number | null) => id !== null && (idOf(l.source) === id || idOf(l.target) === id)
 
   const focusTitle = focus !== undefined ? raw?.nodes.find((n) => n.id === focus)?.title : undefined
   const legend = useMemo(() => {
     const seen = new Map<string, string>()
     for (const n of raw?.nodes ?? []) {
-      const c = classify(n.title, n.path)
+      const c = classify(n.id, n.title, n.path)
       if (!seen.has(c.group)) seen.set(c.group, c.color)
     }
-    return [...seen.entries()]
-  }, [raw, classify])
+    // largest or alphabetical first, the rest (no folder / no topic) last
+    const names = view === 'topics' ? topicOf.names : folders
+    const rank = (g: string) => (hasRegion(g) ? names.indexOf(g) : 1e6)
+    return [...seen.entries()].sort((a, b) => rank(a[0]) - rank(b[0]))
+  }, [raw, classify, view, topicOf, folders])
   const statusCounts = useMemo(() => {
     const c = new Map<Status, number>()
     for (const n of data.nodes) c.set(n.status, (c.get(n.status) ?? 0) + 1)
@@ -476,6 +577,22 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
   const hovered = hover !== null ? data.nodes.find((n) => n.id === hover) : undefined
   const hoveredMastery = hovered ? mastery.get(hovered.id) : undefined
 
+  const narrow = size.w < 720
+  const fitPad = narrow ? 58 : 100
+  const fit = (ms: number) => {
+    const g = fg.current
+    if (!g) return
+    g.zoomToFit(ms, fitPad)
+    setTimeout(() => {
+      if (g.zoom() > 1.8) g.zoom(1.8, 300)
+      else if (narrow) {
+        // the bars at the top are higher than the legend at the bottom: centre in what is left
+        const c = g.centerAt()
+        g.centerAt(c.x, c.y - 26 / g.zoom(), 200)
+      }
+    }, ms + 50)
+  }
+
   return (
     <div className="graph" ref={box}>
       <div className="graph-bar">
@@ -485,11 +602,14 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
           {matches && <span className="graph-count">{matches.size}</span>}
         </label>
         <span className="graph-view" role="tablist" aria-label={t('Farben zeigen')}>
-          <button role="tab" aria-selected={!byMastery} className={!byMastery ? 'on' : ''} onClick={() => set('view', 'folders')}>
+          <button role="tab" aria-selected={view === 'folders'} className={view === 'folders' ? 'on' : ''} onClick={() => set('view', 'folders')}>
             {t('Ordner')}
           </button>
+          <button role="tab" aria-selected={view === 'topics'} className={view === 'topics' ? 'on' : ''} onClick={() => set('view', 'topics')} title={t('Gruppiert Notizen, die inhaltlich zusammengehören, egal in welchem Ordner sie liegen')}>
+            {t('Themen')}
+          </button>
           <button role="tab" aria-selected={byMastery} className={byMastery ? 'on' : ''} onClick={() => set('view', 'mastery')} title={t('Zeigt, wie gut du die Karten jeder Notiz gerade kannst')}>
-            {t('Wissensstand')}
+            {t('Wissen')}
           </button>
         </span>
         {focusTitle && (
@@ -506,7 +626,7 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
           <button className="icon-btn" title={t('Zeitraffer: Notizen in der Reihenfolge ihrer Entstehung')} onClick={animate} disabled={reveal !== null}>
             <Icon name="play" />
           </button>
-          <button className="icon-btn" title={t('Alles zeigen')} onClick={() => fg.current?.zoomToFit(500, 90)}>
+          <button className="icon-btn" title={t('Alles zeigen')} onClick={() => fit(500)}>
             <Icon name="fit" />
           </button>
           <button className={`icon-btn ${panel ? 'on' : ''}`} title={t('Graph-Einstellungen')} onClick={() => setPanel((p) => !p)}>
@@ -559,11 +679,7 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
         onEngineStop={() => {
           if (fitted.current) return
           fitted.current = true
-          fg.current?.zoomToFit(400, 110)
-          setTimeout(() => {
-            const z = fg.current?.zoom() ?? 1
-            if (z > 2) fg.current?.zoom(2, 300)
-          }, 450)
+          fit(400)
         }}
         onRenderFramePre={drawRegions}
         nodeCanvasObject={(n, ctx, scale) => {
@@ -609,10 +725,17 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
         linkColor={(l) => {
           const a = Math.min(alpha.current.get(idOf(l.source)) ?? 1, alpha.current.get(idOf(l.target)) ?? 1)
           if (hover !== null && linkTouches(l, hover)) return withAlpha(pal.text, 0.7)
-          return a < 0.5 ? pal.faint : l.kind === 'link' ? pal.link : pal.semantic
+          if (a < 0.5) return pal.faint
+          // inside a group the lines take its colour, so what belongs together reads as one
+          const s = l.source as GNode, e = l.target as GNode
+          const tinted = !byMastery && !!s.group && s.group === e.group && hasRegion(s.group)
+          if (l.kind !== 'semantic') return tinted ? withAlpha(s.color, 0.5) : pal.link
+          const strength = Math.min(1, Math.max(0, (l.weight - 0.5) / 0.25))
+          return tinted ? withAlpha(s.color, 0.2 + strength * 0.25) : withAlpha(pal.label, 0.16 + strength * 0.2)
         }}
-        linkWidth={(l) => settings.linkWidth * (hover !== null && linkTouches(l, hover) ? 1.4 : l.kind === 'link' ? 0.9 : 0.7)}
-        linkLineDash={(l) => (l.kind === 'semantic' ? [1.5, 3] : null)}
+        linkWidth={(l) => settings.linkWidth * (hover !== null && linkTouches(l, hover) ? 1.4 : l.kind === 'semantic' ? 0.6 + 2.4 * Math.max(0, l.weight - 0.5) : 1.1)}
+        linkCanvasObjectMode={() => 'after'}
+        linkCanvasObject={drawSimilarity}
         linkDirectionalArrowLength={(l) => (settings.arrows && l.kind === 'link' ? 3.5 * settings.linkWidth : 0)}
         linkDirectionalArrowRelPos={1}
         linkDirectionalArrowColor={() => pal.label}
@@ -706,16 +829,4 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
       )}
     </div>
   )
-}
-
-/** Re-render when the app's light/dark theme changes. */
-function useCssTheme() {
-  const [dark, setDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const on = () => setDark(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
-  return dark
 }

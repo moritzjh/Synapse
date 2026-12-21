@@ -627,6 +627,7 @@ bool SynapseServer::serve_once(bool& restart) {
   srv.Get("/mcp", [](Req, Res res) { res.status = 405; });
 
 
+  srv.set_file_extension_and_mimetype_mapping("webmanifest", "application/manifest+json");
   if (!opts_.static_dir.empty()) srv.set_mount_point("/", opts_.static_dir);
 
   {
