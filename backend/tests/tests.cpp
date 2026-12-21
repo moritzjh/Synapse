@@ -672,7 +672,7 @@ static void test_ask() {
       CHECK(status_of([&] { ask.set_pdf_text({{"name", "s.pdf"}, {"version", "old"}, {"pages", {"x"}}}); }) == 404);
 
       // bad input
-      for (const json& b : {json::object(), json{{"question", " "}}, json{{"question", 5}}, json{{"question", std::string(9000, 'a')}},
+      for (const json& b : {json::object(), json{{"question", " "}}, json{{"question", 5}}, json{{"question", std::string(21000, 'a')}},
                             json{{"question", "a"}, {"limit", "8"}}, json{{"question", "a"}, {"scope", 1}}, json{{"question", "a"}, {"mode", "x"}},
                             json{{"question", "a"}, {"scope", {{"notes", {"1"}}}}}, json{{"question", "a"}, {"scope", {{"folders", {".."}}}}},
                             json{{"question", "a"}, {"scope", {{"pdfs", "s.pdf"}}}}})

@@ -12,7 +12,7 @@ using json = nlohmann::json;
 
 namespace {
 
-constexpr size_t kMaxQuestion = 8000;       // bytes
+constexpr size_t kMaxQuestion = 20'000;      // bytes
 constexpr size_t kMaxScope = 2000;          // folders + notes + PDFs
 constexpr size_t kMaxPages = 5000;
 constexpr size_t kMaxPageText = 200'000;    // a page with more is not text
@@ -84,6 +84,7 @@ json clean_passage(const json& p) {
   out["heading"] = text_field(p, "heading", 2000);
   out["anchor"] = text_field(p, "anchor", 1000);
   out["text"] = text_field(p, "text", 20'000);
+  if (p.contains("weak") && p["weak"].is_boolean()) out["weak"] = p["weak"];
   return out;
 }
 
