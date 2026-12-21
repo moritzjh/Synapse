@@ -74,7 +74,7 @@ size_t on_write(char* ptr, size_t size, size_t n, void* user) {
       return 0;  // aborts the transfer
     }
   }
-  return len;
+  return s->buffer.size() < 16 * 1024 * 1024 ? len : 0;  // a line without end
 }
 
 std::string error_message(long status, const std::string& body) {
@@ -158,19 +158,23 @@ std::string chat(const Config& raw, const Request& r, const std::function<bool(c
       return true;  // keep-alive or partial
     }
     std::string text;
-    if (anthropic) {
-      std::string type = j.value("type", "");
-      if (type == "content_block_delta" && j["delta"].value("type", "") == "text_delta") text = j["delta"].value("text", "");
-      else if (type == "message_delta" && j["delta"].value("stop_reason", "") == "refusal") refused = true;
-      else if (type == "error") failure = j["error"].value("message", "error");
-    } else {
-      if (j.contains("error")) {
-        const json& e = j["error"];
-        failure = e.is_object() ? e.value("message", e.dump()) : e.dump();
-      } else if (j.contains("choices") && !j["choices"].empty()) {
-        const json& d = j["choices"][0]["delta"];
-        if (d.is_object() && d.contains("content") && d["content"].is_string()) text = d["content"];
+    try {
+      if (anthropic) {
+        std::string type = j.value("type", "");
+        if (type == "content_block_delta" && j["delta"].value("type", "") == "text_delta") text = j["delta"].value("text", "");
+        else if (type == "message_delta" && j["delta"].value("stop_reason", "") == "refusal") refused = true;
+        else if (type == "error") failure = j["error"].value("message", "error");
+      } else {
+        if (j.contains("error")) {
+          const json& e = j["error"];
+          failure = e.is_object() ? e.value("message", e.dump()) : e.dump();
+        } else if (j.contains("choices") && !j["choices"].empty()) {
+          const json& d = j["choices"][0]["delta"];
+          if (d.is_object() && d.contains("content") && d["content"].is_string()) text = d["content"];
+        }
       }
+    } catch (const json::exception&) {
+      return true;  // not what this kind of provider sends; an exception must not reach curl, which is C
     }
     return text.empty() || on_text(text);
   };

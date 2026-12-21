@@ -91,6 +91,7 @@ add_library(synapse_core STATIC
   src/settings.cpp
   src/sha256.cpp
   src/access.cpp
+  src/headers.cpp
   src/secrets.cpp
   src/ai.cpp
   src/server.cpp
@@ -149,6 +150,22 @@ endif()
 add_executable(tokenize tools/tokenize.cpp)
 target_link_libraries(tokenize PRIVATE synapse_core)
 set_target_properties(tokenize PROPERTIES BUILD_RPATH ${ORT_DIR}/lib)
+
+# Fuzzing (clang only), see tests/fuzz.cpp. SYNAPSE_SANITIZE also checks the normal tests.
+option(SYNAPSE_SANITIZE "AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(SYNAPSE_FUZZ "Build synapse_fuzz (needs clang)" OFF)
+if(SYNAPSE_FUZZ)
+  set(SYNAPSE_SANITIZE ON)
+  target_compile_options(synapse_core PRIVATE -fsanitize=fuzzer-no-link)
+  add_executable(synapse_fuzz tests/fuzz.cpp)
+  target_link_libraries(synapse_fuzz PRIVATE synapse_core -fsanitize=fuzzer)
+  target_compile_options(synapse_fuzz PRIVATE -fsanitize=fuzzer-no-link)
+  set_target_properties(synapse_fuzz PROPERTIES BUILD_RPATH ${ORT_DIR}/lib)
+endif()
+if(SYNAPSE_SANITIZE)
+  target_compile_options(synapse_core PUBLIC -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g1)
+  target_link_options(synapse_core PUBLIC -fsanitize=address,undefined)
+endif()
 
 enable_testing()
 add_executable(synapse_tests tests/tests.cpp)

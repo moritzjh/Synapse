@@ -176,6 +176,13 @@ std::string protect_line_start(const std::string& line) {
   return line;
 }
 
+// A number from a document, which may hold any JSON number (1e300 does not fit an int).
+int int_attr(const json& attrs, const char* key, int fallback, int min, int max) {
+  const auto it = attrs.find(key);
+  if (it == attrs.end() || !it->is_number()) return fallback;
+  return static_cast<int>(std::clamp(it->get<double>(), double(min), double(max)));
+}
+
 using Lines = std::vector<std::string>;
 
 Lines render_block(const json& n, bool alt_marker = false);
@@ -214,7 +221,7 @@ Lines prefix(const Lines& lines, const std::string& first, const std::string& re
 
 Lines render_list(const json& list, bool alt) {
   const std::string type = list.value("type", "");
-  int number = list.value("attrs", json::object()).value("start", 1);
+  int64_t number = int_attr(list.value("attrs", json::object()), "start", 1, 0, 999999999);  // CommonMark allows 9 digits
   Lines out;
   for (const auto& item : list.value("content", json::array())) {
     std::string marker = alt ? "* " : "- ";
@@ -345,11 +352,11 @@ Lines render_block(const json& n, bool alt_marker) {
     return l;
   }
   if (type == "heading") {
-    int level = std::clamp(attrs.value("level", 1), 1, 6);
+    int level = int_attr(attrs, "level", 1, 1, 6);
     return {std::string(level, '#') + " " + render_inline(n, true)};
   }
   if (type == "codeBlock") {
-    std::string lang = attrs.contains("language") && attrs["language"].is_string() ? attrs["language"].get<std::string>() : "";
+    std::string lang = str_attr(attrs, "language");
     if (lang == "plaintext") lang.clear();
     return fenced(lang, node_text(n));
   }
@@ -362,8 +369,8 @@ Lines render_block(const json& n, bool alt_marker) {
   }
   if (type == "horizontalRule") return {"---"};
   if (type == "image") {
-    std::string src = to_vault_src(attrs.value("src", json("")).is_string() ? attrs["src"].get<std::string>() : "");
-    std::string alt = attrs.contains("alt") && attrs["alt"].is_string() ? attrs["alt"].get<std::string>() : "";
+    std::string src = to_vault_src(str_attr(attrs, "src"));
+    std::string alt = str_attr(attrs, "alt");
     if (src.find(' ') != std::string::npos) src = "<" + src + ">";
     Lines out{"![" + escape_text(alt, false) + "](" + src + ")"};
     const json masks = attrs.value("occlusions", json::array());
@@ -394,6 +401,11 @@ struct Builder {
   std::string math;
   bool skip_table = false;  // the table after a synapse-db comment is only a rendering
   int skipping = 0;         // depth inside a skipped table
+  // Quotes and lists inside each other. Beyond kMaxNesting the text is kept but no longer indented, so
+  // a file cannot build a document that is too deep for the recursive functions that read it.
+  static constexpr int kMaxNesting = 36;  // = 18 list levels; notes may have 100 levels of JSON, see service.cpp
+  int nesting = 0;
+  std::vector<bool> containers;  // open quotes, lists and list items: false = left out
 
   Builder() { stack.push_back(Frame{json{{"type", "doc"}, {"content", json::array()}}, false}); }
 
@@ -415,6 +427,25 @@ struct Builder {
     if (f.node.contains("content") && f.node["content"].empty() && (t == "paragraph" || t == "heading"))
       f.node.erase("content");
     stack.back().node["content"].push_back(std::move(f.node));
+  }
+
+  static bool is_container(MD_BLOCKTYPE t) { return t == MD_BLOCK_QUOTE || t == MD_BLOCK_UL || t == MD_BLOCK_OL || t == MD_BLOCK_LI; }
+  static int weight(MD_BLOCKTYPE t) { return t == MD_BLOCK_QUOTE ? 2 : 1; }  // a toggle is two nodes
+
+  // false = leave this one out
+  bool enter_container(MD_BLOCKTYPE t) {
+    // an item only makes sense if its list was opened, and a list needs room for its items
+    const bool fits = t == MD_BLOCK_LI ? containers.back() : nesting + 2 <= kMaxNesting;
+    containers.push_back(fits);
+    if (fits) nesting += weight(t);
+    return fits;
+  }
+
+  bool leave_container(MD_BLOCKTYPE t) {
+    const bool open = containers.back();
+    containers.pop_back();
+    if (open) nesting -= weight(t);
+    return open;
   }
 
   void close_implicit() {
@@ -548,11 +579,14 @@ std::string decode_entity(const std::string& e) {
   if (e == "&quot;") return "\"";
   if (e == "&nbsp;") return "\xC2\xA0";
   if (e.size() > 3 && e[1] == '#') {
+    // md4c passes on up to 7 digits; what is not a character becomes the replacement character
     long cp = e[2] == 'x' || e[2] == 'X' ? std::strtol(e.c_str() + 3, nullptr, 16) : std::strtol(e.c_str() + 2, nullptr, 10);
+    if (cp <= 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return "\xEF\xBF\xBD";
     std::string out;
     if (cp < 0x80) out += static_cast<char>(cp);
     else if (cp < 0x800) { out += static_cast<char>(0xC0 | (cp >> 6)); out += static_cast<char>(0x80 | (cp & 0x3F)); }
-    else { out += static_cast<char>(0xE0 | (cp >> 12)); out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F)); out += static_cast<char>(0x80 | (cp & 0x3F)); }
+    else if (cp < 0x10000) { out += static_cast<char>(0xE0 | (cp >> 12)); out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F)); out += static_cast<char>(0x80 | (cp & 0x3F)); }
+    else { out += static_cast<char>(0xF0 | (cp >> 18)); out += static_cast<char>(0x80 | ((cp >> 12) & 0x3F)); out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F)); out += static_cast<char>(0x80 | (cp & 0x3F)); }
     return out;
   }
   return e;
@@ -565,6 +599,18 @@ std::optional<std::string> comment_payload(const std::string& raw, const std::st
   size_t end = raw.rfind("-->");
   if (start != 0 || end == std::string::npos || end < head.size()) return std::nullopt;
   return raw.substr(head.size(), end - head.size());
+}
+
+// Synapse-only data from a comment: anybody can write such a comment, so it may be anything. What the
+// rest of the app could not read stays visible as text.
+bool usable(const json& node) {
+  if (nested_deeper(node, 12)) return false;
+  try {
+    check_doc({{"type", "doc"}, {"content", json::array({node})}});
+    return true;
+  } catch (const std::exception&) {
+    return false;
+  }
 }
 
 // "> [!kind] Title" blockquotes become callouts, "> [!kind]- Title" toggles.
@@ -611,7 +657,8 @@ void convert_callout(json& quote) {
   if (!title_inline.empty()) {
     for (auto& t : title_inline)
       if (t.value("type", "") == "text") t["marks"] = json::array({{{"type", "bold"}}});
-    blocks.insert(blocks.begin(), {{"type", "paragraph"}, {"content", title_inline}});
+    // json(…): with bare braces insert() would add two elements instead of one object
+    blocks.insert(blocks.begin(), json({{"type", "paragraph"}, {"content", title_inline}}));
   }
   if (blocks.empty()) blocks.push_back({{"type", "paragraph"}});
   quote = {{"type", "callout"}, {"attrs", {{"kind", kind}}}, {"content", blocks}};
@@ -630,6 +677,7 @@ int enter_block(MD_BLOCKTYPE type, void* detail, void* ud) {
   }
   if (type != MD_BLOCK_DOC) b.skip_table = false;
   b.close_implicit();
+  if (Builder::is_container(type) && !b.enter_container(type)) return 0;
   switch (type) {
     case MD_BLOCK_DOC: break;
     case MD_BLOCK_QUOTE: b.push({{"type", "blockquote"}}); break;
@@ -675,6 +723,7 @@ int leave_block(MD_BLOCKTYPE type, void*, void* ud) {
   }
   if (type == MD_BLOCK_DOC || type == MD_BLOCK_THEAD || type == MD_BLOCK_TBODY) return 0;
   b.close_implicit();
+  if (Builder::is_container(type) && !b.leave_container(type)) return 0;
   json& node = b.stack.back().node;
   if (node.contains("_raw")) {
     std::string raw = node["_raw"];
@@ -682,8 +731,8 @@ int leave_block(MD_BLOCKTYPE type, void*, void* ud) {
     node.erase("_raw");
     if (auto p = comment_payload(raw, "synapse-db")) {
       json attrs = json::parse(*p, nullptr, false);
-      if (!attrs.is_discarded()) {
-        node = {{"type", "database"}, {"attrs", attrs}};
+      if (json db = {{"type", "database"}, {"attrs", attrs}}; attrs.is_object() && usable(db)) {
+        node = db;
         b.skip_table = true;
         b.pop();
         return 0;
@@ -699,7 +748,7 @@ int leave_block(MD_BLOCKTYPE type, void*, void* ud) {
         if (it->value("type", "") == "image") image = &*it;
         break;
       }
-      if (!masks.is_discarded() && image) {
+      if (image && masks.is_array() && usable({{"type", "image"}, {"attrs", {{"occlusions", masks}}}})) {
         (*image)["attrs"]["occlusions"] = masks;
         b.stack.pop_back();  // drop the comment itself
         return 0;
@@ -801,6 +850,20 @@ std::string doc_to_markdown(const json& doc) {
   std::string out;
   for (const auto& l : lines) out += l + "\n";
   return out;
+}
+
+bool nested_deeper(const json& node, int max) {
+  if (max < 0) return true;
+  if (node.is_structured())
+    for (const auto& child : node)
+      if (nested_deeper(child, max - 1)) return true;
+  return false;
+}
+
+void check_doc(const json& doc) {
+  doc_to_markdown(doc);
+  plain_text(doc);
+  extract_cards(doc);
 }
 
 namespace {

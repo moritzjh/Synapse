@@ -33,3 +33,6 @@ std::vector<CardDraft> extract_cards(const nlohmann::json& doc);
 // the display value of one cell (select ids → option names, …).
 std::string database_text(const nlohmann::json& attrs);
 std::string cell_text(const nlohmann::json& prop, const nlohmann::json& value);
+
+// A text attribute, "" if it is missing or something else.
+std::string str_attr(const nlohmann::json& attrs, const char* key);

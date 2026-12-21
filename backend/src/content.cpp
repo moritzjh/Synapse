@@ -39,6 +39,11 @@ std::string inline_text(const json& node) {
 
 }  // namespace
 
+std::string str_attr(const json& attrs, const char* key) {
+  const auto it = attrs.find(key);
+  return it != attrs.end() && it->is_string() ? it->get<std::string>() : "";
+}
+
 std::string cell_text(const json& prop, const json& value) {
   if (value.is_null()) return "";
   if (value.is_string()) {
@@ -93,7 +98,7 @@ void collect_text(const json& node, std::string& out) {
   }
   if (t == "image") {
     const auto& a = node.value("attrs", json::object());
-    std::string alt = a.value("alt", json()).is_string() ? a["alt"].get<std::string>() : "";
+    std::string alt = str_attr(a, "alt");
     if (!alt.empty()) out += alt + '\n';
     return;
   }
@@ -222,8 +227,8 @@ void walk(const json& nodes, std::vector<CardDraft>& out) {
       const json attrs = n.value("attrs", json::object());
       const json masks = attrs.value("occlusions", json::array());
       if (masks.is_array() && !masks.empty()) {
-        std::string src = attrs.value("src", json("")).is_string() ? attrs["src"].get<std::string>() : "";
-        std::string alt = attrs.value("alt", json("")).is_string() ? attrs["alt"].get<std::string>() : "";
+        std::string src = str_attr(attrs, "src");
+        std::string alt = str_attr(attrs, "alt");
         out.push_back({"occlusion:" + src, "occlusion", alt.empty() ? "Bild" : alt, {{"src", src}, {"masks", masks}}});
       }
     } else if (n.value("type", "") != "codeBlock" && n.contains("content")) {
