@@ -1,4 +1,4 @@
-import { t } from './i18n'
+import { lang, t } from './i18n'
 
 export interface NoteSummary {
   id: number
@@ -67,6 +67,8 @@ export const api = {
   getMarkdown: (id: number) => request<Note & { markdown: string }>(`/notes/${id}?format=markdown`),
   updateMarkdown: (id: number, title: string, markdown: string) =>
     request<Note>(`/notes/${id}`, { method: 'PUT', body: JSON.stringify({ title, markdown }) }),
+  /** The note of a day ("2026-12-21"), created if there is none yet. */
+  openDaily: (date: string) => request<{ id: number; created: boolean }>(`/daily/${date}`, { method: 'POST', body: JSON.stringify({ lang }) }),
   moveNote: (id: number, folder: string) =>
     request<NoteSummary>(`/notes/${id}/move`, { method: 'PUT', body: JSON.stringify({ folder }) }),
   tree: () => request<Tree>('/tree'),

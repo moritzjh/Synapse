@@ -16,6 +16,7 @@ import Palette, { type Command } from './components/Palette'
 import { rememberNote, usePaletteKey } from './components/search'
 import type { StudyScope } from './components/Review'
 import { Icon } from './components/Icons'
+import { isoDay } from './components/daily'
 import { useMedia } from './useMedia'
 import { t } from './i18n'
 
@@ -88,6 +89,18 @@ export default function App() {
   const createNoteRef = useRef(createNote)
   createNoteRef.current = createNote
 
+  const openDaily = async (date = isoDay()) => {
+    try {
+      const { id, created } = await api.openDaily(date)
+      if (created) await refresh()
+      openNote(id)
+    } catch {
+      setError(t('Die Tagesnotiz konnte nicht geöffnet werden.'))
+    }
+  }
+  const openDailyRef = useRef(openDaily)
+  openDailyRef.current = openDaily
+
   const openByTitle = async (title: string) => {
     const existing = notes.find((n) => n.title.toLowerCase() === title.toLowerCase())
     if (existing) openNote(existing.id)
@@ -109,6 +122,7 @@ export default function App() {
   }, [openId])
   const commands = useMemo((): Command[] => [
     { id: 'new', title: t('Neue Notiz'), icon: 'plus', keywords: 'new note notiz create anlegen', run: () => createNoteRef.current() },
+    { id: 'today', title: t('Tagesnotiz von heute'), icon: 'journal', keywords: 'today daily heute tagebuch journal', run: () => openDailyRef.current() },
     { id: 'study', title: t('Lernen'), icon: 'cards', keywords: 'study review karten cards lernen', run: () => setView({ kind: 'review' }) },
     { id: 'exams', title: t('Prüfungen'), icon: 'calendar', keywords: 'exams test probeprüfung mock klausur', run: () => setView({ kind: 'exams' }) },
     { id: 'graph', title: t('Graph'), icon: 'graph', keywords: 'graph map karte netz', run: () => setView({ kind: 'graph' }) },
@@ -142,6 +156,7 @@ export default function App() {
         onDeleteNote={deleteNote}
         onStudy={study}
         onImport={() => setImporting(true)}
+        onToday={() => openDaily()}
         onSwitch={() => setSwitching(true)}
         onChanged={refresh}
       />
@@ -184,6 +199,7 @@ export default function App() {
             notes={notes}
             tree={tree}
             exams={exams.filter((e) => e.notes.some((n) => n.id === view.id))}
+            onOpenDaily={openDaily}
             onOpenFolder={openFolder}
             onStudy={study}
             onSaved={refresh}

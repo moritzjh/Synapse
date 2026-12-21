@@ -223,6 +223,14 @@ Service::StudyOptions study_from(const json& s) {
   return o;
 }
 
+json notes_json(const Service::NoteOptions& o) { return {{"daily_folder", o.daily_folder}}; }
+
+// `j` holds what is to be changed in `o`.
+Service::NoteOptions notes_from(const json& j, Service::NoteOptions o) {
+  if (j.contains("daily_folder")) o.daily_folder = str(j, "daily_folder");
+  return o;
+}
+
 }  // namespace
 
 SynapseServer::SynapseServer(ServerOptions opts) : opts_(std::move(opts)) {}
@@ -308,6 +316,8 @@ bool SynapseServer::serve_once(bool& restart) {
   vault.start();
   Service svc(store, semantic, vault);
   svc.set_study_options(study_from(initial));
+  svc.set_note_options(notes_from(initial.value("notes", json::object()), {}));
+  svc.on_note_options = [&](const Service::NoteOptions& o) { settings.update({{"notes", notes_json(o)}}); };
   McpServer mcp(svc);
 
   // Access from other devices: with a password (own server) or, for a Synapse that only listens
@@ -425,6 +435,7 @@ bool SynapseServer::serve_once(bool& restart) {
         {"vault",
          {{"path", paths::str(fs::absolute(vault_dir))}, {"locked", locked}, {"recent", s.value("recent_vaults", json::array())}}},
         {"study", {{"new_cards_per_day", study.new_cards_per_day}, {"desired_retention", study.desired_retention}}},
+        {"notes", notes_json(svc.note_options())},
         // the key itself never leaves the server, only whether one is saved
         {"ai",
          {{"provider", str(ai, "provider")},
@@ -458,7 +469,7 @@ bool SynapseServer::serve_once(bool& restart) {
     json body = parse_body(req);
     if (limited(req))
       for (const auto& [key, _] : body.items())
-        if (key != "study") throw ServiceError(403, "only possible on the computer itself");
+        if (key != "study" && key != "notes") throw ServiceError(403, "only possible on the computer itself");
     json patch = json::object();
     bool switch_vault = false;
     if (body.contains("study")) {
@@ -472,6 +483,12 @@ bool SynapseServer::serve_once(bool& restart) {
       svc.set_study_options(study_from({{"study", st}}));
       auto o = svc.study_options();  // clamped
       patch["study"] = {{"new_cards_per_day", o.new_cards_per_day}, {"desired_retention", o.desired_retention}};
+    }
+    if (body.contains("notes")) {
+      if (!body["notes"].is_object()) throw ServiceError(400, "notes must be an object");
+      for (const auto& [k, v] : body["notes"].items())
+        if (!v.is_string()) throw ServiceError(400, "notes." + k + " must be a string");
+      svc.set_note_options(notes_from(body["notes"], svc.note_options()));  // saves them, too
     }
     if (body.contains("ai")) {
       const json& ai = body["ai"];
@@ -752,6 +769,10 @@ bool SynapseServer::serve_once(bool& restart) {
       return send_json(res, svc.create_subpage(body["parent_id"].get<int64_t>(), title, content), 201);
     }
     send_json(res, md ? svc.create_note_markdown(title, content, folder) : svc.create_note(title, content, folder), 201);
+  });
+  // note of a day, e.g. /api/daily/2026-12-21: opened, or created when there is none
+  srv.Post(R"(/api/daily/([\d-]+))", [&](Req req, Res res) {
+    send_json(res, svc.open_daily(req.matches[1], str(parse_body(req), "lang")));
   });
   srv.Put(R"(/api/notes/(\d+)/move)", [&](Req req, Res res) {
     send_json(res, svc.move_note(path_id(req), parse_body(req).value("folder", "")));

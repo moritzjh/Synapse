@@ -19,6 +19,7 @@
 #include "fsrs.hpp"
 #include "markdown.hpp"
 #include "mock_exam.hpp"
+#include "note_templates.hpp"
 #include "service.hpp"
 #include "sha256.hpp"
 #include "secrets.hpp"
@@ -688,7 +689,61 @@ static void test_mock_exams() {
   fs::remove_all(dir);
 }
 
+static void test_daily_notes() {
+  namespace fs = std::filesystem;
+  CHECK(Day::parse("2024-02-29") && Day::parse("2026-12-21")->iso() == "2026-12-21");
+  for (const char* bad : {"2026-02-29", "2026-13-01", "2026-1-1", "0000-01-01", "2026-12-2x", "../../../..", ""}) CHECK(!Day::parse(bad));
+  const fs::path dir = fs::temp_directory_path() / ("synapse-daily-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  {
+    NoteStore store((dir / "t.db").string());
+    SemanticIndex semantic(store, nullptr);
+    Vault vault(store, dir / "vault", [](int64_t) {}, [](int64_t) {});
+    Service svc(store, semantic, vault);
+    int saved = 0;
+    svc.on_note_options = [&](const Service::NoteOptions&) { ++saved; };
+
+    // two devices at the same moment, in different languages: one note
+    std::set<int64_t> ids;
+    std::mutex mu;
+    std::vector<std::thread> devices;
+    for (int i = 0; i < 8; ++i)
+      devices.emplace_back([&, i] {
+        const int64_t id = svc.open_daily("2026-12-21", i % 2 ? "de" : "en")["id"];
+        std::lock_guard lock(mu);
+        ids.insert(id);
+      });
+    for (auto& t : devices) t.join();
+    const std::string folder = svc.note_options().daily_folder;
+    CHECK(ids.size() == 1 && saved == 1 && store.list().size() == 1);
+    CHECK((folder == "Tagebuch" || folder == "Journal") && fs::exists(dir / "vault" / folder / "2026-12-21.md"));
+
+    // the folder follows a rename, and an old note is found in another folder
+    svc.rename_folder(folder, "Mein Leben");
+    CHECK(svc.note_options().daily_folder == "Mein Leben");
+    CHECK(svc.open_daily("2026-12-21", "de")["created"] == false);
+    svc.set_note_options({"../Neu/./Tage"});
+    CHECK(svc.note_options().daily_folder == "Neu/Tage");
+    CHECK(svc.open_daily("2026-12-21", "de")["created"] == false);
+    CHECK(svc.open_daily("2026-12-22", "de")["created"] == true && fs::exists(dir / "vault/Neu/Tage/2026-12-22.md"));
+
+    // a file another app has just written is opened, not duplicated
+    std::ofstream(dir / "vault/Neu/Tage/2026-12-23.md") << "aus Obsidian\n";
+    json other = svc.open_daily("2026-12-23", "de");
+    CHECK(other["created"] == false && svc.note_markdown(other["id"]).find("aus Obsidian") == 0);
+    try {
+      svc.open_daily("2026-02-30", "de");
+      CHECK(false);
+    } catch (const ServiceError& e) {
+      CHECK(e.status == 400);
+    }
+  }
+  fs::remove_all(dir);
+}
+
 int main() {
+  test_daily_notes();
   test_mock_exams();
   test_access();
   test_secrets();

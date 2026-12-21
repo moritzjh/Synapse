@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <json.hpp>
 #include <mutex>
 #include <stdexcept>
@@ -30,6 +31,16 @@ class Service {
   };
   void set_study_options(const StudyOptions& o);
   StudyOptions study_options();
+
+  // Folders with a special meaning (note_templates.cpp). Empty = not chosen yet.
+  struct NoteOptions {
+    std::string daily_folder;
+  };
+  NoteOptions note_options();
+  void set_note_options(NoteOptions o);  // cleans the names and calls on_note_options
+  std::function<void(const NoteOptions&)> on_note_options;  // saves them
+  // Opens the note of a day ("2026-12-21") or creates it: {id, created}. `lang` names the folder the first time.
+  nlohmann::json open_daily(const std::string& date, const std::string& lang);
 
   // notes
   nlohmann::json list_notes();
@@ -104,6 +115,7 @@ class Service {
 
  private:
   void changed(int64_t id);
+  void follow_folder(const std::string& from, const std::string& to);
   MockTest mock_test_now(int64_t id);
   nlohmann::json exam_json(const Exam& e);
   void parse_exam(const nlohmann::json& body, std::string& name, int64_t& date, std::vector<int64_t>& notes);
@@ -112,6 +124,8 @@ class Service {
 
   NoteStore& store_;
   StudyOptions study_;
+  NoteOptions note_options_;
+  std::mutex daily_mu_;
   std::mutex study_mu_;
   SemanticIndex& semantic_;
   Vault& vault_;

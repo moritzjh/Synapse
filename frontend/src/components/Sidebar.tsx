@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, titleOf, type Status, type Tree } from '../api'
+import { isoDay } from './daily'
 import { FolderGlyph, FolderPicker } from './FolderIcon'
 import type { View } from '../App'
 import { Icon } from './Icons'
@@ -21,6 +22,7 @@ interface Props {
   onDeleteNote: (id: number) => void
   onStudy: (path: string, name: string) => void
   onImport: () => void
+  onToday: () => void
   /** opens the quick switcher */
   onSwitch: () => void
   onChanged: () => void
@@ -45,7 +47,7 @@ function loadExpanded(): Set<string> {
   }
 }
 
-export default function Sidebar({ phone, hidden, tree, view, due, status, onNavigate, onCreateNote, onDeleteNote, onStudy, onImport, onSwitch, onChanged }: Props) {
+export default function Sidebar({ phone, hidden, tree, view, due, status, onNavigate, onCreateNote, onDeleteNote, onStudy, onImport, onToday, onSwitch, onChanged }: Props) {
   const [query, setQuery] = useState('')
   const hits = useSearch(query)
   const [expanded, setExpanded] = useState<Set<string>>(loadExpanded)
@@ -56,6 +58,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
   const [collapsed, setCollapsed] = useState(loadCollapsed)
   const nodes = useMemo(() => buildTree(tree), [tree])
   const selected = view.kind === 'note' ? view.id : null
+  const todayOpen = selected !== null && tree.notes.find((n) => n.id === selected)?.title === isoDay()
   const selectedFolder = view.kind === 'folder' ? view.path : null
 
   useEffect(() => {
@@ -292,6 +295,9 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
         <button className="rail-item" title={`${t('Schnellsuche')} (${PALETTE_KEY})`} onClick={onSwitch}>
           <Icon name="search" />
         </button>
+        <button className={`rail-item ${todayOpen ? 'active' : ''}`} title={t('Heute')} onClick={onToday}>
+          <Icon name="journal" />
+        </button>
         {railItem('review', 'cards', t('Lernen'), due)}
         {railItem('exams', 'calendar', t('Prüfungen'))}
         {railItem('graph', 'graph', t('Graph'))}
@@ -322,6 +328,10 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
         )}
       </label>
       <nav className="nav">
+        <button className={`nav-item ${todayOpen ? 'active' : ''}`} title={t('Notiz für heute öffnen')} onClick={onToday}>
+          <Icon name="journal" />
+          {t('Heute')}
+        </button>
         {nav('review', 'cards', t('Lernen'), due)}
         {nav('exams', 'calendar', t('Prüfungen'))}
         {nav('graph', 'graph', t('Graph'))}

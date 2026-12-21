@@ -3,6 +3,8 @@ import { api, cardApi, extractWikilinks, semanticApi, titleOf, type Card, type E
 import RichEditor, { toDoc, type Doc } from '../editor/RichEditor'
 import { Icon } from './Icons'
 import Crumbs from './Crumbs'
+import DayNav from './DayNav'
+import { isDay } from './daily'
 import { t } from '../i18n'
 import type { Editor as TiptapEditor } from '@tiptap/react'
 import { chat, useAi } from '../ai/client'
@@ -16,6 +18,7 @@ interface Props {
   notes: NoteSummary[]
   tree: Tree
   exams: Exam[]
+  onOpenDaily: (date: string) => void
   onOpenFolder: (path: string) => void
   onStudy: (path: string, name: string) => void
   onSaved: () => void
@@ -293,6 +296,9 @@ export default function NotePage(props: Props) {
         </button>
       </div>
       <div className="page note-page">
+        {isDay(self?.title ?? '') && (
+          <DayNav note={self!} notes={notes} onOpenNote={(id) => flush().then(() => onOpenNote(id))} onOpenDay={(d) => flush().then(() => props.onOpenDaily(d))} />
+        )}
         <input
           ref={(el) => {
             titleRef.current = el

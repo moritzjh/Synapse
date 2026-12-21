@@ -1804,3 +1804,14 @@ button.mock-topic:hover { color: var(--accent); }
 .phone .palette-backdrop { padding: calc(8px + env(safe-area-inset-top)) 8px 8px; }
 .phone .palette { max-height: calc(100dvh - 16px - env(safe-area-inset-top)); }
 .phone .palette li[role='option'] { min-height: 44px; }
+
+/* ---------- daily notes ---------- */
+.day-nav { display: flex; align-items: center; gap: 2px; margin: 0 0 6px -7px; font-size: 14px; color: var(--text-2); }
+.day-nav .icon-btn:disabled { opacity: 0.3; pointer-events: none; }
+.day-next svg { transform: scaleX(-1); }
+.day-name { position: relative; }
+.day-name button { padding: 3px 6px; }
+.day-name button:hover { background: var(--bg-hover); color: var(--text); }
+/* only there to open the calendar in the right place */
+.day-name input { position: absolute; inset: 0; opacity: 0; pointer-events: none; min-width: 0; width: 100%; }
+.day-nav .btn { margin-left: 8px; }

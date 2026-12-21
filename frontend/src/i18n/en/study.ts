@@ -59,4 +59,17 @@ export default {
   'Befehle': 'Commands',
   'Im Text gefunden': 'Found in the text',
   'Notiz „{title}“ anlegen': 'Create note “{title}”',
+
+  // daily notes
+  'Die Tagesnotiz konnte nicht geöffnet werden.': 'The daily note could not be opened.',
+  'Tagesnotiz von heute': 'Today’s daily note',
+  'Notiz für heute öffnen': 'Open the note for today',
+  'Tag wechseln': 'Change day',
+  'Vorherige Tagesnotiz': 'Previous daily note',
+  'Nächste Tagesnotiz': 'Next daily note',
+  'Anderen Tag öffnen': 'Open another day',
+  'Tagesnotizen': 'Daily notes',
+  '„Heute“ öffnet die Notiz des Tages oder legt sie an, benannt nach dem Datum (2026-12-21), so wie in Obsidian.': '“Today” opens the note of the day or creates it, named after the date (2026-12-21), just like in Obsidian.',
+  'Ordner für Tagesnotizen': 'Folder for daily notes',
+  'Tagebuch': 'Journal',
 } as Record<string, string>
