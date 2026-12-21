@@ -66,6 +66,16 @@ docker run -d --name synapse -p 127.0.0.1:8080:8080 -v ./synapse-data:/data --re
 Open **http://localhost:8080**. The first start comes with a few demo notes so you can try everything right away
 (set `SYNAPSE_DEMO=0` to start empty). Updating is `docker compose pull && docker compose up -d`; **Settings → Updates** can tell you when there is a new version.
 
+### Phone and other devices
+
+- **Desktop app:** Settings → Devices → allow access in the same network → *Connect device* shows a QR code. Scan it with
+  your phone and your notes open there. Your computer has to be on. Every device has to be paired once and can be removed again.
+- **On the go:** install [Tailscale](https://tailscale.com) on both devices and choose the Tailscale address for the QR code.
+- **Own server:** set a password (Settings → Devices, or `SYNAPSE_PASSWORD`) **before** you change `127.0.0.1:8080:8080`
+  to `8080:8080` or put it behind a domain. Outside your home network use HTTPS (reverse proxy or Tailscale).
+
+Traffic inside your own network is not encrypted, so only turn this on in networks you trust.
+
 <details>
 <summary>Windows (PowerShell) without curl</summary>
 
@@ -195,8 +205,8 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 
 ✅ built in · ⚠️ partly / via plugins · ❌ no. This is our best understanding; corrections are welcome via issue or PR.
 
-Synapse is younger and smaller than all of these. There is no sync between devices, no mobile app and no
-collaboration yet (see the [roadmap](#roadmap)). If you need those today, the apps above are great.
+Synapse is younger and smaller than all of these. Your phone uses the notes of your computer or server, there
+is no offline sync between devices, no app in the stores and no collaboration yet (see the [roadmap](#roadmap)). If you need those today, the apps above are great.
 
 ## AI assistants (MCP)
 
@@ -213,6 +223,9 @@ claude mcp add --transport http synapse http://127.0.0.1:8080/mcp   # desktop ap
 { "mcpServers": { "synapse": { "command": "docker", "args": ["exec", "-i", "synapse", "synapse", "mcp"] } } }
 ```
 
+On a server with a password, create a key under **Settings → Devices** and send it as `Authorization: Bearer <key>`
+(`synapse mcp` on the same machine needs no key; for another server set `SYNAPSE_TOKEN`).
+
 Tools: `list_notes`, `read_note`, `search_notes` (full-text + semantic), `create_note`, `update_note`, `delete_note`,
 `list_tree`, `create_folder`, `move_note`, `get_databases`, `upsert_database_row`, `get_graph`, `list_cards`,
 `review_queue`, `review_card`, `knowledge_status`, `list_exams`, `create_exam`, `update_exam`, `delete_exam`.
@@ -228,7 +241,9 @@ Tools: `list_notes`, `read_note`, `search_notes` (full-text + semantic), `create
 | `SYNAPSE_DB` | `<vault>/.synapse/synapse.db` | SQLite database (an existing `./synapse.db` is still used) |
 | `SYNAPSE_CONFIG_DIR` | `~/.config/synapse`, `%APPDATA%\Synapse`, `~/Library/Application Support/Synapse` | where `settings.json` (vault, study and AI settings) and `secret.key` (encrypts the AI key) are kept. Without `secret.key` a saved AI key can no longer be read, enter it again |
 | `SYNAPSE_MODEL` | – | embedding model folder; without it there are no semantic links |
-| `SYNAPSE_HOST` | `127.0.0.1` | bind address. There is **no login yet**, so keep it local or put an authenticating proxy in front |
+| `SYNAPSE_HOST` | `127.0.0.1` | bind address. Set a password before you open it to others |
+| `SYNAPSE_PASSWORD` | – | password for the whole server (at least 8 characters). Without it, one can be set under Settings → Devices |
+| `SYNAPSE_LAN_PORT` | `47111` | port for paired devices in the same network (only open while turned on in the settings) |
 | `SYNAPSE_ALLOWED_HOSTS` | – | extra host names the server answers to, e.g. `notes.example.com,192.168.1.20` (`*` = any). By default only `localhost` / `127.0.0.1`, which blocks other websites and DNS-rebinding from reaching your notes |
 | `SYNAPSE_STATIC` | – | serve the built frontend |
 | `SYNAPSE_DEMO` | `1` (Docker) | copy the demo notes on the very first start |
@@ -263,8 +278,11 @@ and embeddings are verified against the Hugging Face reference implementation.
 - [x] Settings page, vault switching, optional AI with your own key
 - [x] Import from Notion, Obsidian, RemNote, PDF and Markdown
 - [x] Phone layout, installable to the home screen
-- [ ] Login + multi-user for server installs
-- [ ] Connect a phone or second computer in the same network with a QR code
+- [x] Connect a phone or second computer in the same network with a QR code
+- [x] Password login for server installs
+- [ ] Security to the standard of an app that is already public: encrypted connection in the home network (HTTPS), strict
+  browser rules (CSP), automatic checks of the code and of all libraries, a way to report vulnerabilities, a review before every release
+- [ ] Several users on one server, each with their own notes
 - [ ] Sync between devices, directly from one to the other without a server, or through your own server
 - [ ] Offline use on the phone
 - [ ] Templates and daily notes, quick switcher, version history, calendar and board views, publishing a note as a page, canvas

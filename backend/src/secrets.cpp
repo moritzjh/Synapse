@@ -17,6 +17,24 @@
 namespace fs = std::filesystem;
 
 namespace secrets {
+
+std::string random_bytes(size_t n) {
+  std::random_device rd;  // /dev/urandom on Linux and macOS, RtlGenRandom with MSVC
+  std::string out(n, '\0');
+  for (size_t i = 0; i < n; i += 4) {
+    uint32_t v = rd();
+    for (size_t j = 0; j < 4 && i + j < n; j++) out[i + j] = static_cast<char>(v >> (8 * j));
+  }
+  return out;
+}
+
+bool equal(std::string_view a, std::string_view b) {
+  if (a.size() != b.size()) return false;
+  unsigned char diff = 0;
+  for (size_t i = 0; i < a.size(); i++) diff |= static_cast<unsigned char>(a[i] ^ b[i]);
+  return diff == 0;
+}
+
 namespace {
 
 constexpr std::string_view kPrefix = "enc:v1:";
@@ -31,24 +49,7 @@ void quarter(uint32_t* s, int a, int b, int c, int d) {
   s[c] += s[d], s[b] = rotl(s[b] ^ s[c], 7);
 }
 
-std::string random_bytes(size_t n) {
-  std::random_device rd;  // /dev/urandom on Linux and macOS, RtlGenRandom with MSVC
-  std::string out(n, '\0');
-  for (size_t i = 0; i < n; i += 4) {
-    uint32_t v = rd();
-    for (size_t j = 0; j < 4 && i + j < n; j++) out[i + j] = static_cast<char>(v >> (8 * j));
-  }
-  return out;
-}
-
 std::string as_string(const std::array<uint8_t, 32>& a) { return std::string(reinterpret_cast<const char*>(a.data()), a.size()); }
-
-bool equal_ct(std::string_view a, std::string_view b) {
-  if (a.size() != b.size()) return false;
-  unsigned char diff = 0;
-  for (size_t i = 0; i < a.size(); i++) diff |= static_cast<unsigned char>(a[i] ^ b[i]);
-  return diff == 0;
-}
 
 #if defined(_WIN32)
 std::string dpapi(std::string_view in, bool protect) {
@@ -120,6 +121,42 @@ std::array<uint8_t, 32> hmac_sha256(std::string_view key, std::string_view data)
   outer.update(opad.data(), 64);
   outer.update(ih.data(), ih.size());
   return outer.digest();
+}
+
+std::string derive(std::string_view purpose, const fs::path& dir, bool create) {
+  return as_string(hmac_sha256(master_key(dir, create), purpose));
+}
+
+std::string pbkdf2_sha256(std::string_view password, std::string_view salt, int iterations) {
+  std::string k(password);
+  if (k.size() > 64) {
+    Sha256 h;
+    h.update(k.data(), k.size());
+    k = as_string(h.digest());
+  }
+  k.resize(64, '\0');
+  // the keyed first blocks are the same in every round
+  Sha256 inner, outer;
+  for (auto& c : k) c = static_cast<char>(c ^ 0x36);
+  inner.update(k.data(), 64);
+  for (auto& c : k) c = static_cast<char>(c ^ 0x36 ^ 0x5c);
+  outer.update(k.data(), 64);
+  auto mac = [&](const void* data, size_t len) {
+    Sha256 i = inner, o = outer;
+    i.update(data, len);
+    auto d = i.digest();
+    o.update(d.data(), d.size());
+    return o.digest();
+  };
+  std::string first(salt);
+  first += {'\0', '\0', '\0', '\1'};
+  auto u = mac(first.data(), first.size());
+  auto out = u;
+  for (int n = 1; n < iterations; ++n) {
+    u = mac(u.data(), u.size());
+    for (size_t b = 0; b < out.size(); ++b) out[b] ^= u[b];
+  }
+  return as_string(out);
 }
 
 std::string chacha20(std::string_view key, std::string_view nonce, uint32_t counter, std::string_view data) {
@@ -211,7 +248,7 @@ std::string open(std::string_view sealed, const fs::path& dir) {
   std::string enc_key = as_string(hmac_sha256(master, "synapse-enc"));
   std::string mac_key = as_string(hmac_sha256(master, "synapse-mac"));
   std::string body = raw.substr(0, raw.size() - 32);
-  if (!equal_ct(as_string(hmac_sha256(mac_key, body)), raw.substr(raw.size() - 32)))
+  if (!equal(as_string(hmac_sha256(mac_key, body)), raw.substr(raw.size() - 32)))
     throw std::runtime_error("encrypted value does not match secret.key");
   return chacha20(enc_key, body.substr(0, 12), 1, std::string_view(body).substr(12));
 }

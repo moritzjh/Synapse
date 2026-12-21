@@ -44,4 +44,4 @@ class McpServer {
 
 // stdio transport: reads JSON-RPC lines from stdin, forwards them to
 // <url>/mcp and writes the responses to stdout.
-int run_mcp_stdio_bridge(const std::string& url);
+int run_mcp_stdio_bridge(const std::string& url, const std::string& token = "");

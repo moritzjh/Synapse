@@ -174,8 +174,8 @@ Dann **http://localhost:8080** öffnen. Die Oberfläche gibt es auf Deutsch und 
 - **Kleineres Modell** (nur Englisch, Image ≈ 360 MB): in `docker-compose.yml` `MODEL: minilm` setzen.
 - **Linux:** `PUID`/`PGID` in `docker-compose.yml` auf die Ausgabe von `id -u`/`id -g` setzen, damit die
   Dateien in `data/` dir gehören.
-- Der Port ist absichtlich nur an `127.0.0.1` gebunden – Synapse hat noch keinen Login und ist so nur
-  vom eigenen PC erreichbar.
+- Der Port ist absichtlich nur an `127.0.0.1` gebunden. Bevor du ihn öffnest (`8080:8080` oder über eine Domain), setze ein
+  Passwort: **Einstellungen → Geräte** oder `SYNAPSE_PASSWORD`. Außerhalb des Heimnetzes nur mit HTTPS (Reverse Proxy, Tailscale).
 
 **MCP mit Docker:** per HTTP an `http://localhost:8080/mcp`, oder über stdio, z. B. für Claude Desktop:
 
@@ -219,6 +219,8 @@ das Frontend selbst aus.
 | `SYNAPSE_DB`      | SQLite-Datenbank (Standard `<vault>/.synapse/synapse.db`, ein vorhandenes `./synapse.db` wird weiter genutzt) |
 | `SYNAPSE_CONFIG_DIR` | Ort der `settings.json` (Vault, Lern- und KI-Einstellungen) und von `secret.key` (verschlüsselt den KI-Schlüssel; ohne ihn muss der Schlüssel neu eingegeben werden); Standard `~/.config/synapse`, `%APPDATA%\Synapse` bzw. `~/Library/Application Support/Synapse` |
 | `SYNAPSE_HOST`    | Bind-Adresse (Standard `127.0.0.1`, nur lokal erreichbar)       |
+| `SYNAPSE_PASSWORD` | Passwort für den ganzen Server (mindestens 8 Zeichen); sonst unter Einstellungen → Geräte |
+| `SYNAPSE_LAN_PORT` | Port für gekoppelte Geräte im selben Netz (Standard `47111`, nur offen, wenn eingeschaltet) |
 | `SYNAPSE_ALLOWED_HOSTS` | weitere Hostnamen, unter denen der Server antwortet (z. B. `notizen.example.com`, `*` = alle); Standard: nur `localhost` |
 | `SYNAPSE_STATIC`  | gebautes Frontend ausliefern                                    |
 

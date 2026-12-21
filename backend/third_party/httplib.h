@@ -1010,6 +1010,8 @@ public:
   bool is_running() const;
   void wait_until_ready() const;
   void stop();
+  // Synapse: after stop(), ends connections that are still open instead of waiting for them.
+  void close_connections();
   void decommission();
 
   std::function<TaskQueue *(void)> new_task_queue;
@@ -1022,6 +1024,8 @@ protected:
                        const std::function<void(Request &)> &setup_request);
 
   std::atomic<socket_t> svr_sock_{INVALID_SOCKET};
+  std::mutex open_socks_mutex_;  // Synapse
+  std::set<socket_t> open_socks_;
   size_t keep_alive_max_count_ = CPPHTTPLIB_KEEPALIVE_MAX_COUNT;
   time_t keep_alive_timeout_sec_ = CPPHTTPLIB_KEEPALIVE_TIMEOUT_SECOND;
   time_t read_timeout_sec_ = CPPHTTPLIB_SERVER_READ_TIMEOUT_SECOND;
@@ -2904,6 +2908,7 @@ inline bool stream_line_reader::getline() {
     }
 
     append(byte);
+    if (i > 1024 * 1024) { return false; } // Synapse: no endless lines
 
 #ifdef CPPHTTPLIB_ALLOW_LF_AS_LINE_TERMINATOR
     if (byte == '\n') { break; }
@@ -4170,8 +4175,9 @@ inline bool read_headers(Stream &strm, Headers &headers) {
   char buf[bufsiz];
   stream_line_reader line_reader(strm, buf, bufsiz);
 
-  for (;;) {
+  for (int count = 0;; count++) {
     if (!line_reader.getline()) { return false; }
+    if (count > 200) { return false; } // Synapse: no endless headers
 
     // Check if the line ends with CRLF.
     auto line_terminator_len = 2;
@@ -6344,6 +6350,11 @@ inline void Server::stop() {
   is_decommisioned = false;
 }
 
+inline void Server::close_connections() {
+  std::lock_guard<std::mutex> guard(open_socks_mutex_);
+  for (auto sock : open_socks_) { detail::shutdown_socket(sock); }
+}
+
 inline void Server::decommission() { is_decommisioned = true; }
 
 inline bool Server::parse_request_line(const char *s, Request &req) const {
@@ -7166,6 +7177,12 @@ Server::process_request(Stream &strm, const std::string &remote_addr,
     }
   }
 #endif
+  // Synapse: a response with "Connection: close" ends the connection. Requests refused before
+  // their body was read need this, or the body would be parsed as the next request.
+  if (res.get_header_value("Connection") == "close") {
+    connection_closed = true;
+    close_connection = true;
+  }
   if (routed) {
     if (res.status == -1) {
       res.status = req.ranges.empty() ? StatusCode::OK_200
@@ -7217,6 +7234,10 @@ Server::process_request(Stream &strm, const std::string &remote_addr,
 inline bool Server::is_valid() const { return true; }
 
 inline bool Server::process_and_close_socket(socket_t sock) {
+  {
+    std::lock_guard<std::mutex> guard(open_socks_mutex_);
+    open_socks_.insert(sock);
+  }
   std::string remote_addr;
   int remote_port = 0;
   detail::get_remote_ip_and_port(sock, remote_addr, remote_port);
@@ -7235,6 +7256,10 @@ inline bool Server::process_and_close_socket(socket_t sock) {
                                nullptr);
       });
 
+  {
+    std::lock_guard<std::mutex> guard(open_socks_mutex_);
+    open_socks_.erase(sock);
+  }
   detail::shutdown_socket(sock);
   detail::close_socket(sock);
   return ret;

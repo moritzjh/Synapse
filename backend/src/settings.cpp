@@ -61,10 +61,15 @@ fs::path expand(const std::string& p) {
 
 Settings::Settings(fs::path file) : file_(std::move(file)) {
   std::ifstream in(file_, std::ios::binary);
-  if (!in) return;
+  if (!in) {
+    std::error_code ec;
+    damaged_ = fs::exists(file_, ec) || ec;
+    if (damaged_) std::cerr << "cannot open settings file " << file_ << "\n";
+    return;
+  }
   json j = json::parse(in, nullptr, false);
   if (j.is_object()) data_ = std::move(j);
-  else std::cerr << "ignoring unreadable settings file " << file_ << "\n";
+  else damaged_ = true, std::cerr << "ignoring unreadable settings file " << file_ << "\n";
 }
 
 json Settings::get() {
@@ -88,6 +93,11 @@ void Settings::save_locked() {
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
     if (!out) throw std::runtime_error("cannot write " + file_.string());
     out << data_.dump(2) << "\n";
+    out.close();
+    if (!out) {  // e.g. disk full: keep the old file
+      fs::remove(tmp, ec);
+      throw std::runtime_error("cannot write " + file_.string());
+    }
   }
   fs::permissions(tmp, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, ec);
   fs::rename(tmp, file_, ec);

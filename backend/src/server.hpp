@@ -21,6 +21,8 @@ struct ServerOptions {
   std::string static_dir;  // built frontend, served at /
   std::string model_dir;   // embedding model; empty = no semantic links
   std::string allowed_hosts;
+  std::string password;  // SYNAPSE_PASSWORD; empty = none, or the one set in the app
+  int lan_port = 47111;  // where paired devices in the same network connect (off by default)
   bool desktop = false;
   // How this copy was installed, for updates: installer, portable (Windows),
   // app (macOS), deb, tarball (Linux), docker, source.

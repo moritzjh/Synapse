@@ -5,7 +5,8 @@
 //   synapse mcp [url]       → stdio MCP bridge for Claude Desktop & co.
 //
 // Environment: PORT, SYNAPSE_HOST, SYNAPSE_DB, SYNAPSE_VAULT, SYNAPSE_MODEL,
-// SYNAPSE_STATIC, SYNAPSE_ALLOWED_HOSTS, SYNAPSE_CONFIG_DIR.
+// SYNAPSE_STATIC, SYNAPSE_ALLOWED_HOSTS, SYNAPSE_CONFIG_DIR, SYNAPSE_PASSWORD,
+// SYNAPSE_LAN_PORT; for `synapse mcp` also SYNAPSE_TOKEN (access key of a server with a password).
 
 #include <csignal>
 #include <cstdlib>
@@ -15,6 +16,7 @@
 #include <thread>
 #include <vector>
 
+#include "access.hpp"
 #include "mcp.hpp"
 #include "server.hpp"
 #include "settings.hpp"
@@ -39,7 +41,10 @@ int main(int argc, char** argv) {
   int port = std::stoi(env("PORT", "8080"));
 
   if (!args.empty() && args[0] == "mcp") {
-    return run_mcp_stdio_bridge(args.size() > 1 ? args[1] : "http://127.0.0.1:" + std::to_string(port));
+    // the key of this machine only ever goes to this machine
+    std::string token = env("SYNAPSE_TOKEN");
+    if (token.empty() && args.size() == 1) token = local_token(paths::config_dir(), false);
+    return run_mcp_stdio_bridge(args.size() > 1 ? args[1] : "http://127.0.0.1:" + std::to_string(port), token);
   }
 
   ServerOptions o;
@@ -51,6 +56,8 @@ int main(int argc, char** argv) {
   o.model_dir = env("SYNAPSE_MODEL");
   if (o.model_dir.empty()) std::cout << "semantic links disabled (set SYNAPSE_MODEL to a model directory)\n";
   o.allowed_hosts = env("SYNAPSE_ALLOWED_HOSTS");
+  o.password = env("SYNAPSE_PASSWORD");
+  o.lan_port = std::stoi(env("SYNAPSE_LAN_PORT", std::to_string(o.lan_port)));
   o.install = env("SYNAPSE_INSTALL", "source");  // "docker" in the image
   o.settings_file = paths::config_dir() / "settings.json";
   // Before 0.2 the database always was ./synapse.db – keep using it if it is there.

@@ -22,6 +22,12 @@ std::string seal(std::string_view plaintext, const std::filesystem::path& config
 // Throws std::runtime_error if the value was tampered with or the key is missing.
 std::string open(std::string_view sealed, const std::filesystem::path& config_dir);
 
+// 32 bytes for one purpose, derived from the master key. Throws if there is none and !create.
+std::string derive(std::string_view purpose, const std::filesystem::path& config_dir, bool create);
+std::string random_bytes(size_t n);
+bool equal(std::string_view a, std::string_view b);  // takes the same time wherever they differ
+std::string pbkdf2_sha256(std::string_view password, std::string_view salt, int iterations);  // 32 bytes
+
 // Building blocks, exposed for tests.
 std::array<uint8_t, 32> hmac_sha256(std::string_view key, std::string_view data);
 std::string chacha20(std::string_view key32, std::string_view nonce12, uint32_t counter, std::string_view data);

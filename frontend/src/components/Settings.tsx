@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import ModelSection from './ModelSection'
+import DevicesSection from './DevicesSection'
+import { getSession, logout } from '../auth'
 import { Icon } from './Icons'
 import { lang, setLang, t } from '../i18n'
 import { checkForUpdate, type Release, type UpdateInfo } from '../update'
@@ -9,11 +11,13 @@ import { chat, isReady, PROVIDERS, setAiConfig, type AiConfig, type Provider } f
 interface SettingsData {
   version: string
   desktop: boolean
+  /** This is a connected device: it can use everything, but not change how the computer is set up. */
+  remote?: boolean
   vault: { path: string; locked: boolean; recent: string[] }
   study: { new_cards_per_day: number; desired_retention: number }
   ai: AiConfig
   semantic: { enabled: boolean; model: string }
-  files: { settings: string; database: string }
+  files?: { settings: string; database: string }
   update: UpdateInfo
   restart?: boolean
 }
@@ -42,8 +46,10 @@ async function waitForRestart() {
 export default function Settings({ onImport }: { onImport: () => void }) {
   const [data, setData] = useState<SettingsData | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [manage, setManage] = useState(false)
 
   useEffect(() => {
+    getSession().then((s) => setManage(s.manage)).catch(() => {})
     fetch('/api/settings')
       .then((r) => r.json())
       .then(setData)
@@ -56,10 +62,11 @@ export default function Settings({ onImport }: { onImport: () => void }) {
     <div className="scroll">
       <div className="page settings-page">
         <h1>{t('Einstellungen')}</h1>
-        <VaultSection data={data} />
-        <AiSection data={data} onSaved={setData} />
+        {data.remote ? <RemoteSection /> : <VaultSection data={data} />}
+        {manage && <DevicesSection />}
+        {!data.remote && <AiSection data={data} onSaved={setData} />}
         <StudySection data={data} onSaved={setData} />
-        <ModelSection />
+        {!data.remote && <ModelSection />}
         <section className="set-section">
           <h2>{t('Sprache')}</h2>
           <div className="seg">
@@ -75,23 +82,37 @@ export default function Settings({ onImport }: { onImport: () => void }) {
           <p className="muted">{t('Notizen und Karten aus Anki, Notion, Obsidian, RemNote oder PDFs übernehmen.')}</p>
           <button className="btn" onClick={onImport}><Icon name="import" /> {t('Import öffnen')}</button>
         </section>
-        <section className="set-section">
+        {!data.remote && <section className="set-section">
           <h2>{t('Für KI-Apps (MCP)')}</h2>
           <p className="muted">{t('Claude Desktop, Cursor & Co. können über MCP deine Notizen lesen und Karten anlegen:')}</p>
           <code className="set-code">{`${location.origin}/mcp`}</code>
-        </section>
-        <UpdatesSection data={data} onSaved={setData} />
+        </section>}
+        {!data.remote && <UpdatesSection data={data} onSaved={setData} />}
         <section className="set-section set-info">
           <h2>{t('Über')}</h2>
           <dl>
             <dt>{t('Version')}</dt><dd>Synapse {data.version}{data.desktop ? ' · Desktop' : ''}</dd>
             <dt>{t('Lokales Modell')}</dt><dd>{data.semantic.enabled ? data.semantic.model : t('keins (semantische Links aus)')}</dd>
-            <dt>{t('Datenbank')}</dt><dd className="mono">{data.files.database}</dd>
-            <dt>{t('Einstellungsdatei')}</dt><dd className="mono">{data.files.settings}</dd>
+            {data.files && <>
+              <dt>{t('Datenbank')}</dt><dd className="mono">{data.files.database}</dd>
+              <dt>{t('Einstellungsdatei')}</dt><dd className="mono">{data.files.settings}</dd>
+            </>}
           </dl>
         </section>
       </div>
     </div>
+  )
+}
+
+function RemoteSection() {
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <section className="set-section">
+      <h2>{t('Verbunden mit deinem Computer')}</h2>
+      <p className="muted">{t('Deine Notizen liegen auf dem Computer, auf dem Synapse läuft. Vault, KI, Updates und Geräte stellst du dort ein.')}</p>
+      <button className="btn" onClick={() => logout().catch((e) => setError((e as Error).message))}>{t('Dieses Gerät abmelden')}</button>
+      {error && <p className="error-text">{error}</p>}
+    </section>
   )
 }
 

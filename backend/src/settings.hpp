@@ -19,6 +19,8 @@ class Settings {
   nlohmann::json get();
   // Merges `patch` into the stored settings (objects are merged, null removes a key) and saves.
   nlohmann::json update(const nlohmann::json& patch);
+  // The file is there but could not be read; get() is empty then.
+  bool damaged() const { return damaged_; }
   const std::filesystem::path& file() const { return file_; }
 
  private:
@@ -26,6 +28,7 @@ class Settings {
 
   std::filesystem::path file_;
   nlohmann::json data_ = nlohmann::json::object();
+  bool damaged_ = false;
   std::mutex mu_;
 };
 

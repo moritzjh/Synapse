@@ -8,7 +8,11 @@
 #include <thread>
 #include <unistd.h>
 
+#include <httplib.h>
+
+#include "access.hpp"
 #include "content.hpp"
+#include "server.hpp"
 #include "explain.hpp"
 #include "fsrs.hpp"
 #include "markdown.hpp"
@@ -371,7 +375,202 @@ static void test_secrets() {
   fs::remove_all(dir);
 }
 
+// Who gets in: the computer itself, paired devices, a server with a password.
+static void test_access() {
+  namespace fs = std::filesystem;
+  using nlohmann::json;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-access-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir / "public" / "assets");
+  std::ofstream(dir / "public" / "index.html") << "<html>";
+  std::ofstream(dir / "outside.png") << "secret";
+  fs::create_directories(dir / "desktop" / "vault" / "attachments");
+  std::ofstream(dir / "desktop" / "vault" / "attachments" / "x.png") << "secret";
+  auto options = [&](const char* name) {
+    ServerOptions o;
+    o.port = 0;
+    o.lan_port = 0;
+    o.default_vault = dir / name / "vault";
+    o.settings_file = dir / name / "settings.json";
+    o.static_dir = (dir / "public").string();
+    return o;
+  };
+  const char* J = "application/json";
+  auto cookie = [](const httplib::Result& r) {
+    std::string c = r->get_header_value("Set-Cookie");
+    CHECK(c.find("HttpOnly") != std::string::npos && c.find("SameSite=Strict") != std::string::npos);
+    return httplib::Headers{{"Cookie", c.substr(0, c.find(';'))}};
+  };
+  {
+    ServerOptions o = options("desktop");
+    o.desktop = true;
+    SynapseServer server(o);
+    std::thread t([&] { server.run(); });
+    httplib::Client pc("127.0.0.1", server.wait_until_ready());
+    CHECK(pc.Get("/api/notes")->status == 200);  // the computer itself needs no login
+    CHECK(pc.Get("/api/notes", {{"Host", "evil.example"}})->status == 403);
+    CHECK(pc.Post("/api/access/pair", "{}", J)->status == 409);  // off by default
+    CHECK(pc.Put("/api/access", R"({"password":"long enough"})", J)->status == 409);
+    auto on = json::parse(pc.Put("/api/access", R"({"lan":true})", J)->body);
+    const int port = on["lan"]["port"];
+    CHECK(port > 0);
+
+    httplib::Client phone("127.0.0.1", port);
+    phone.set_keep_alive(true);
+    for (const char* p : {"/api/notes", "/api/settings", "/api/access", "/uploads/x.png", "//uploads/x.png", "/uploadsx.png", "/x.png", "/mcp", "/api/fs/dirs", "/api/auth", "/API/notes", "/x/../api/notes"})
+      CHECK(phone.Get(p)->status == 401);
+    for (const char* p : {"/api/notes", "/mcp", "/api/access/pair", "/index.html"}) CHECK(phone.Post(p, "{}", J)->status == 401);
+    CHECK(phone.Get("/")->status == 200);
+    CHECK(phone.Get("/..%2foutside.png")->status != 200);
+    CHECK(phone.Get("/api/notes", {{"Cookie", "synapse_session="}})->status == 401);
+    CHECK(phone.Get("/api/notes", {{"Host", "localhost"}, {"X-Forwarded-For", "127.0.0.1"}})->status == 401);
+    CHECK(json::parse(phone.Get("/api/status")->body).contains("vault") == false);
+
+    const std::string code = json::parse(pc.Post("/api/access/pair", "{}", J)->body)["code"];
+    CHECK(code.size() == 8);
+    CHECK(phone.Post("/api/auth/pair", R"({"code":"AAAAAAAA","name":"x"})", J)->status == 403);
+    CHECK(phone.Post("/api/auth/pair", {{"Origin", "http://evil.example"}}, json{{"code", code}}.dump(), J)->status == 403);
+    auto paired = phone.Post("/api/auth/pair", json{{"code", code}, {"name", "My phone"}}.dump(), J);
+    CHECK(paired->status == 200);
+    const auto me = cookie(paired);
+    CHECK(phone.Post("/api/auth/pair", json{{"code", code}}.dump(), J)->status == 403);  // only once
+    CHECK(phone.Get("/api/notes", me)->status == 200);
+    CHECK(phone.Get("/uploads/x.png", me)->body == "secret");
+    CHECK(!json::parse(phone.Get("/api/settings", me)->body).contains("vault"));
+    // requests that used to end the whole program
+    std::string bad = "/api/folders?path=";
+    for (int i = 0; i < 50; i++) {
+      for (int k = 0; k < 115; k++) bad += "%FF";
+      bad += "%2F";
+    }
+    phone.Delete(bad, me);
+    const std::string deep = std::string(1000000, '[') + std::string(1000000, ']');
+    CHECK(phone.Post("/api/notes", me, "{\"content\":" + deep + "}", J)->status == 400);
+    CHECK(phone.Post("/api/notes", me, json{{"content", "{\"type\":\"doc\",\"content\":" + deep + "}"}}.dump(), J)->status == 400);
+    CHECK(pc.Post("/mcp", deep, J)->status == 400);
+    CHECK(pc.Get("/api/status")->status == 200);
+    CHECK(phone.Post("/api/notes", me, R"({"title":"From the phone"})", J)->status == 201);
+    auto saved = phone.Put("/api/settings", me, R"({"study":{"new_cards_per_day":7}})", J);
+    CHECK(saved->status == 200 && !json::parse(saved->body).contains("files"));
+    // not beyond the notes
+    CHECK(phone.Put("/api/settings", me, R"({"vault":"/tmp/x"})", J)->status == 403);
+    CHECK(phone.Put("/api/settings", me, R"({"study":{},"ai":{"base_url":"http://evil"}})", J)->status == 403);
+    CHECK(phone.Get("/api/access", me)->status == 403);
+    CHECK(phone.Post("/api/access/pair", me, "{}", J)->status == 403);
+    CHECK(phone.Get("/api/fs/dirs", me)->status == 403);
+    CHECK(phone.Post("/mcp", me, "{}", J)->status == 403);
+    CHECK(json::parse(phone.Get("/api/auth/session", me)->body)["manage"] == false);
+    // neither the token nor anything that opens the door is stored
+    std::stringstream file;
+    file << std::ifstream(dir / "desktop" / "access.json").rdbuf();
+    const std::string token = me.find("Cookie")->second.substr(16);
+    CHECK(token.size() == 64 && file.str().find(token) == std::string::npos);
+
+    auto list = json::parse(pc.Get("/api/access")->body)["devices"];
+    CHECK(list.size() == 1 && list[0]["name"] == "My phone" && !list[0].contains("hash"));
+    CHECK(pc.Delete("/api/access/devices/" + list[0]["id"].get<std::string>())->status == 204);
+    CHECK(phone.Get("/api/notes", me)->status == 401);  // out at once
+
+    // a code dies after ten wrong guesses
+    const std::string code2 = json::parse(pc.Post("/api/access/pair", "{}", J)->body)["code"];
+    for (int i = 0; i < 10; i++) phone.Post("/api/auth/pair", R"({"code":"AAAAAAAA"})", J);
+    CHECK(phone.Post("/api/auth/pair", json{{"code", code2}}.dump(), J)->status == 403);
+
+    // a refused body is never read as another request on the same connection
+    CHECK(phone.Post("/api/notes", "GET /api/auth/session HTTP/1.1\r\nHost: x\r\n\r\n", J)->get_header_value("Connection") == "close");
+
+    // headers without end
+    httplib::Headers many;
+    for (int i = 0; i < 300; i++) many.emplace("X-" + std::to_string(i), "x");
+    auto refused = httplib::Client("127.0.0.1", port).Get("/", many);
+    CHECK(!refused || refused->status == 400);
+
+    // somebody who keeps a request going forever does not keep the access open
+    httplib::Client slow("127.0.0.1", port);
+    std::atomic<bool> sending{false}, over{false};
+    std::thread trickle([&] {
+      slow.Post("/api/auth/pair", 1000000, [&](size_t, size_t, httplib::DataSink& sink) {
+        sending = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        return !over && sink.write(" ", 1);
+      }, J);
+    });
+    while (!sending) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    const auto before = std::chrono::steady_clock::now();
+    CHECK(pc.Put("/api/access", R"({"lan":false})", J)->status == 200);
+    CHECK(std::chrono::steady_clock::now() - before < std::chrono::seconds(2));
+    over = true;
+    trickle.join();
+    CHECK(!httplib::Client("127.0.0.1", port).Get("/"));
+    CHECK(pc.Put("/api/access", R"({"lan":true})", J)->status == 200);  // and on again
+    server.stop();
+    t.join();
+  }
+  {
+    SynapseServer server(options("server"));
+    std::thread t([&] { server.run(); });
+    httplib::Client c("127.0.0.1", server.wait_until_ready());
+    CHECK(c.Put("/api/access", R"({"password":"short"})", J)->status == 400);
+    CHECK(c.Get("/api/notes")->status == 200);
+    auto set = c.Put("/api/access", R"({"password":"correct horse","name":"PC"})", J);
+    CHECK(set->status == 200);
+    const auto me = cookie(set);
+    CHECK(c.Get("/api/notes")->status == 401);
+    CHECK(c.Get("/api/status")->status == 200);
+    CHECK(c.Get("/api/access", me)->status == 200);
+    // paired through the network: no more rights on the main port than there
+    {
+      const int port = json::parse(c.Put("/api/access", me, R"({"lan":true})", J)->body)["lan"]["port"];
+      const std::string code = json::parse(c.Post("/api/access/pair", me, "{}", J)->body)["code"];
+      const auto phone = cookie(httplib::Client("127.0.0.1", port).Post("/api/auth/pair", json{{"code", code}}.dump(), J));
+      CHECK(c.Get("/api/notes", phone)->status == 200);
+      CHECK(c.Get("/api/access", phone)->status == 403);
+      CHECK(c.Post("/api/access/keys", phone, "{}", J)->status == 403);
+      CHECK(c.Put("/api/access", me, R"({"lan":false})", J)->status == 200);
+    }
+    CHECK(c.Get("/api/notes", {{"Host", "notes.example.com"}, *me.begin()})->status == 200);
+    auto login = c.Post("/api/auth/login", R"({"password":"correct horse","name":"Laptop"})", J);
+    CHECK(login->status == 200);
+    const auto laptop = cookie(login);
+    // programs: only the notes, through MCP or the API
+    const std::string key = json::parse(c.Post("/api/access/keys", me, R"({"name":"Claude"})", J)->body)["token"];
+    const httplib::Headers bearer{{"Authorization", "Bearer " + key}};
+    CHECK(c.Post("/mcp", bearer, R"({"jsonrpc":"2.0","id":1,"method":"ping"})", J)->status == 200);
+    CHECK(c.Get("/api/access", bearer)->status == 403);
+    CHECK(c.Put("/api/settings", bearer, R"({"ai":null})", J)->status == 403);
+    const std::string own = local_token(dir / "server", false);
+    CHECK(c.Post("/mcp", {{"Authorization", "Bearer " + own}}, R"({"jsonrpc":"2.0","id":1,"method":"ping"})", J)->status == 200);
+    // a new password signs the other browsers out
+    CHECK(c.Put("/api/access", me, R"({"password":"another one"})", J)->status == 200);
+    CHECK(c.Get("/api/notes", me)->status == 200);
+    CHECK(c.Get("/api/notes", laptop)->status == 401);
+    int limited = 0;
+    for (int i = 0; i < 8; i++) limited += c.Post("/api/auth/login", R"({"password":"guess guess"})", J)->status == 429;
+    CHECK(limited >= 2);
+    CHECK(c.Post("/api/auth/logout", me, "", J)->status == 204);
+    CHECK(c.Get("/api/notes", me)->status == 401);
+    server.stop();
+    t.join();
+  }
+  {
+    // a damaged file must not turn the login off
+    std::ofstream(dir / "server" / "access.json", std::ios::trunc) << R"({"password":"pbk)";
+    SynapseServer server(options("server"));
+    std::thread t([&] { server.run(); });
+    httplib::Client c("127.0.0.1", server.wait_until_ready());
+    CHECK(c.Get("/api/notes")->status == 401);
+    CHECK(c.Post("/api/auth/login", R"({"password":""})", J)->status == 500);
+    server.stop();
+    t.join();
+  }
+  // value from Python's hashlib
+  CHECK(secrets::base64_encode(secrets::pbkdf2_sha256("passwd", "salt", 1000)) == "+pwVjmeL/pQYmwsacHoJIWcv3J8R+peIBZad8xLCyO8=");
+  fs::remove_all(dir);
+}
+
 int main() {
+  test_access();
   test_secrets();
   test_sha256();
   test_wikilinks();

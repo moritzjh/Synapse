@@ -1642,3 +1642,53 @@ button.folder-big:hover { background: var(--bg-active); }
 @media (hover: none) { .reveal-btn kbd, .grade-btn kbd { display: none; } }
 .phone .graph-study { bottom: auto; top: 104px; right: 12px; }
 @media (prefers-reduced-motion: reduce) { .phone .sidebar, .scrim { transition: none; animation: none; } }
+
+/* ---------- signing in, connected devices ---------- */
+.gate-app { height: 100%; }
+.login {
+  position: fixed; inset: 0; z-index: 100; overflow-y: auto; display: flex; background: var(--bg-side);
+  padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+}
+.login-card {
+  width: 100%; max-width: 380px; margin: auto; padding: 32px 28px 26px; display: flex; flex-direction: column; gap: 12px;
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); text-align: center;
+}
+.login-card img { align-self: center; }
+.login-card h1 { font-size: 21px; margin: 4px 0 0; letter-spacing: -0.01em; }
+.login-card p { margin: 0; font-size: 13.5px; line-height: 1.55; }
+.login-card .muted { color: var(--text-2); }
+.login-card .text-input { width: 100%; height: 44px; margin-top: 6px; font-size: 16px; }
+.login-card .login-code { text-align: center; font: 600 20px var(--mono); letter-spacing: 0.08em; }
+.login-card .login-code::placeholder { font-weight: 400; color: var(--muted); }
+.login-card .btn { justify-content: center; height: 42px; font-size: 14.5px; }
+.login-other { font-size: 13px; padding: 6px; }
+
+.dev-switch { font-size: 14px; color: var(--text); padding: 2px 0; }
+.dev-password, .dev-key { margin-top: 12px; }
+.set-section .dev-password p, .set-section .dev-key p { font-size: 13px; line-height: 1.5; margin: 0; }
+.set-section .dev-key p + p, .set-section .dev-key .set-row + p { margin-top: 8px; }
+.dev-wide { flex-basis: 100%; }
+.dev-token { user-select: all; }
+.dev-card {
+  display: flex; gap: 22px; align-items: center; margin-top: 14px; padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-subtle);
+}
+.dev-card.dev-done { flex-direction: column; align-items: flex-start; gap: 10px; }
+.dev-done b { color: var(--green); }
+.dev-qr { flex: none; width: 196px; height: 196px; border-radius: 10px; overflow: hidden; background: #fff; transition: opacity 0.2s; }
+.dev-qr svg { display: block; width: 100%; height: 100%; }
+.dev-qr.expired { opacity: 0.12; }
+.dev-steps { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.dev-steps b { font-size: 14.5px; }
+.dev-steps .small { font-size: 13px; line-height: 1.5; }
+.dev-steps .set-code { background: var(--bg); }
+.dev-code { font: 600 24px var(--mono); letter-spacing: 0.08em; user-select: all; }
+.dev-left { font-variant-numeric: tabular-nums; }
+.dev-steps .set-row { margin-top: 2px; }
+.dev-list { list-style: none; margin: 16px 0 0; padding: 0; }
+.dev-list li { display: flex; align-items: center; gap: 10px; min-height: 40px; border-top: 1px solid var(--border); font-size: 14px; }
+.dev-name { flex: 1; min-width: 0; overflow-wrap: anywhere; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.dev-list .small { font-size: 12.5px; white-space: nowrap; }
+@media (max-width: 640px) {
+  .dev-card:not(.dev-done) { flex-direction: column; align-items: stretch; }
+  .dev-qr { align-self: center; }
+}

@@ -146,7 +146,8 @@ export function useUpdateCheck(): UpdateState | null {
       try {
         const s = await (await fetch('/api/settings')).json()
         const info = s.update as UpdateInfo | undefined
-        if (!info?.auto_check || stop) return
+        // a connected phone cannot update the computer
+        if (!info?.auto_check || s.remote || stop) return
         const release = await checkForUpdate(info, s.version)
         if (!stop) setState(release && release.version !== dismissedVersion() ? { release, info } : null)
       } catch {

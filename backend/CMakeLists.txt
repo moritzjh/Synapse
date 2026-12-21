@@ -90,6 +90,7 @@ add_library(synapse_core STATIC
   src/explain.cpp
   src/settings.cpp
   src/sha256.cpp
+  src/access.cpp
   src/secrets.cpp
   src/ai.cpp
   src/server.cpp

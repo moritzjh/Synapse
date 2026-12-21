@@ -9,11 +9,12 @@ services:
     container_name: synapse
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:8080"                # only reachable from this computer (there is no login yet)
+      - "127.0.0.1:8080:8080"                # only reachable from this computer; set a password before you change this to "8080:8080"
     volumes:
       - ./data:/data                         # synapse.db + vault/ with all notes as .md (open it in Obsidian)
     environment:
       PUID: "1000"                           # Linux: output of `id -u` / `id -g`, so the files belong to you
       PGID: "1000"
       SYNAPSE_DEMO: "1"                      # 0 = start empty instead of with the demo notes
+      # SYNAPSE_PASSWORD: "a long password"          # or set one in Settings → Devices
       # SYNAPSE_ALLOWED_HOSTS: "notes.example.com"   # needed when you open Synapse under another name than localhost

@@ -3,6 +3,7 @@
 #include <httplib.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
@@ -11,6 +12,7 @@
 #include <sstream>
 #include <thread>
 
+#include "access.hpp"
 #include "markdown.hpp"
 #include "mcp.hpp"
 #include "models.hpp"
@@ -43,12 +45,33 @@ constexpr const char* kArch = "x64";
 
 void send_json(httplib::Response& res, const json& body, int status = 200) {
   res.status = status;
-  res.set_content(body.dump(), "application/json");
+  // names in a request may be invalid UTF-8 and end up in an error message; never throw for that
+  res.set_content(body.dump(-1, ' ', false, json::error_handler_t::replace), "application/json");
 }
 
 int64_t path_id(const httplib::Request& req) { return std::stoll(req.matches[1]); }
 
+// Brackets inside each other, not counting those in strings. Walking JSON is recursive, so a body
+// nested a million times would run off the end of the stack.
+bool nested_too_deeply(const std::string& text) {
+  constexpr int kMax = 200;  // notes themselves may have 100, see service.cpp
+  int depth = 0;
+  bool in_string = false;
+  for (size_t i = 0; i < text.size(); i++) {
+    const char c = text[i];
+    if (in_string) {
+      if (c == '\\') i++;
+      else if (c == '"') in_string = false;
+    } else if (c == '"') in_string = true;
+    else if (c == '[' || c == '{') {
+      if (++depth > kMax) return true;
+    } else if (c == ']' || c == '}') depth--;
+  }
+  return false;
+}
+
 json parse_body(const httplib::Request& req) {
+  if (nested_too_deeply(req.body)) throw ServiceError(400, "JSON is nested too deeply");
   auto body = json::parse(req.body, nullptr, false);
   if (body.is_discarded() || !body.is_object()) throw ServiceError(400, "invalid JSON");
   return body;
@@ -117,6 +140,55 @@ struct HostPolicy {
   }
 };
 
+// The same routes on two servers: the usual one and the one for paired devices.
+struct Routes {
+  httplib::Server &a, &b;
+  template <class H> void Get(const std::string& p, H h) { a.Get(p, h), b.Get(p, h); }
+  template <class H> void Post(const std::string& p, H h) { a.Post(p, h), b.Post(p, h); }
+  template <class H> void Put(const std::string& p, H h) { a.Put(p, h), b.Put(p, h); }
+  template <class H> void Delete(const std::string& p, H h) { a.Delete(p, h), b.Delete(p, h); }
+  template <class H> void Options(const std::string& p, H h) { a.Options(p, h), b.Options(p, h); }
+  void set_mount_point(const std::string& p, const std::string& dir) { a.set_mount_point(p, dir), b.set_mount_point(p, dir); }
+};
+
+constexpr const char* kCookie = "synapse_session";
+
+// The token of a request: "Authorization: Bearer …" (programs) or the session cookie (browsers).
+std::string token_of(const httplib::Request& req) {
+  const std::string auth = req.get_header_value("Authorization");
+  if (auth.rfind("Bearer ", 0) == 0) return auth.substr(7);
+  std::stringstream ss(req.get_header_value("Cookie"));
+  const std::string prefix = std::string(kCookie) + "=";
+  for (std::string part; std::getline(ss, part, ';');) {
+    part.erase(0, part.find_first_not_of(' '));
+    if (part.rfind(prefix, 0) == 0) return part.substr(prefix.size());
+  }
+  return "";
+}
+
+void set_session(const httplib::Request& req, httplib::Response& res, const std::string& token) {
+  std::string c = std::string(kCookie) + "=" + token + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + (token.empty() ? "0" : "31536000");
+  if (req.get_header_value("X-Forwarded-Proto") == "https") c += "; Secure";
+  res.set_header("Set-Cookie", c);
+}
+
+// What the login page needs before anyone is logged in. A list of what is public, not of what is
+// protected: anything unexpected stays closed.
+bool is_public(const httplib::Request& req) {
+  const std::string& p = req.path;
+  if (req.method == "OPTIONS" || p.rfind("/api/auth/", 0) == 0) return true;
+  if (req.method != "GET" && req.method != "HEAD") return false;
+  if (p == "/" || p == "/index.html" || p == "/manifest.webmanifest" || p == "/favicon.ico" || p.rfind("/assets/", 0) == 0) return true;
+  return p == "/apple-touch-icon.png" || p == "/icon-192.png" || p == "/icon-512.png" || p == "/icon-maskable.png";
+}
+
+// Things only the computer itself may do, not a device that is merely connected to it: they
+// reach beyond the notes (other folders, the AI key, letting in more devices).
+bool only_local(const httplib::Request& req) {
+  const std::string& p = req.path;
+  if (p.rfind("/api/access", 0) == 0 || p.rfind("/api/fs/", 0) == 0 || p.rfind("/mcp", 0) == 0) return true;
+  return p.rfind("/api/semantic/models", 0) == 0 && req.method != "GET";
+}
 
 // Folder the user may pick as a vault: absolute, created if missing, and not
 // something as broad as the home folder or a drive root.
@@ -238,32 +310,83 @@ bool SynapseServer::serve_once(bool& restart) {
   svc.set_study_options(study_from(initial));
   McpServer mcp(svc);
 
-  httplib::Server srv;
-  srv.set_payload_max_length(25 * 1024 * 1024);
+  // Access from other devices: with a password (own server) or, for a Synapse that only listens
+  // on this computer, through a second port that nothing gets past without a paired device.
+  Access access(config_dir / "access.json", opts_.desktop ? "" : opts_.password);
+  const bool lan_available = opts_.host == "127.0.0.1" || opts_.host == "localhost" || opts_.host == "::1";
+  const bool password_available = !opts_.desktop;
+  std::atomic<int> lan_port{0};  // 0 = off
+  std::atomic<bool> login_required{password_available && (access.has_password() || access.damaged())};
+  const std::string own_token = password_available ? local_token(config_dir, true) : "";
+  auto is_remote = [&](const httplib::Request& req) { return lan_port > 0 && req.local_port == lan_port; };
+  auto current_device = [&](const httplib::Request& req) {
+    auto d = access.check(token_of(req));
+    return d ? d->id : std::string();
+  };
+  // May use the notes, but not change who has access, the vault or the AI: paired devices and programs.
+  auto limited = [&](const httplib::Request& req) {
+    if (is_remote(req)) return true;
+    if (!login_required) return false;
+    auto d = access.check(token_of(req));
+    return !d || !d->browser;
+  };
+
+  httplib::Server main_srv, lan_srv;
+  Routes srv{main_srv, lan_srv};
+  // No SO_REUSEPORT (the default of the library): two running copies must not share this port.
+  lan_srv.set_socket_options([](socket_t sock) {
+#ifndef _WIN32
+    int yes = 1;
+    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
+#else
+    (void)sock;
+#endif
+  });
+  for (auto* s : {&main_srv, &lan_srv}) s->set_payload_max_length(25 * 1024 * 1024);
   const HostPolicy hosts(opts_.allowed_hosts);
-  srv.set_pre_routing_handler([&hosts](const httplib::Request& req, httplib::Response& res) {
-    auto deny = [&](const char* why) {
-      send_json(res, {{"error", why}}, 403);
+  auto guard = [&](const httplib::Request& req, httplib::Response& res, bool remote) {
+    auto deny = [&](const char* why, int status = 403) {
+      send_json(res, {{"error", why}}, status);
+      res.set_header("Connection", "close");  // the body was not read
       return httplib::Server::HandlerResponse::Handled;
     };
-    if (!hosts.host_ok(req.get_header_value("Host"))) return deny("host not allowed (set SYNAPSE_ALLOWED_HOSTS)");
+    const bool login = remote || login_required;
+    // With a login any name is fine: another website's page has no session for it.
+    if (!login && !hosts.host_ok(req.get_header_value("Host"))) return deny("host not allowed (set SYNAPSE_ALLOWED_HOSTS)");
     if (req.has_header("Origin")) {
       std::string origin = req.get_header_value("Origin");
-      if (!hosts.origin_ok(origin)) return deny("origin not allowed");
+      const size_t scheme = origin.find("://");
+      const bool same = login && scheme != std::string::npos && origin.substr(scheme + 3) == req.get_header_value("Host");
+      if (!same && (remote || !hosts.origin_ok(origin))) return deny("origin not allowed");
       // only our own origins may read responses (dev server on another port, reverse proxy)
       res.set_header("Access-Control-Allow-Origin", origin);
       res.set_header("Vary", "Origin");
       res.set_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
       res.set_header("Access-Control-Allow-Headers", "Content-Type, Mcp-Session-Id, Mcp-Protocol-Version");
     }
+    if (login && !is_public(req)) {
+      const std::string token = token_of(req);
+      const bool own = !remote && !own_token.empty() && secrets::equal(token, own_token);
+      if (!own && !access.check(token)) {
+        // health checks only need to know that the server is up
+        if (req.path == "/api/status" && req.method == "GET") return deny("login required", 200);
+        return deny("login required", 401);
+      }
+      const bool mcp_client = !remote && req.path == "/mcp";
+      if (!mcp_client && limited(req) && only_local(req)) return deny("only possible on the computer itself");
+    }
     return httplib::Server::HandlerResponse::Unhandled;
-  });
+  };
+  main_srv.set_pre_routing_handler([&](const httplib::Request& req, httplib::Response& res) { return guard(req, res, false); });
+  lan_srv.set_pre_routing_handler([&](const httplib::Request& req, httplib::Response& res) { return guard(req, res, true); });
   srv.Options(R"(/(api|mcp).*)", [](const httplib::Request&, httplib::Response& res) { res.status = 204; });
 
-  srv.set_exception_handler([](const httplib::Request&, httplib::Response& res, std::exception_ptr ep) {
+  auto on_error = [](const httplib::Request&, httplib::Response& res, std::exception_ptr ep) {
     try {
       std::rethrow_exception(ep);
     } catch (const ServiceError& e) {
+      send_json(res, {{"error", e.what()}}, e.status);
+    } catch (const Access::Denied& e) {
       send_json(res, {{"error", e.what()}}, e.status);
     } catch (const json::exception& e) {
       send_json(res, {{"error", std::string("invalid request: ") + e.what()}}, 400);  // wrong JSON types
@@ -274,7 +397,9 @@ bool SynapseServer::serve_once(bool& restart) {
     } catch (const std::exception& e) {
       send_json(res, {{"error", e.what()}}, 500);
     }
-  });
+  };
+  main_srv.set_exception_handler(on_error);
+  lan_srv.set_exception_handler(on_error);
 
   using Req = const httplib::Request&;
   using Res = httplib::Response&;
@@ -317,9 +442,23 @@ bool SynapseServer::serve_once(bool& restart) {
         {"semantic", {{"enabled", semantic.enabled()}, {"model", semantic.model()}}},
         {"files", {{"settings", paths::str(opts_.settings_file)}, {"database", paths::str(fs::absolute(paths::from(db_path)))}}}};
   };
-  srv.Get("/api/settings", [&](Req, Res res) { send_json(res, view()); });
+  // What this caller may see of it. Paired devices and programs have no use for paths on the computer.
+  auto view_for = [&](Req req) {
+    json s = view();
+    s["remote"] = limited(req);
+    if (limited(req)) {
+      s.erase("vault");
+      s.erase("files");
+      s["ai"].erase("key_hint");
+    }
+    return s;
+  };
+  srv.Get("/api/settings", [&](Req req, Res res) { send_json(res, view_for(req)); });
   srv.Put("/api/settings", [&](Req req, Res res) {
     json body = parse_body(req);
+    if (limited(req))
+      for (const auto& [key, _] : body.items())
+        if (key != "study") throw ServiceError(403, "only possible on the computer itself");
     json patch = json::object();
     bool switch_vault = false;
     if (body.contains("study")) {
@@ -387,7 +526,7 @@ bool SynapseServer::serve_once(bool& restart) {
       }
     }
     settings.update(patch);
-    json out = view();
+    json out = view_for(req);
     out["restart"] = switch_vault;
     send_json(res, out);
     // the response goes out first, then everything restarts on the same port
@@ -396,6 +535,97 @@ bool SynapseServer::serve_once(bool& restart) {
         std::this_thread::sleep_for(std::chrono::milliseconds(300));
         request_restart();
       }).detach();
+  });
+
+  // ---- access from other devices ----
+  std::thread lan_thread;
+  std::mutex lan_mu;
+  auto stop_lan = [&] {
+    if (!lan_thread.joinable()) return;
+    lan_srv.stop();
+    lan_srv.close_connections();  // or a slow client could hold this up
+    lan_thread.join();
+    lan_port = 0;
+  };
+  auto start_lan = [&] {
+    if (lan_thread.joinable()) return;
+    int port = opts_.lan_port;
+    if (port == 0 || !lan_srv.bind_to_port("0.0.0.0", port)) port = lan_srv.bind_to_any_port("0.0.0.0");
+    if (port <= 0) throw ServiceError(500, "could not open a port for other devices");
+    lan_port = port;
+    lan_thread = std::thread([&] { lan_srv.listen_after_bind(); });
+    lan_srv.wait_until_ready();
+    std::cout << "paired devices can connect on port " << port << std::endl;
+  };
+  auto access_view = [&](Req req) {
+    json addresses = json::array();
+    if (lan_port > 0)
+      for (const auto& a : lan_addresses()) addresses.push_back({{"ip", a.ip}, {"kind", a.kind}});
+    return json{{"lan", {{"available", lan_available}, {"on", lan_port > 0}, {"port", lan_port.load()}, {"addresses", addresses}}},
+                {"password", {{"available", password_available}, {"set", login_required.load()}, {"fixed", password_available && access.password_fixed()}}},
+                {"login_required", login_required.load()},
+                {"devices", access.devices(current_device(req))}};
+  };
+  srv.Get("/api/auth/session", [&](Req req, Res res) {
+    const bool remote = is_remote(req), required = remote || login_required, in = !current_device(req).empty();
+    res.set_header("Cache-Control", "no-store");
+    send_json(res, {{"required", required}, {"authenticated", in}, {"password", !remote && login_required}, {"remote", remote}, {"manage", !limited(req)}});
+  });
+  srv.Post("/api/auth/pair", [&](Req req, Res res) {
+    if (!is_remote(req) && !login_required) throw ServiceError(409, "no login needed here");
+    json body = parse_body(req);
+    set_session(req, res, access.pair(str(body, "code"), str(body, "name"), req.remote_addr, is_remote(req)));
+    send_json(res, {{"ok", true}});
+  });
+  srv.Post("/api/auth/login", [&](Req req, Res res) {
+    // the password is for people who run a server, paired devices never need it
+    if (is_remote(req) || !login_required) throw ServiceError(409, "no password login here");
+    json body = parse_body(req);
+    set_session(req, res, access.login(str(body, "password"), str(body, "name")));
+    send_json(res, {{"ok", true}});
+  });
+  srv.Post("/api/auth/logout", [&](Req req, Res res) {
+    if (std::string id = current_device(req); !id.empty()) access.remove(id);
+    set_session(req, res, "");
+    res.status = 204;
+  });
+  srv.Get("/api/access", [&](Req req, Res res) { send_json(res, access_view(req)); });
+  srv.Put("/api/access", [&](Req req, Res res) {
+    json body = parse_body(req);
+    if (body.contains("lan")) {
+      if (!body["lan"].is_boolean()) throw ServiceError(400, "lan must be true or false");
+      if (!lan_available) throw ServiceError(409, "not available on this server");
+      std::lock_guard lock(lan_mu);
+      const bool on = body["lan"];
+      if (!on) access.set_lan(false);  // first, so it stays off whatever happens next
+      if (on) start_lan();
+      else stop_lan();
+      if (on) access.set_lan(true);
+    }
+    if (body.contains("password")) {
+      if (!password_available) throw ServiceError(409, "not available in the desktop app");
+      if (access.password_fixed()) throw ServiceError(409, "the password is set by SYNAPSE_PASSWORD");
+      if (!body["password"].is_null() && !body["password"].is_string()) throw ServiceError(400, "password must be a string");
+      const std::string password = str(body, "password");
+      if (body["password"].is_string() && password.empty()) throw ServiceError(400, "password too short");
+      access.set_password(password, current_device(req));
+      login_required = !password.empty();
+      // whoever sets the password stays logged in
+      if (login_required && current_device(req).empty()) set_session(req, res, access.login(password, str(body, "name")));
+    }
+    send_json(res, access_view(req));
+  });
+  srv.Post("/api/access/pair", [&](Req, Res res) {
+    if (lan_port == 0 && !login_required) throw ServiceError(409, "access from other devices is off");
+    send_json(res, {{"code", access.new_code()}, {"expires_in", Access::kCodeSeconds}});
+  });
+  srv.Post("/api/access/keys", [&](Req req, Res res) {
+    if (!login_required) throw ServiceError(409, "no login needed here");
+    send_json(res, {{"token", access.add_key(str(parse_body(req), "name"))}}, 201);
+  });
+  srv.Delete(R"(/api/access/devices/([0-9a-f]+))", [&](Req req, Res res) {
+    if (!access.remove(req.matches[1])) throw ServiceError(404, "device not found");
+    res.status = 204;
   });
 
   // ---- AI: the browser sends the prompt, the server adds the key and streams the answer ----
@@ -462,7 +692,7 @@ bool SynapseServer::serve_once(bool& restart) {
     res.set_header("Cache-Control", "no-store");
     res.set_chunked_content_provider("application/x-ndjson", [cfg, r](size_t, httplib::DataSink& sink) {
       auto line = [&](const json& j) {
-        std::string l = j.dump() + "\n";
+        std::string l = j.dump(-1, ' ', false, json::error_handler_t::replace) + "\n";
         return sink.write(l.data(), l.size());
       };
       std::string err = ai::chat(cfg, r, [&](const std::string& text) { return line({{"text", text}}); });
@@ -609,11 +839,11 @@ bool SynapseServer::serve_once(bool& restart) {
     const auto& f = req.get_file_value("file");
     send_json(res, {{"url", svc.save_upload(f.filename, f.content)}}, 201);
   });
-  srv.set_mount_point("/uploads", vault.attachments().string());
+  srv.set_mount_point("/uploads/", vault.attachments().string());
 
   // ---- MCP (Streamable HTTP; responses are plain JSON, no SSE stream) ----
   srv.Post("/mcp", [&](Req req, Res res) {
-    auto msg = json::parse(req.body, nullptr, false);
+    auto msg = nested_too_deeply(req.body) ? json(json::value_t::discarded) : json::parse(req.body, nullptr, false);
     if (msg.is_discarded()) {
       return send_json(res, {{"jsonrpc", "2.0"}, {"id", nullptr}, {"error", {{"code", -32700}, {"message", "parse error"}}}}, 400);
     }
@@ -627,7 +857,7 @@ bool SynapseServer::serve_once(bool& restart) {
   srv.Get("/mcp", [](Req, Res res) { res.status = 405; });
 
 
-  srv.set_file_extension_and_mimetype_mapping("webmanifest", "application/manifest+json");
+  for (auto* s : {&main_srv, &lan_srv}) s->set_file_extension_and_mimetype_mapping("webmanifest", "application/manifest+json");
   if (!opts_.static_dir.empty()) srv.set_mount_point("/", opts_.static_dir);
 
   {
@@ -635,8 +865,8 @@ bool SynapseServer::serve_once(bool& restart) {
     if (stopping_) return true;
     // a restart keeps the port the first run got
     int port = bound_port_ > 0 ? bound_port_ : opts_.port;
-    if (port == 0) port = srv.bind_to_any_port(opts_.host);
-    else if (!srv.bind_to_port(opts_.host, port)) port = -1;
+    if (port == 0) port = main_srv.bind_to_any_port(opts_.host);
+    else if (!main_srv.bind_to_port(opts_.host, port)) port = -1;
     if (port <= 0) {
       std::cerr << "failed to bind " << opts_.host << ":" << opts_.port << "\n";
       bound_port_ = -1;
@@ -644,13 +874,22 @@ bool SynapseServer::serve_once(bool& restart) {
       return false;
     }
     bound_port_ = port;
-    current_ = &srv;
+    current_ = &main_srv;
     restarting_ = false;
     cv_.notify_all();
     std::cout << "synapse " SYNAPSE_VERSION " on http://" << opts_.host << ":" << port << "  (vault "
               << paths::str(fs::absolute(vault_dir)) << ", MCP at /mcp)" << std::endl;
   }
-  srv.listen_after_bind();
+  if (lan_available && access.lan()) {
+    try {
+      std::lock_guard lock(lan_mu);
+      start_lan();
+    } catch (const std::exception& e) {
+      std::cerr << e.what() << "\n";
+    }
+  }
+  main_srv.listen_after_bind();
+  stop_lan();
   std::lock_guard lock(mu_);
   current_ = nullptr;
   restart = restarting_ && !stopping_;

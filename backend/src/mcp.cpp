@@ -428,8 +428,9 @@ std::optional<json> McpServer::handle_one(const json& msg) {
   }
 }
 
-int run_mcp_stdio_bridge(const std::string& url) {
+int run_mcp_stdio_bridge(const std::string& url, const std::string& token) {
   httplib::Client client(url);
+  if (!token.empty()) client.set_bearer_token_auth(token);
   client.set_read_timeout(60, 0);
   std::string line;
   while (std::getline(std::cin, line)) {
