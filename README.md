@@ -263,10 +263,15 @@ and embeddings are verified against the Hugging Face reference implementation.
 - [x] Settings page, vault switching, optional AI with your own key
 - [x] Import from Notion, Obsidian, RemNote, PDF and Markdown
 - [x] Phone layout, installable to the home screen
-- [ ] Offline use on the phone
 - [ ] Login + multi-user for server installs
+- [ ] Connect a phone or second computer in the same network with a QR code
+- [ ] Sync between devices, directly from one to the other without a server, or through your own server
+- [ ] Offline use on the phone
+- [ ] Templates and daily notes, quick switcher, version history, calendar and board views, publishing a note as a page, canvas
 - [ ] PDF highlights → cards, OCR for scanned PDFs
-- [ ] Sync between devices
+- [ ] Ask your notes and PDFs: answers with numbered sources that open the passage (NotebookLM-style)
+- [ ] Second brain mode: inbox, projects / areas / resources / archive, step-by-step summaries
+- [ ] AI wiki mode: the AI keeps a linked wiki up to date from your sources, for you and for other AI tools via MCP
 
 ## Contributing
 

@@ -24,7 +24,12 @@ esac
 echo "→ onnxruntime $VERSION ($RID)"
 curl -sSfL -o "$TMP/ort.zip" "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/$VERSION/microsoft.ml.onnxruntime.$VERSION.nupkg"
 mkdir -p "$DEST/lib" "$DEST/include"
-(cd "$TMP" && unzip -q ort.zip "build/native/include/*" "runtimes/$RID/native/*")
+# not every Git Bash comes with unzip; CMake is needed for the build anyway and reads zip files too
+if command -v unzip >/dev/null; then
+  (cd "$TMP" && unzip -q ort.zip "build/native/include/*" "runtimes/$RID/native/*")
+else
+  (cd "$TMP" && cmake -E tar xf ort.zip)
+fi
 for h in onnxruntime_c_api.h onnxruntime_cxx_api.h onnxruntime_cxx_inline.h onnxruntime_float16.h; do
   cp "$TMP/build/native/include/$h" "$DEST/include/"
 done
