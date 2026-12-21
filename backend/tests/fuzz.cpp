@@ -17,6 +17,8 @@
 #include "markdown.hpp"
 #include "mcp.hpp"
 #include "note_store.hpp"
+#include "note_templates.hpp"
+#include "passages.hpp"
 #include "semantic_index.hpp"
 #include "service.hpp"
 #include "tokenizer.hpp"
@@ -38,6 +40,9 @@ void use_doc(const json& doc) {
   doc_to_markdown(doc);
   extract_wikilinks(plain_text(doc));
   extract_cards(doc);
+  for (const auto& p : split_note(doc)) split_page(p.text, 1);
+  linked_pdfs(doc);
+  fill_template_doc(doc, {"{{title}}", {2026, 2, 28}, 9, 5, true});
   try {
     explain_passages(doc);
   } catch (const json::exception&) {
@@ -54,6 +59,8 @@ void fuzz_markdown(const std::string& text) {
   }
   json doc;
   try {
+    for (const auto& term : query_terms(text)) term_stem(term);
+    fill_template(text, {"x", {2026, 12, 31}, 23, 59, false});
     doc = markdown_to_doc(text);
     if (nested_deeper(doc, 100)) fail("nested too deeply");
     doc = json::parse(doc.dump());

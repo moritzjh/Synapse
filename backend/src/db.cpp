@@ -6,9 +6,14 @@ Db::Db(const std::string& path) {
     sqlite3_close(db_);
     throw DbError("cannot open db: " + msg);
   }
-  exec("PRAGMA journal_mode=WAL;");
-  exec("PRAGMA synchronous=NORMAL;");
-  exec("PRAGMA foreign_keys=ON;");
+  try {
+    exec("PRAGMA journal_mode=WAL;");
+    exec("PRAGMA synchronous=NORMAL;");
+    exec("PRAGMA foreign_keys=ON;");
+  } catch (...) {
+    sqlite3_close(db_);  // a damaged file: still open, Windows could not replace it
+    throw;
+  }
 }
 
 Db::~Db() { sqlite3_close(db_); }
