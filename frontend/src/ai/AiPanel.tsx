@@ -8,6 +8,7 @@ import Markdown from './Markdown'
 import { applyEdit, displayText, markdownToDoc, parseEdits, replaceDoc, revealText } from './edits'
 import { chatSystem, STARTERS, vaultSystem } from './prompts'
 import type { Doc } from '../editor/doc'
+import { historyApi } from '../history/api'
 
 export interface AiRequest {
   /** sent as the student's message */
@@ -132,6 +133,10 @@ export default function AiPanel({ ai, noteId, title, notes, editor, flush, reque
             if (next === null) {
               results.push({ ok: false, text: block.find })
             } else {
+              if (!undo) {
+                await flush()
+                await historyApi.keep(noteId, 'ai').catch(() => {})
+              }
               undo ??= editor.getJSON() as Doc
               markdown = next
               replaceDoc(editor, await markdownToDoc(markdown))

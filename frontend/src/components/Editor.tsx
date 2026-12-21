@@ -10,6 +10,8 @@ import AiPanel, { type AiRequest } from '../ai/AiPanel'
 import { cardAnswer, editSelection } from '../ai/prompts'
 import { markdownToDoc, separateCards } from '../ai/edits'
 import type { EditorAi } from '../editor/RichEditor'
+import History from '../history/History'
+import { historyApi } from '../history/api'
 
 interface Props {
   noteId: number
@@ -25,6 +27,9 @@ interface Props {
   onCreateSubpage: (title: string) => Promise<Note>
   onLocalGraph: () => void
   onExplain: () => void
+  /** Opened from the sidebar with "Verlauf". */
+  showHistory?: boolean
+  onHistoryClosed: () => void
 }
 
 const SAVE_DELAY_MS = 500
@@ -46,6 +51,8 @@ export default function NotePage(props: Props) {
   const [aiRequest, setAiRequest] = useState<AiRequest | null>(null)
   const [aiWorking, setAiWorking] = useState(false) // writing a card answer or rewriting a selection
   const [aiError, setAiError] = useState<string | null>(null)
+  const [history, setHistory] = useState<{ current: Doc } | null>(null) // earlier versions are shown
+  const [undo, setUndo] = useState(0) // version from before the last restore
   const editorInstance = useRef<TiptapEditor | null>(null)
   const [editorObj, setEditorObj] = useState<TiptapEditor | null>(null)
   const pending = useRef<{ title: string; doc?: Doc; markdown?: string } | null>(null)
@@ -105,8 +112,8 @@ export default function NotePage(props: Props) {
       try {
         const saved =
           p.markdown !== undefined
-            ? await api.updateMarkdown(noteId, p.title, p.markdown)
-            : await api.updateNote(noteId, p.title, JSON.stringify(p.doc))
+            ? await api.updateMarkdown(noteId, p.title, p.markdown, savedAt.current)
+            : await api.updateNote(noteId, p.title, JSON.stringify(p.doc), savedAt.current)
         savedAt.current = saved.updated_at
         setStatus(pending.current ? 'dirty' : 'saved')
         onSaved()
@@ -136,7 +143,8 @@ export default function NotePage(props: Props) {
       const p = pending.current
       if (!p) return
       pending.current = null
-      const body = p.markdown !== undefined ? { title: p.title, markdown: p.markdown } : { title: p.title, content: JSON.stringify(p.doc) }
+      const base = savedAt.current
+      const body = p.markdown !== undefined ? { title: p.title, markdown: p.markdown, base } : { title: p.title, content: JSON.stringify(p.doc), base }
       fetch(`/api/notes/${noteId}`, { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {})
     }
     window.addEventListener('pagehide', onHide)
@@ -145,6 +153,7 @@ export default function NotePage(props: Props) {
 
   const schedule = (next: { title: string; doc?: Doc; markdown?: string }) => {
     pending.current = next
+    setUndo(0)
     lastEdit.current = Date.now()
     setStatus('dirty')
     clearTimeout(timer.current)
@@ -159,6 +168,25 @@ export default function NotePage(props: Props) {
       await load() // first, so the editor never mounts with the pre-Markdown document
       setSource(null)
     }
+  }
+
+  const openHistory = useCallback(async () => {
+    await flushRef.current()
+    const n = await api.getNote(noteId).catch(() => null)
+    if (n) setHistory({ current: toDoc(n.content) })
+  }, [noteId])
+  const loaded = doc !== null
+  useEffect(() => {
+    if (props.showHistory && loaded) void openHistory()
+  }, [props.showHistory, loaded, openHistory])
+
+  const restored = async (version: number) => {
+    setHistory(null)
+    props.onHistoryClosed()
+    await load()
+    if (source !== null) setSource((await api.getMarkdown(noteId)).markdown)
+    setUndo(version)
+    onSaved()
   }
 
   /**
@@ -219,6 +247,7 @@ export default function NotePage(props: Props) {
         rewrite: (ed, range, text, instruction) =>
           runAi(async () => {
             const md = (await api.getMarkdown(noteId)).markdown
+            await historyApi.keep(noteId, 'ai').catch(() => {})
             ed.view.dispatch(ed.state.tr.delete(range.from, range.to))
             const out = await streamInto(ed, range.from, editSelection(titleOf(title), md, text, instruction), false)
             // the streamed plain text becomes real blocks (lists, cards, math) once complete
@@ -277,6 +306,9 @@ export default function NotePage(props: Props) {
             <Icon name="spark" /> {t('KI')}
           </button>
         )}
+        <button className="icon-btn" title={t('Verlauf')} onClick={openHistory}>
+          <Icon name="history" />
+        </button>
         <button className={`icon-btn ${source !== null ? 'on' : ''}`} title={t('Markdown-Quelltext')} onClick={toggleSource}>
           <Icon name="code" />
         </button>
@@ -292,6 +324,25 @@ export default function NotePage(props: Props) {
           <Icon name="trash" />
         </button>
       </div>
+      {history && (
+        <History
+          noteId={noteId}
+          title={titleOf(title)}
+          current={history.current}
+          onClose={() => {
+            setHistory(null)
+            props.onHistoryClosed()
+          }}
+          onRestored={restored}
+        />
+      )}
+      {undo > 0 && (
+        <div className="hist-restored" role="status">
+          {t('Frühere Fassung wiederhergestellt.')}
+          <button className="btn small" onClick={() => historyApi.restore(noteId, undo).then(() => restored(0)).catch(() => setStatus('error'))}>{t('Rückgängig')}</button>
+          <button className="icon-btn" title={t('Ausblenden')} onClick={() => setUndo(0)}><Icon name="x" /></button>
+        </div>
+      )}
       <div className="page note-page">
         <input
           ref={(el) => {

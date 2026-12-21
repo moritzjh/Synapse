@@ -41,6 +41,8 @@ interface Props {
   getTitle?: () => string
   /** Gives the page access to the editor (AI answers are inserted through it). */
   onReady?: (editor: Editor | null) => void
+  /** Only for looking at (earlier versions). */
+  readOnly?: boolean
   /** Set only when an AI is configured: adds the AI buttons. */
   ai?: EditorAi | null
 }
@@ -110,6 +112,7 @@ export default function RichEditor(props: Props) {
       WikilinkSuggest.configure({ getTitles: () => cb.current.getNotes().map((n) => n.title) }),
     ],
     content: props.initial,
+    editable: !props.readOnly,
     editorProps: {
       handlePaste: (_view, event) => {
         const files = [...(event.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'))
@@ -135,6 +138,7 @@ export default function RichEditor(props: Props) {
   }, [editor])
 
   if (!editor) return null
+  if (props.readOnly) return <EditorContent editor={editor} />
   return (
     <>
       <FormatMenu editor={editor} ai={props.ai ?? null} />

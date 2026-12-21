@@ -11,13 +11,14 @@ import UpdateBanner from './components/UpdateBanner'
 import Settings from './components/Settings'
 import Explain from './components/Explain'
 import Confuse from './components/Confuse'
+import Trash from './history/Trash'
 import type { StudyScope } from './components/Review'
 import { Icon } from './components/Icons'
 import { useMedia } from './useMedia'
 import { t } from './i18n'
 
 export type View =
-  | { kind: 'note'; id: number }
+  | { kind: 'note'; id: number; history?: boolean }
   | { kind: 'graph'; focus?: number }
   | { kind: 'review'; exam?: number; scope?: StudyScope }
   | { kind: 'folder'; path: string }
@@ -25,6 +26,7 @@ export type View =
   | { kind: 'confuse'; exam?: number; scope?: StudyScope }
   | { kind: 'exams' }
   | { kind: 'settings' }
+  | { kind: 'trash' }
   | { kind: 'home' }
 
 export default function App() {
@@ -102,6 +104,7 @@ export default function App() {
     : view.kind === 'review' || view.kind === 'confuse' ? t('Lernen')
     : view.kind === 'exams' ? t('Prüfungen')
     : view.kind === 'settings' ? t('Einstellungen')
+    : view.kind === 'trash' ? t('Papierkorb')
     : 'Synapse'
 
   return (
@@ -163,6 +166,8 @@ export default function App() {
             onCreateSubpage={(title) => api.createNote(title, '', { parentId: view.id }).then(async (n) => (await refresh(), n))}
             onLocalGraph={() => setView({ kind: 'graph', focus: view.id })}
             onExplain={() => setView({ kind: 'explain', id: view.id })}
+            showHistory={view.history}
+            onHistoryClosed={() => view.history && setView({ kind: 'note', id: view.id })}
           />
         ) : view.kind === 'explain' && notes.some((n) => n.id === view.id) ? (
           <Explain key={view.id} note={notes.find((n) => n.id === view.id)!} onOpenNote={openNote} onStudy={study} />
@@ -188,6 +193,8 @@ export default function App() {
             onStudy={study}
             onChanged={refresh}
           />
+        ) : view.kind === 'trash' ? (
+          <Trash onChanged={refresh} onOpenNote={openNote} />
         ) : view.kind === 'settings' ? (
           <Settings onImport={() => setImporting(true)} />
         ) : view.kind === 'exams' ? (

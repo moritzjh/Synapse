@@ -47,7 +47,7 @@ export interface GraphData {
   edges: GraphEdge[]
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
     headers: { 'Content-Type': 'application/json' },
     ...init,
@@ -65,8 +65,9 @@ export const api = {
       body: JSON.stringify({ title, content, folder: where.folder, parent_id: where.parentId }),
     }),
   getMarkdown: (id: number) => request<Note & { markdown: string }>(`/notes/${id}?format=markdown`),
-  updateMarkdown: (id: number, title: string, markdown: string) =>
-    request<Note>(`/notes/${id}`, { method: 'PUT', body: JSON.stringify({ title, markdown }) }),
+  /** `base`: updated_at of the text this edit started from, so that nothing written elsewhere gets lost. */
+  updateMarkdown: (id: number, title: string, markdown: string, base?: number) =>
+    request<Note>(`/notes/${id}`, { method: 'PUT', body: JSON.stringify({ title, markdown, base }) }),
   moveNote: (id: number, folder: string) =>
     request<NoteSummary>(`/notes/${id}/move`, { method: 'PUT', body: JSON.stringify({ folder }) }),
   tree: () => request<Tree>('/tree'),
@@ -76,8 +77,8 @@ export const api = {
   setFolderMeta: (path: string, meta: FolderMeta) =>
     request<void>('/folders/meta', { method: 'PUT', body: JSON.stringify({ path, ...meta }) }),
   deleteFolder: (path: string) => request<void>(`/folders?path=${encodeURIComponent(path)}`, { method: 'DELETE' }),
-  updateNote: (id: number, title: string, content: string) =>
-    request<Note>(`/notes/${id}`, { method: 'PUT', body: JSON.stringify({ title, content }) }),
+  updateNote: (id: number, title: string, content: string, base?: number) =>
+    request<Note>(`/notes/${id}`, { method: 'PUT', body: JSON.stringify({ title, content, base }) }),
   deleteNote: (id: number) => request<void>(`/notes/${id}`, { method: 'DELETE' }),
   backlinks: (id: number) => request<NoteSummary[]>(`/notes/${id}/backlinks`),
   search: (q: string) => request<SearchHit[]>(`/search?q=${encodeURIComponent(q)}`),

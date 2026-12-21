@@ -396,6 +396,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
               <button onClick={() => { setMenu(null); onCreateNote({ parentId: menu.node.note!.id }) }}>{t('Unterseite anlegen')}</button>
               <button onClick={() => { setMenu(null); newFolder(parentOf(menu.node.key)) }}>{t('Neuer Ordner daneben')}</button>
               <button onClick={() => { setMenu(null); onNavigate({ kind: 'graph', focus: menu.node.note!.id }) }}>{t('Lokaler Graph')}</button>
+              <button onClick={() => { setMenu(null); onNavigate({ kind: 'note', id: menu.node.note!.id, history: true }) }}>{t('Verlauf')}</button>
               <button onClick={() => { setMenu(null); onStudy(menu.node.note!.path, menu.node.name) }}>{t('Karten lernen')}</button>
               {parentOf(menu.node.key) && (
                 <button onClick={async () => { setMenu(null); await api.moveNote(menu.node.note!.id, ''); onChanged() }}>
@@ -437,6 +438,9 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
           >
             <Icon name="gear" />
             {t('Einstellungen')}
+          </button>
+          <button className={`icon-btn ${view.kind === 'trash' ? 'on' : ''}`} title={t('Papierkorb')} onClick={() => onNavigate({ kind: 'trash' })}>
+            <Icon name="trash" />
           </button>
           <div className="lang-switch" title={t('Sprache')}>
             {(['de', 'en'] as const).map((l) => (
