@@ -269,7 +269,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
     )
   }
 
-  const nav = (kind: 'graph' | 'review' | 'exams' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'gear', label: string, badge?: number) => (
+  const nav = (kind: 'graph' | 'review' | 'exams' | 'ask' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'chat' | 'gear', label: string, badge?: number) => (
     <button className={`nav-item ${view.kind === kind ? 'active' : ''}`} onClick={() => onNavigate({ kind } as View)}>
       <Icon name={icon} />
       {label}
@@ -281,7 +281,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
   const indexing = status?.semantic.enabled && status.semantic.pending > 0
 
   if (collapsed && !phone) {
-    const railItem = (kind: 'graph' | 'review' | 'exams' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'gear', label: string, badge?: number) => (
+    const railItem = (kind: 'graph' | 'review' | 'exams' | 'ask' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'chat' | 'gear', label: string, badge?: number) => (
       <button className={`rail-item ${view.kind === kind ? 'active' : ''}`} title={label} onClick={() => onNavigate({ kind } as View)}>
         <Icon name={icon} />
         {!!badge && <span className="rail-badge">{badge > 99 ? '99+' : badge}</span>}
@@ -300,6 +300,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
         </button>
         {railItem('review', 'cards', t('Lernen'), due)}
         {railItem('exams', 'calendar', t('Prüfungen'))}
+        {railItem('ask', 'chat', t('Fragen'))}
         {railItem('graph', 'graph', t('Graph'))}
         <button className="rail-item" title={t('Neue Notiz')} onClick={() => onCreateNote()}>
           <Icon name="plus" />
@@ -334,6 +335,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
         </button>
         {nav('review', 'cards', t('Lernen'), due)}
         {nav('exams', 'calendar', t('Prüfungen'))}
+        {nav('ask', 'chat', t('Fragen'))}
         {nav('graph', 'graph', t('Graph'))}
       </nav>
 

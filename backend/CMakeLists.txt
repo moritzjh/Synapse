@@ -93,6 +93,9 @@ add_library(synapse_core STATIC
   src/service_history.cpp
   src/mcp.cpp
   src/explain.cpp
+  src/passages.cpp
+  src/passage_index.cpp
+  src/ask.cpp
   src/settings.cpp
   src/sha256.cpp
   src/access.cpp

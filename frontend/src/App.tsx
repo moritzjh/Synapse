@@ -18,11 +18,16 @@ import { rememberNote, usePaletteKey } from './components/search'
 import type { StudyScope } from './components/Review'
 import { Icon } from './components/Icons'
 import { clock, isoDay } from './components/daily'
+import AskPage from './ask/AskPage'
+import { PdfLinks } from './ask/PdfViewer'
+import { readNewPdfs } from './ask/pdfText'
+import type { Jump } from './ask/jump'
 import { useMedia } from './useMedia'
 import { t } from './i18n'
 
 export type View =
-  | { kind: 'note'; id: number; history?: boolean }
+  | { kind: 'note'; id: number; history?: boolean; jump?: Jump }
+  | { kind: 'ask' }
   | { kind: 'graph'; focus?: number }
   | { kind: 'review'; exam?: number; scope?: StudyScope }
   | { kind: 'folder'; path: string }
@@ -77,6 +82,13 @@ export default function App() {
     return () => clearInterval(t)
   }, [refresh])
 
+  // PDFs added since last time: read their text, so questions find it. Not on a phone, it would have to load them all.
+  useEffect(() => {
+    if (phone) return
+    const timer = setTimeout(() => readNewPdfs().catch(() => {}), 8000)
+    return () => clearTimeout(timer)
+  }, [phone])
+
   const openNote = (id: number) => setView({ kind: 'note', id })
   const openFolder = (path: string) => setView({ kind: 'folder', path })
   const study = (path: string, name: string) => setView({ kind: 'review', scope: { path, name } })
@@ -94,7 +106,8 @@ export default function App() {
   const openDaily = async (date = isoDay()) => {
     try {
       const { id, created } = await api.openDaily(date, clock())
-      if (created) await refresh()
+      // another device may have created it
+      if (created || !notes.some((n) => n.id === id)) await refresh()
       openNote(id)
     } catch {
       setError(t('Die Tagesnotiz konnte nicht geöffnet werden.'))
@@ -128,6 +141,7 @@ export default function App() {
     { id: 'study', title: t('Lernen'), icon: 'cards', keywords: 'study review karten cards lernen', run: () => setView({ kind: 'review' }) },
     { id: 'exams', title: t('Prüfungen'), icon: 'calendar', keywords: 'exams test probeprüfung mock klausur', run: () => setView({ kind: 'exams' }) },
     { id: 'graph', title: t('Graph'), icon: 'graph', keywords: 'graph map karte netz', run: () => setView({ kind: 'graph' }) },
+    { id: 'ask', title: t('Fragen'), icon: 'chat', keywords: 'ask fragen quellen sources pdf ki ai', run: () => setView({ kind: 'ask' }) },
     { id: 'import', title: t('Importieren'), icon: 'import', keywords: 'import anki notion obsidian pdf', run: () => setImporting(true) },
     { id: 'settings', title: t('Einstellungen'), icon: 'gear', keywords: 'settings options sprache language', run: () => setView({ kind: 'settings' }) },
   ], [])
@@ -140,6 +154,7 @@ export default function App() {
     : view.kind === 'review' || view.kind === 'confuse' ? t('Lernen')
     : view.kind === 'exams' ? t('Prüfungen')
     : view.kind === 'test' ? t('Probeprüfung')
+    : view.kind === 'ask' ? t('Fragen')
     : view.kind === 'settings' ? t('Einstellungen')
     : view.kind === 'trash' ? t('Papierkorb')
     : 'Synapse'
@@ -215,9 +230,19 @@ export default function App() {
             onExplain={() => setView({ kind: 'explain', id: view.id })}
             showHistory={view.history}
             onHistoryClosed={() => view.history && setView({ kind: 'note', id: view.id })}
+            jump={view.jump}
+            onBackToAsk={() => setView({ kind: 'ask' })}
           />
         ) : view.kind === 'explain' && notes.some((n) => n.id === view.id) ? (
           <Explain key={view.id} note={notes.find((n) => n.id === view.id)!} onOpenNote={openNote} onStudy={study} />
+        ) : view.kind === 'ask' ? (
+          <AskPage
+            tree={tree}
+            onOpenSource={(id, jump) => setView({ kind: 'note', id, jump })}
+            onOpenNote={openNote}
+            onSettings={() => setView({ kind: 'settings' })}
+            onChanged={refresh}
+          />
         ) : view.kind === 'confuse' ? (
           <Confuse
             exam={view.exam}
@@ -255,6 +280,7 @@ export default function App() {
           </div>
         )}
       </main>
+      <PdfLinks />
     </div>
   )
 }

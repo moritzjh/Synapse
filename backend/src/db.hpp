@@ -53,9 +53,10 @@ class Stmt {
 
 // Transaction: rolled back unless committed.
 struct Tx {
-  explicit Tx(Db& db) : db(db) { db.exec("BEGIN"); }
+  explicit Tx(Db& db) : db(db) { db.exec("BEGIN IMMEDIATE"); }
   ~Tx() {
-    if (!done) db.exec("ROLLBACK");
+    // must not throw: SQLite may have rolled back by itself already, e.g. when the disk is full
+    if (!done) sqlite3_exec(db.handle(), "ROLLBACK", nullptr, nullptr, nullptr);
   }
   void commit() {
     db.exec("COMMIT");

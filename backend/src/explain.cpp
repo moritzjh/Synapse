@@ -19,6 +19,8 @@ void replace_all(std::string& s, const std::string& from, const std::string& to)
   for (size_t p = s.find(from); p != std::string::npos; p = s.find(from, p + to.size())) s.replace(p, from.size(), to);
 }
 
+}  // namespace
+
 // "Frage >> Antwort", "Begriff :: Definition", "{{Lücke}}", "[[Ziel|Text]]" → plain prose
 std::string strip_syntax(std::string s) {
   replace_all(s, " >> ", " – ");
@@ -37,6 +39,8 @@ std::string strip_syntax(std::string s) {
   }
   return trim(s);
 }
+
+namespace {
 
 std::string inline_text(const json& node) {
   std::string out;

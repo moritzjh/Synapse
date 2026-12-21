@@ -22,6 +22,7 @@ import { BlockFormula, InlineFormula, closeMathEditor, editMath, katexOptions } 
 import { BlockHandle, TARGETS, applyTarget, type Target } from './BlockHandle'
 import type { Doc } from './doc'
 import { AiCardFill, type CardToFill } from './aiCard'
+import { SourceHit } from '../ask/jump'
 import { t } from '../i18n'
 
 // translated placeholders for empty list items and quotes (see index.css)
@@ -76,6 +77,7 @@ export default function RichEditor(props: Props) {
       CaretMargin,
       BlockBackspace,
       BlockHandle,
+      SourceHit,
       InlineFormula.configure({ katexOptions, onClick: (_n, pos) => editorRef.current?.isEditable && editMath(editorRef.current, pos, false) }),
       BlockFormula.configure({
         katexOptions: { ...katexOptions, displayMode: true },

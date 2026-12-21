@@ -13,6 +13,7 @@
 #include <thread>
 
 #include "access.hpp"
+#include "ask.hpp"
 #include "markdown.hpp"
 #include "mcp.hpp"
 #include "models.hpp"
@@ -316,6 +317,8 @@ bool SynapseServer::serve_once(bool& restart) {
     if (std::string id = initial["semantic"].value("model", ""); !id.empty() && !models.dir_of(id).empty()) active_model = id;
   std::mutex model_mu;  // guards active_model
   SemanticIndex semantic(store, load_embedder(models.dir_of(active_model)));
+  PassageIndex passages(store, semantic, paths::str(paths::from(db_path).replace_extension(".sources.db")), vault_dir / "attachments");
+  semantic.set_listener([&](int64_t id) { passages.note_changed(id); }, [&](int64_t id) { passages.note_removed(id); });
   Vault vault(
       store, vault_dir, [&](int64_t id) { semantic.note_changed(id); }, [&](int64_t id) { semantic.note_removed(id); });
   vault.start();
@@ -329,6 +332,8 @@ bool SynapseServer::serve_once(bool& restart) {
   }
   svc.on_note_options = [&](const Service::NoteOptions& o) { settings.update({{"notes", notes_json(o)}}); };
   McpServer mcp(svc);
+  Ask ask(store, passages, semantic, paths::str(paths::from(db_path).replace_extension(".chats.db")));
+  ask.add_tools(mcp);
 
   // Access from other devices: with a password (own server) or, for a Synapse that only listens
   // on this computer, through a second port that nothing gets past without a paired device.
@@ -732,6 +737,20 @@ bool SynapseServer::serve_once(bool& restart) {
       sink.done();
       return true;
     });
+  });
+
+  // ---- "Fragen": passages of notes and PDFs, conversations about them ----
+  // Paired devices may use all of it: it reads and writes nothing but the notes' own index and the chats.
+  srv.Post("/api/ask/search", [&](Req req, Res res) { send_json(res, ask.search(parse_body(req))); });
+  srv.Get("/api/ask/sources", [&](Req, Res res) { send_json(res, ask.sources()); });
+  srv.Put("/api/ask/pdf-text", [&](Req req, Res res) { send_json(res, ask.set_pdf_text(parse_body(req))); });
+  srv.Get("/api/ask/chats", [&](Req, Res res) { send_json(res, ask.chats()); });
+  srv.Get(R"(/api/ask/chats/(\d+))", [&](Req req, Res res) { send_json(res, ask.chat(path_id(req))); });
+  srv.Post("/api/ask/chats", [&](Req req, Res res) { send_json(res, ask.save_chat(0, parse_body(req)), 201); });
+  srv.Put(R"(/api/ask/chats/(\d+))", [&](Req req, Res res) { send_json(res, ask.save_chat(path_id(req), parse_body(req))); });
+  srv.Delete(R"(/api/ask/chats/(\d+))", [&](Req req, Res res) {
+    ask.delete_chat(path_id(req));
+    res.status = 204;
   });
 
   // Folder browser for picking a vault (only where the vault can be switched).

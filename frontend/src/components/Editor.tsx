@@ -12,6 +12,7 @@ import { chat, useAi } from '../ai/client'
 import AiPanel, { type AiRequest } from '../ai/AiPanel'
 import { cardAnswer, editSelection } from '../ai/prompts'
 import { markdownToDoc, separateCards } from '../ai/edits'
+import { showPassage, type Jump } from '../ask/jump'
 import type { EditorAi } from '../editor/RichEditor'
 import History from '../history/History'
 import { historyApi } from '../history/api'
@@ -35,6 +36,9 @@ interface Props {
   showHistory?: boolean
   onHistoryClosed: () => void
   onSettings: () => void
+  /** Opened from a citation: the passage to show. */
+  jump?: Jump
+  onBackToAsk: () => void
 }
 
 const SAVE_DELAY_MS = 500
@@ -71,6 +75,7 @@ export default function NotePage(props: Props) {
   notesRef.current = notes
   const propsRef = useRef(props)
   propsRef.current = props
+  const jumped = useRef<Jump | null>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const focusTitle = useRef<boolean | null>(false) // null once done, so reloads don't steal focus
 
@@ -141,6 +146,18 @@ export default function NotePage(props: Props) {
   flushRef.current = flush
 
   useEffect(() => () => void flush(), [flush])
+
+  // Opened from a citation: once per jump, after the blocks have been drawn.
+  const [passageGone, setPassageGone] = useState(false)
+  const { jump } = props
+  useEffect(() => {
+    if (!editorObj || !jump || jumped.current === jump) return
+    const timer = setTimeout(() => {
+      jumped.current = jump
+      setPassageGone(!showPassage(editorObj, jump))
+    }, 120)
+    return () => clearTimeout(timer)
+  }, [editorObj, jump])
 
   // Closing or reloading the tab within the save delay: send the last edit along.
   useEffect(() => {
@@ -297,6 +314,11 @@ export default function NotePage(props: Props) {
         />
       )}
       <div className="note-top">
+        {jump && (
+          <button className="study-chip ask-back" aria-label={t('Zur Unterhaltung')} onClick={() => flush().then(props.onBackToAsk)}>
+            <Icon name="back" /> <span>{t('Zur Unterhaltung')}</span>
+          </button>
+        )}
         <Crumbs
           folder={folder}
           tree={props.tree}
@@ -406,6 +428,7 @@ export default function NotePage(props: Props) {
           </div>
         )}
 
+        {passageGone && <p className="ask-gone">{t('Die zitierte Stelle steht so nicht mehr in dieser Notiz.')}</p>}
         {source !== null ? (
           <textarea
             className="source-editor"

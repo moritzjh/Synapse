@@ -14,6 +14,7 @@
 #include <httplib.h>
 
 #include "access.hpp"
+#include "ask.hpp"
 #include "content.hpp"
 #include "server.hpp"
 #include "explain.hpp"
@@ -1051,10 +1052,151 @@ static void test_templates() {
   fs::remove_all(dir);
 }
 
+static void test_passages() {
+  // splitting: headings, a question stays with its answers, syntax is gone, long text is cut between sentences
+  const std::string long_text = [] {
+    std::string s;
+    for (int i = 0; i < 80; i++) s += "Satz Nummer " + std::to_string(i) + " über Öl und Wärme. ";
+    return s;
+  }();
+  auto ps = split_note(markdown_to_doc("Vorwort zur [[Zelle|Zellbiologie]].\n\n# Kern\n\nDie {{Hülle}} schützt.\n\n## Aufgaben >>\n\nWas macht er? >>\n\n- DNA lagern\n- Gene steuern\n\n# Lang\n\n" + long_text));
+  CHECK(ps.size() >= 5);
+  CHECK(ps[0].heading.empty() && ps[0].text == "Vorwort zur Zellbiologie.");
+  CHECK(ps[1].heading == "Kern" && ps[1].text == "Die Hülle schützt." && ps[1].anchor == "Die {{Hülle}} schützt.");
+  CHECK(ps[2].path == "Kern › Aufgaben" && ps[2].text == "Was macht er?\n- DNA lagern\n- Gene steuern");
+  for (size_t i = 3; i < ps.size(); i++) {
+    CHECK(ps[i].heading == "Lang" && ps[i].text.size() <= 1400 && ps[i].text.back() == '.');
+    json(ps[i].text + ps[i].anchor).dump();  // throws if a character was cut in half
+  }
+  std::string umlauts;
+  for (int i = 0; i < 5000; i++) umlauts += "ü";
+  for (const auto& p : split_page(umlauts, 3)) CHECK(p.page == 3 && !json(p.text + p.anchor).dump().empty());
+  CHECK(split_note(json::object()).empty() && split_note(markdown_to_doc("")).empty() && split_page("", 1).empty());
+  auto pdfs = linked_pdfs(markdown_to_doc("[Skript](/uploads/a%20b.pdf#page=2) [x](https://example.com/c.pdf) [y](/uploads/../d.pdf)"));
+  CHECK(pdfs.size() == 1 && pdfs[0].first == "a b.pdf" && pdfs[0].second == "Skript");
+  auto terms = query_terms("Was ist die „Hülle“ des Kerns – und warum?");
+  CHECK(terms.size() == 2 && terms[0] == "hülle" && terms[1] == "kerns");
+  CHECK(query_terms("\" OR * NEAR(").size() <= 2 && !query_terms("Was ist das?").empty() && query_terms("?!").empty());
+  CHECK(term_stem("kerns") == "kern" && term_stem("dna") == "dna");
+}
+
+static void test_ask() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-ask-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  auto wait = [](auto&& done) {
+    for (int i = 0; i < 100 && !done(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CHECK(done());
+  };
+  auto status_of = [](auto&& f) {
+    try {
+      f();
+    } catch (const ServiceError& e) {
+      return e.status;
+    }
+    return 200;
+  };
+  std::ofstream(dir / "t.sources.db") << "this is not a database, it has to be built again";
+  int64_t chat = 0;
+  for (int run = 0; run < 2; run++) {
+    NoteStore store((dir / "t.db").string());
+    SemanticIndex semantic(store, nullptr);
+    PassageIndex index(store, semantic, (dir / "t.sources.db").string(), dir / "vault" / "attachments");
+    semantic.set_listener([&](int64_t id) { index.note_changed(id); }, [&](int64_t id) { index.note_removed(id); });
+    Vault vault(store, dir / "vault", [](int64_t) {}, [](int64_t) {});
+    Service svc(store, semantic, vault);
+    Ask ask(store, index, semantic, (dir / "t.chats.db").string());
+    McpServer mcp(svc);
+    ask.add_tools(mcp);
+    auto idle = [&] { return index.pending().notes == 0; };
+    auto find = [&](json body) { return ask.search(body)["passages"]; };
+    if (run == 0) {
+      int64_t cell = svc.create_note_markdown("Zelle", "# Zellkern\n\nDer Zellkern speichert die DNA.\n\n# Ribosomen\n\nRibosomen bauen Proteine.", "Bio")["id"];
+      svc.create_note_markdown("Politik", "Der Bundestag wählt den Kanzler. [Original-PDF: Skript.pdf](/uploads/s.pdf)", "Bio2");
+      wait(idle);
+      auto r = find({{"question", "Was speichert der Zellkern?"}});
+      CHECK(r.size() == 1 && r[0]["note_id"] == cell && r[0]["heading"] == "Zellkern" && r[0]["folder"] == "Bio" && r[0]["weak"] == false);
+      CHECK(find({{"question", "Was ist mit den Proteinen?"}})[0]["heading"] == "Ribosomen");  // inflected
+      CHECK(find({{"question", "Zellkern"}, {"scope", {{"folders", {"Bio2"}}}}}).empty());
+      CHECK(find({{"question", "Zellkern"}, {"scope", {{"folders", {"Bio"}}}}}).size() == 1);
+      CHECK(find({{"question", "Zellkern"}, {"scope", {{"notes", {cell}}}}}).size() == 1);
+      CHECK(find({{"question", "Zellkern"}, {"scope", {{"notes", json::array()}}}}).empty());
+      CHECK(find({{"question", "Und warum?"}, {"context", "Was speichert der Zellkern?"}}).size() == 1);
+      // edits replace the old passages
+      svc.update_note_markdown(cell, "Zelle", "Mitochondrien liefern ATP.");
+      wait(idle);
+      CHECK(find({{"question", "Zellkern"}}).empty() && find({{"question", "ATP"}}).size() == 1);
+
+      // PDFs
+      std::ofstream(dir / "vault" / "attachments" / "s.pdf") << "%PDF";
+      std::ofstream(dir / "vault" / "attachments" / "scan.pdf") << "%PDF";
+      std::ofstream(dir / "vault" / "secret.pdf") << "%PDF";
+      auto src = ask.sources()["pdfs"];
+      CHECK(src.size() == 2);
+      auto version = [&](const std::string& name) {
+        const json all = ask.sources();
+        for (const auto& p : all["pdfs"])
+          if (p["name"] == name) return p["version"].get<std::string>();
+        return std::string();
+      };
+      ask.set_pdf_text({{"name", "s.pdf"}, {"version", version("s.pdf")}, {"title", "Skript"}, {"pages", {"", "Der Föderalismus verteilt die Macht auf Bund und Länder."}}});
+      r = find({{"question", "Föderalismus"}});
+      CHECK(r.size() == 1 && r[0]["kind"] == "pdf" && r[0]["page"] == 2 && r[0]["title"] == "Skript" && r[0]["url"] == "/uploads/s.pdf#page=2");
+      CHECK(find({{"question", "Föderalismus"}, {"scope", {{"folders", {"Bio2"}}}}}).size() == 1);  // linked from a note in there
+      CHECK(find({{"question", "Föderalismus"}, {"scope", {{"folders", {"Bio"}}}}}).empty());
+      ask.set_pdf_text({{"name", "scan.pdf"}, {"version", version("scan.pdf")}, {"pages", {"3", ""}}});
+      src = ask.sources()["pdfs"];
+      for (const auto& p : src)
+        CHECK(p["name"] == "s.pdf" ? p["status"] == "ok" && p["empty_pages"] == 1 : p["status"] == "empty" && p["pages"] == 2);
+      for (const char* name : {"secret.pdf", "../secret.pdf", "nope.pdf", ""})
+        CHECK(status_of([&] { ask.set_pdf_text({{"name", name}, {"version", version("s.pdf")}, {"pages", {"x"}}}); }) == 404);
+      CHECK(status_of([&] { ask.set_pdf_text({{"name", "s.pdf"}, {"version", "old"}, {"pages", {"x"}}}); }) == 404);
+
+      // bad input
+      for (const json& b : {json::object(), json{{"question", " "}}, json{{"question", 5}}, json{{"question", std::string(21000, 'a')}},
+                            json{{"question", "a"}, {"limit", "8"}}, json{{"question", "a"}, {"scope", 1}}, json{{"question", "a"}, {"mode", "x"}},
+                            json{{"question", "a"}, {"scope", {{"notes", {"1"}}}}}, json{{"question", "a"}, {"scope", {{"folders", {".."}}}}},
+                            json{{"question", "a"}, {"scope", {{"pdfs", "s.pdf"}}}}})
+        CHECK(status_of([&] { ask.search(b); }) == 400);
+      for (const char* q : {"\"", "a\" OR \"b", "NEAR(", "*", "-", "title:x", "%_", "{}", "Ω≈ç√", "((((("}) CHECK(status_of([&] { ask.search({{"question", q}}); }) == 200);
+
+      // conversations: only known fields are kept
+      json m = {{{"role", "user"}, {"content", "Hallo?"}},
+                {{"role", "assistant"}, {"content", "Ja [1]"}, {"evil", "x"}, {"passages", {{{"kind", "note"}, {"note_id", cell}, {"title", "Zelle"}, {"text", "ATP"}, {"x", 1}}}}}};
+      chat = ask.save_chat(0, {{"title", "Hallo?"}, {"messages", m}})["id"];
+      json saved = ask.chat(chat);
+      CHECK(saved["messages"].size() == 2 && saved["messages"][1]["passages"][0]["note_id"] == cell && !saved["messages"][1].contains("evil"));
+      CHECK(status_of([&] { ask.save_chat(0, {{"messages", {{{"role", "system"}, {"content", "x"}}}}}); }) == 400);
+      CHECK(status_of([&] { ask.save_chat(999, {{"title", "x"}}); }) == 404);
+
+      auto reply = mcp.handle({{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"}, {"params", {{"name", "search_passages"}, {"arguments", {{"query", "Föderalismus"}}}}}});
+      CHECK((*reply)["result"]["isError"] == false);
+      CHECK((*reply)["result"]["content"][0]["text"].get<std::string>().find("page 2") != std::string::npos);
+      reply = mcp.handle({{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"}, {"params", {{"name", "search_passages"}, {"arguments", {{"query", 1}}}}}});
+      CHECK((*reply)["result"]["isError"] == true);
+    } else {
+      // everything is still there after a restart; what disappeared meanwhile is forgotten
+      wait(idle);
+      CHECK(find({{"question", "ATP"}}).size() == 1 && find({{"question", "Föderalismus"}}).size() == 1);
+      fs::remove(dir / "vault" / "attachments" / "s.pdf");
+      CHECK(ask.sources()["pdfs"].size() == 1 && find({{"question", "Föderalismus"}}).empty());
+      svc.delete_note(svc.find_note("Zelle"));
+      wait([&] { return find({{"question", "ATP"}}).empty(); });
+      CHECK(ask.chats().size() == 1);
+      ask.delete_chat(chat);
+      CHECK(ask.chats().empty() && status_of([&] { ask.chat(chat); }) == 404);
+    }
+  }
+  fs::remove_all(dir);
+}
+
 int main() {
   test_templates();
   test_daily_notes();
   test_mock_exams();
+  test_passages();
+  test_ask();
   test_access();
   test_secrets();
   test_sha256();

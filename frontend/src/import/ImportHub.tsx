@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../components/Icons'
+import { readNewPdfs } from '../ask/pdfText'
 import { uploadImage } from '../editor/upload'
 import { t } from '../i18n'
 import AnkiImport from './AnkiImport'
@@ -127,6 +128,7 @@ function FilesImport({ kind, onBack, onClose, onDone }: { kind: Exclude<Kind, 'a
         failed.push(`${f.name}: ${(e as Error).message}`)
       }
     }
+    if (keepPdf) void readNewPdfs().catch(() => {}) // so questions find the original, too
     setPhase({ step: 'done', notes, images: 0, skipped: 0, folder: base, failed })
   }
 

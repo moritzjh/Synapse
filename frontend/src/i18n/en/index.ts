@@ -5,6 +5,7 @@ import editor from './editor'
 import features from './features'
 import history from './history'
 import study from './study'
+import sources from './sources'
 import views from './views'
 
-export const EN: Record<string, string> = { ...app, ...views, ...editor, ...database, ...features, ...access, ...history, ...study }
+export const EN: Record<string, string> = { ...app, ...views, ...editor, ...database, ...features, ...access, ...history, ...study, ...sources }

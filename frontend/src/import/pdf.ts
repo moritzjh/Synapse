@@ -5,6 +5,7 @@
  * Scanned PDFs without a text layer cannot be read (no OCR).
  */
 import * as pdfjs from 'pdfjs-dist'
+import type { PDFPageProxy } from 'pdfjs-dist'
 import { t } from '../i18n'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 
@@ -20,27 +21,42 @@ interface Line {
 
 const BULLET = /^([•◦▪▫‣∙·●○■□–—*-])\s*/
 
+export interface Row {
+  text: string
+  size: number
+  y: number
+  /** left and right edge */
+  x0: number
+  x: number
+}
+
+/** The lines of a page from top to bottom: text items with the same baseline belong together. */
+export async function pageRows(page: PDFPageProxy): Promise<Row[]> {
+  const content = await page.getTextContent()
+  const rows: Row[] = []
+  for (const item of content.items) {
+    if (!('str' in item) || !item.str) continue
+    const [, , , d, x, y] = item.transform as number[]
+    const size = Math.abs(d) || Math.abs((item.transform as number[])[0])
+    const row = rows.find((r) => Math.abs(r.y - y) < size * 0.4)
+    if (row) {
+      const gap = x - row.x
+      row.text += gap > size * 0.15 && !row.text.endsWith(' ') && !item.str.startsWith(' ') ? ' ' + item.str : item.str
+      row.x = x + (item.width ?? 0)
+      row.x0 = Math.min(row.x0, x)
+      row.size = Math.max(row.size, size)
+    } else rows.push({ y, x0: x, x: x + (item.width ?? 0), size, text: item.str })
+  }
+  return rows.sort((a, b) => b.y - a.y)
+}
+
+export const openPdfFile = (data: ArrayBuffer) => pdfjs.getDocument({ data: new Uint8Array(data) }).promise
+
 export async function pdfToMarkdown(data: ArrayBuffer, onPage?: (done: number, total: number) => void): Promise<{ markdown: string; pages: number }> {
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(data) }).promise
+  const doc = await openPdfFile(data)
   const lines: Line[] = []
   for (let p = 1; p <= doc.numPages; p++) {
-    const page = await doc.getPage(p)
-    const content = await page.getTextContent()
-    // group text items into lines by their baseline
-    const rows: { y: number; x: number; size: number; text: string }[] = []
-    for (const item of content.items) {
-      if (!('str' in item) || !item.str) continue
-      const [, , , d, x, y] = item.transform as number[]
-      const size = Math.abs(d) || Math.abs((item.transform as number[])[0])
-      const row = rows.find((r) => Math.abs(r.y - y) < size * 0.4)
-      if (row) {
-        const gap = x - row.x
-        row.text += gap > size * 0.15 && !row.text.endsWith(' ') && !item.str.startsWith(' ') ? ' ' + item.str : item.str
-        row.x = x + (item.width ?? 0)
-        row.size = Math.max(row.size, size)
-      } else rows.push({ y, x: x + (item.width ?? 0), size, text: item.str })
-    }
-    rows.sort((a, b) => b.y - a.y)
+    const rows = await pageRows(await doc.getPage(p))
     let prevY: number | null = null
     for (const r of rows) {
       const text = r.text.replace(/\s+/g, ' ').trim()

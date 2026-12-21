@@ -170,6 +170,7 @@ void SemanticIndex::build_index(const std::shared_ptr<Embedder>& e) {
 }
 
 void SemanticIndex::note_changed(int64_t id) {
+  if (on_changed_) on_changed_(id);
   if (!enabled()) return;
   {
     std::lock_guard lock(queue_mu_);
@@ -179,6 +180,7 @@ void SemanticIndex::note_changed(int64_t id) {
 }
 
 void SemanticIndex::note_removed(int64_t id) {
+  if (on_removed_) on_removed_(id);
   {
     std::lock_guard lock(queue_mu_);
     queue_.erase(id);
@@ -336,15 +338,16 @@ SemanticIndex::Scored SemanticIndex::similar(int64_t id, size_t k) {
   return out;
 }
 
-SemanticIndex::Scored SemanticIndex::search(const std::string& query, size_t k) {
+std::vector<float> SemanticIndex::embed_query(const std::string& query) {
   auto e = current();
   if (!e || query.empty()) return {};
-  std::vector<float> v;
-  {
-    std::lock_guard lock(embed_mu_);
-    v = e->embed(query, /*is_query=*/true);
-  }
-  return knn(v, k, -1);
+  std::lock_guard lock(embed_mu_);
+  return e->embed(query, /*is_query=*/true);
+}
+
+SemanticIndex::Scored SemanticIndex::search(const std::string& query, size_t k) {
+  const auto v = embed_query(query);
+  return v.empty() ? Scored{} : knn(v, k, -1);
 }
 
 std::vector<std::vector<float>> SemanticIndex::embed_all(const std::vector<std::string>& texts) {

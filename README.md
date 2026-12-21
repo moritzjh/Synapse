@@ -173,6 +173,12 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 - Providers: OpenAI, Anthropic (Claude), Google Gemini, OpenRouter, Mistral, or a local model via Ollama / LM Studio (no key needed)
 - **Your key stays safe:** it is stored encrypted (ChaCha20 + HMAC, with a machine key in `secret.key`, protected by Windows DPAPI on Windows), it is never shown again and never sent to the browser. Requests go from the Synapse backend to the provider you chose, only when you click an AI action
 
+**Ask your notes and PDFs** (page **Ask** in the sidebar)
+- Ask a question about everything, a folder, or just the notes and PDFs you pick. Synapse finds the passages that fit and opens them at the right place: in the note, or on the page of the PDF. This works without any AI, on your computer
+- With your own AI key you get a written answer that uses only these passages, with numbered citations to click. It says so when your material does not contain the answer, and you can ask follow-up questions
+- Only your question, the conversation and the passages found for it go to the provider you chose, never the whole vault. You see them before the first question is sent
+- Save an answer as a note or turn it into flashcards; both keep the links to the sources. Scanned PDFs contain no text and are marked as such
+
 <p align="center"><img src="docs/screenshots/ai-demo.gif" alt="The AI writes a card answer, explains a selected passage, adds flashcards to the note live and explains a card while studying" width="860"></p>
 
 **Daily notes**
@@ -245,7 +251,8 @@ claude mcp add --transport http synapse http://127.0.0.1:8080/mcp   # desktop ap
 On a server with a password, create a key under **Settings → Devices** and send it as `Authorization: Bearer <key>`
 (`synapse mcp` on the same machine needs no key; for another server set `SYNAPSE_TOKEN`).
 
-Tools: `list_notes`, `read_note`, `search_notes` (full-text + semantic), `create_note`, `update_note`, `delete_note`,
+Tools: `list_notes`, `read_note`, `search_notes` (full-text + semantic),
+`search_passages` (the exact passages in notes and PDFs), `create_note`, `update_note`, `delete_note`,
 `list_tree`, `create_folder`, `move_note`, `get_databases`, `upsert_database_row`, `get_graph`, `list_cards`,
 `review_queue`, `review_card`, `knowledge_status`, `list_exams`, `create_exam`, `update_exam`, `delete_exam`.
 
@@ -292,7 +299,7 @@ and embeddings are verified against the Hugging Face reference implementation.
 - [x] Knowledge view: the graph coloured by how well you know each note
 - [x] Explain mode: write a note from memory, see what you missed
 - [x] Time travel: forecast of the knowledge map; mix-up training for similar cards
-- [ ] Mock exams: a timed test across all notes of an exam
+- [x] Mock exams: a timed test across all notes of an exam
 - [x] Native desktop app for Windows, macOS and Linux
 - [x] Settings page, vault switching, optional AI with your own key
 - [x] Import from Notion, Obsidian, RemNote, PDF and Markdown
@@ -304,9 +311,10 @@ and embeddings are verified against the Hugging Face reference implementation.
 - [ ] Several users on one server, each with their own notes
 - [ ] Sync between devices, directly from one to the other without a server, or through your own server
 - [ ] Offline use on the phone
-- [ ] Templates and daily notes, quick switcher, version history, calendar and board views, publishing a note as a page, canvas
+- [x] Templates and daily notes, quick switcher, version history and trash, calendar and board views
+- [ ] Publishing a note as a page, canvas
 - [ ] PDF highlights → cards, OCR for scanned PDFs
-- [ ] Ask your notes and PDFs: answers with numbered sources that open the passage (NotebookLM-style)
+- [x] Ask your notes and PDFs: answers with numbered sources that open the passage (NotebookLM-style)
 - [ ] Second brain mode: inbox, projects / areas / resources / archive, step-by-step summaries
 - [ ] AI wiki mode: the AI keeps a linked wiki up to date from your sources, for you and for other AI tools via MCP
 

@@ -12,3 +12,4 @@ backend/build-dbg/
 /data/
 /dist-desktop/
 /backend/build-desktop/
+.claude/worktrees/
