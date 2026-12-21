@@ -13,11 +13,16 @@ import Explain from './components/Explain'
 import Confuse from './components/Confuse'
 import type { StudyScope } from './components/Review'
 import { Icon } from './components/Icons'
+import AskPage from './ask/AskPage'
+import { PdfLinks } from './ask/PdfViewer'
+import { readNewPdfs } from './ask/pdfText'
+import type { Jump } from './ask/jump'
 import { useMedia } from './useMedia'
 import { t } from './i18n'
 
 export type View =
-  | { kind: 'note'; id: number }
+  | { kind: 'note'; id: number; jump?: Jump }
+  | { kind: 'ask' }
   | { kind: 'graph'; focus?: number }
   | { kind: 'review'; exam?: number; scope?: StudyScope }
   | { kind: 'folder'; path: string }
@@ -70,6 +75,13 @@ export default function App() {
     return () => clearInterval(t)
   }, [refresh])
 
+  // PDFs added since last time: read their text, so questions find it. Not on a phone, it would have to load them all.
+  useEffect(() => {
+    if (phone) return
+    const timer = setTimeout(() => readNewPdfs().catch(() => {}), 8000)
+    return () => clearTimeout(timer)
+  }, [phone])
+
   const openNote = (id: number) => setView({ kind: 'note', id })
   const openFolder = (path: string) => setView({ kind: 'folder', path })
   const study = (path: string, name: string) => setView({ kind: 'review', scope: { path, name } })
@@ -101,6 +113,7 @@ export default function App() {
     : view.kind === 'graph' ? t('Graph')
     : view.kind === 'review' || view.kind === 'confuse' ? t('Lernen')
     : view.kind === 'exams' ? t('Prüfungen')
+    : view.kind === 'ask' ? t('Fragen')
     : view.kind === 'settings' ? t('Einstellungen')
     : 'Synapse'
 
@@ -163,9 +176,19 @@ export default function App() {
             onCreateSubpage={(title) => api.createNote(title, '', { parentId: view.id }).then(async (n) => (await refresh(), n))}
             onLocalGraph={() => setView({ kind: 'graph', focus: view.id })}
             onExplain={() => setView({ kind: 'explain', id: view.id })}
+            jump={view.jump}
+            onBackToAsk={() => setView({ kind: 'ask' })}
           />
         ) : view.kind === 'explain' && notes.some((n) => n.id === view.id) ? (
           <Explain key={view.id} note={notes.find((n) => n.id === view.id)!} onOpenNote={openNote} onStudy={study} />
+        ) : view.kind === 'ask' ? (
+          <AskPage
+            tree={tree}
+            onOpenSource={(id, jump) => setView({ kind: 'note', id, jump })}
+            onOpenNote={openNote}
+            onSettings={() => setView({ kind: 'settings' })}
+            onChanged={refresh}
+          />
         ) : view.kind === 'confuse' ? (
           <Confuse
             exam={view.exam}
@@ -199,6 +222,7 @@ export default function App() {
           </div>
         )}
       </main>
+      <PdfLinks />
     </div>
   )
 }
