@@ -1,30 +1,42 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, cardApi, examApi, semanticApi, type Exam, type Status, type Tree } from './api'
 import Sidebar from './components/Sidebar'
 import NotePage from './components/Editor'
 import GraphView from './components/GraphView'
 import Review from './components/Review'
 import Exams from './components/Exams'
+import MockExam from './components/MockExam'
 import FolderPage from './components/FolderPage'
 import ImportHub from './import/ImportHub'
 import UpdateBanner from './components/UpdateBanner'
 import Settings from './components/Settings'
 import Explain from './components/Explain'
 import Confuse from './components/Confuse'
+import Trash from './history/Trash'
+import Palette, { type Command } from './components/Palette'
+import { rememberNote, usePaletteKey } from './components/search'
 import type { StudyScope } from './components/Review'
 import { Icon } from './components/Icons'
+import { clock, isoDay } from './components/daily'
+import AskPage from './ask/AskPage'
+import { PdfLinks } from './ask/PdfViewer'
+import { readNewPdfs } from './ask/pdfText'
+import type { Jump } from './ask/jump'
 import { useMedia } from './useMedia'
 import { t } from './i18n'
 
 export type View =
-  | { kind: 'note'; id: number }
+  | { kind: 'note'; id: number; history?: boolean; jump?: Jump }
+  | { kind: 'ask' }
   | { kind: 'graph'; focus?: number }
   | { kind: 'review'; exam?: number; scope?: StudyScope }
   | { kind: 'folder'; path: string }
   | { kind: 'explain'; id: number }
   | { kind: 'confuse'; exam?: number; scope?: StudyScope }
   | { kind: 'exams' }
+  | { kind: 'test'; exam: number }
   | { kind: 'settings' }
+  | { kind: 'trash' }
   | { kind: 'home' }
 
 export default function App() {
@@ -70,6 +82,13 @@ export default function App() {
     return () => clearInterval(t)
   }, [refresh])
 
+  // PDFs added since last time: read their text, so questions find it. Not on a phone, it would have to load them all.
+  useEffect(() => {
+    if (phone) return
+    const timer = setTimeout(() => readNewPdfs().catch(() => {}), 8000)
+    return () => clearTimeout(timer)
+  }, [phone])
+
   const openNote = (id: number) => setView({ kind: 'note', id })
   const openFolder = (path: string) => setView({ kind: 'folder', path })
   const study = (path: string, name: string) => setView({ kind: 'review', scope: { path, name } })
@@ -80,6 +99,22 @@ export default function App() {
     openNote(note.id)
     return note
   }
+
+  const createNoteRef = useRef(createNote)
+  createNoteRef.current = createNote
+
+  const openDaily = async (date = isoDay()) => {
+    try {
+      const { id, created } = await api.openDaily(date, clock())
+      // another device may have created it
+      if (created || !notes.some((n) => n.id === id)) await refresh()
+      openNote(id)
+    } catch {
+      setError(t('Die Tagesnotiz konnte nicht geöffnet werden.'))
+    }
+  }
+  const openDailyRef = useRef(openDaily)
+  openDailyRef.current = openDaily
 
   const openByTitle = async (title: string) => {
     const existing = notes.find((n) => n.title.toLowerCase() === title.toLowerCase())
@@ -94,6 +129,23 @@ export default function App() {
     await refresh()
   }
 
+  const [switching, setSwitching] = useState(false)
+  usePaletteKey(() => setSwitching((s) => !s))
+  const openId = view.kind === 'note' ? view.id : undefined
+  useEffect(() => {
+    if (openId) rememberNote(openId)
+  }, [openId])
+  const commands = useMemo((): Command[] => [
+    { id: 'new', title: t('Neue Notiz'), icon: 'plus', keywords: 'new note notiz create anlegen', run: () => createNoteRef.current() },
+    { id: 'today', title: t('Tagesnotiz von heute'), icon: 'journal', keywords: 'today daily heute tagebuch journal', run: () => openDailyRef.current() },
+    { id: 'study', title: t('Lernen'), icon: 'cards', keywords: 'study review karten cards lernen', run: () => setView({ kind: 'review' }) },
+    { id: 'exams', title: t('Prüfungen'), icon: 'calendar', keywords: 'exams test probeprüfung mock klausur', run: () => setView({ kind: 'exams' }) },
+    { id: 'graph', title: t('Graph'), icon: 'graph', keywords: 'graph map karte netz', run: () => setView({ kind: 'graph' }) },
+    { id: 'ask', title: t('Fragen'), icon: 'chat', keywords: 'ask fragen quellen sources pdf ki ai', run: () => setView({ kind: 'ask' }) },
+    { id: 'import', title: t('Importieren'), icon: 'import', keywords: 'import anki notion obsidian pdf', run: () => setImporting(true) },
+    { id: 'settings', title: t('Einstellungen'), icon: 'gear', keywords: 'settings options sprache language', run: () => setView({ kind: 'settings' }) },
+  ], [])
+
   const folderName = (path: string) => path.split('/').pop() || t('Notizen')
   const heading =
     view.kind === 'note' || view.kind === 'explain' ? notes.find((n) => n.id === view.id)?.title.trim() || t('Ohne Titel')
@@ -101,7 +153,10 @@ export default function App() {
     : view.kind === 'graph' ? t('Graph')
     : view.kind === 'review' || view.kind === 'confuse' ? t('Lernen')
     : view.kind === 'exams' ? t('Prüfungen')
+    : view.kind === 'test' ? t('Probeprüfung')
+    : view.kind === 'ask' ? t('Fragen')
     : view.kind === 'settings' ? t('Einstellungen')
+    : view.kind === 'trash' ? t('Papierkorb')
     : 'Synapse'
 
   return (
@@ -119,6 +174,8 @@ export default function App() {
         onDeleteNote={deleteNote}
         onStudy={study}
         onImport={() => setImporting(true)}
+        onToday={() => openDaily()}
+        onSwitch={() => setSwitching(true)}
         onChanged={refresh}
       />
       {importing && (
@@ -133,6 +190,9 @@ export default function App() {
           }}
         />
       )}
+      {switching && (
+        <Palette notes={notes} current={openId} commands={commands} onOpenNote={openNote} onCreate={createNote} onClose={() => setSwitching(false)} />
+      )}
       <main className="main">
         {phone && (
           <header className="phone-bar">
@@ -140,6 +200,9 @@ export default function App() {
               <Icon name="menu" />
             </button>
             <b>{heading}</b>
+            <button className="icon-btn" aria-label={t('Schnellsuche')} onClick={() => setSwitching(true)}>
+              <Icon name="search" />
+            </button>
             <button className="icon-btn" aria-label={t('Neue Notiz')} onClick={() => createNote()}>
               <Icon name="plus" />
             </button>
@@ -154,6 +217,7 @@ export default function App() {
             notes={notes}
             tree={tree}
             exams={exams.filter((e) => e.notes.some((n) => n.id === view.id))}
+            onOpenDaily={openDaily}
             onOpenFolder={openFolder}
             onStudy={study}
             onSaved={refresh}
@@ -162,10 +226,23 @@ export default function App() {
             onDelete={deleteNote}
             onCreateSubpage={(title) => api.createNote(title, '', { parentId: view.id }).then(async (n) => (await refresh(), n))}
             onLocalGraph={() => setView({ kind: 'graph', focus: view.id })}
+            onSettings={() => setView({ kind: 'settings' })}
             onExplain={() => setView({ kind: 'explain', id: view.id })}
+            showHistory={view.history}
+            onHistoryClosed={() => view.history && setView({ kind: 'note', id: view.id })}
+            jump={view.jump}
+            onBackToAsk={() => setView({ kind: 'ask' })}
           />
         ) : view.kind === 'explain' && notes.some((n) => n.id === view.id) ? (
           <Explain key={view.id} note={notes.find((n) => n.id === view.id)!} onOpenNote={openNote} onStudy={study} />
+        ) : view.kind === 'ask' ? (
+          <AskPage
+            tree={tree}
+            onOpenSource={(id, jump) => setView({ kind: 'note', id, jump })}
+            onOpenNote={openNote}
+            onSettings={() => setView({ kind: 'settings' })}
+            onChanged={refresh}
+          />
         ) : view.kind === 'confuse' ? (
           <Confuse
             exam={view.exam}
@@ -188,10 +265,14 @@ export default function App() {
             onStudy={study}
             onChanged={refresh}
           />
+        ) : view.kind === 'trash' ? (
+          <Trash onChanged={refresh} onOpenNote={openNote} />
         ) : view.kind === 'settings' ? (
-          <Settings onImport={() => setImporting(true)} />
+          <Settings tree={tree} onChanged={refresh} onImport={() => setImporting(true)} />
         ) : view.kind === 'exams' ? (
-          <Exams exams={exams} notes={notes} onChanged={refreshMeta} onStudy={(exam) => setView({ kind: 'review', exam })} />
+          <Exams exams={exams} notes={notes} onChanged={refreshMeta} onStudy={(exam) => setView({ kind: 'review', exam })} onTest={(exam) => setView({ kind: 'test', exam })} />
+        ) : view.kind === 'test' ? (
+          <MockExam key={view.exam} examId={view.exam} exam={exams.find((e) => e.id === view.exam)} notes={notes} onBack={() => setView({ kind: 'exams' })} onOpenNote={openNote} onStudy={study} onChanged={refreshMeta} />
         ) : (
           <div className="empty-state">
             <p>{t('Wähle eine Notiz oder lege eine neue an.')}</p>
@@ -199,6 +280,7 @@ export default function App() {
           </div>
         )}
       </main>
+      <PdfLinks />
     </div>
   )
 }

@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api, semanticApi, titleOf, type SearchHit, type Status, type Tree } from '../api'
+import { api, titleOf, type Status, type Tree } from '../api'
+import { isoDay } from './daily'
 import { FolderGlyph, FolderPicker } from './FolderIcon'
 import type { View } from '../App'
 import { Icon } from './Icons'
+import { escapeSnippet, PALETTE_KEY, useSearch } from './search'
 import { ancestors, baseOf, buildTree, parentOf, type TreeNode } from './tree'
 import { lang, setLang, t } from '../i18n'
 
@@ -20,11 +22,10 @@ interface Props {
   onDeleteNote: (id: number) => void
   onStudy: (path: string, name: string) => void
   onImport: () => void
+  onToday: () => void
+  /** opens the quick switcher */
+  onSwitch: () => void
   onChanged: () => void
-}
-
-interface Hit extends SearchHit {
-  semantic?: boolean
 }
 
 const EXPANDED_KEY = 'synapse.expanded'
@@ -46,9 +47,9 @@ function loadExpanded(): Set<string> {
   }
 }
 
-export default function Sidebar({ phone, hidden, tree, view, due, status, onNavigate, onCreateNote, onDeleteNote, onStudy, onImport, onChanged }: Props) {
+export default function Sidebar({ phone, hidden, tree, view, due, status, onNavigate, onCreateNote, onDeleteNote, onStudy, onImport, onToday, onSwitch, onChanged }: Props) {
   const [query, setQuery] = useState('')
-  const [hits, setHits] = useState<Hit[]>([])
+  const hits = useSearch(query)
   const [expanded, setExpanded] = useState<Set<string>>(loadExpanded)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ node: TreeNode; x: number; y: number } | null>(null)
@@ -57,6 +58,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
   const [collapsed, setCollapsed] = useState(loadCollapsed)
   const nodes = useMemo(() => buildTree(tree), [tree])
   const selected = view.kind === 'note' ? view.id : null
+  const todayOpen = selected !== null && tree.notes.find((n) => n.id === selected)?.title === isoDay()
   const selectedFolder = view.kind === 'folder' ? view.path : null
 
   useEffect(() => {
@@ -94,24 +96,6 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
     const need = ancestors(key)
     setExpanded((e) => (need.every((k) => e.has(k)) ? e : new Set([...e, ...need])))
   }, [selected, selectedFolder, tree.notes])
-
-  useEffect(() => {
-    if (!query.trim()) return setHits([])
-    let cancelled = false
-    const t = setTimeout(async () => {
-      const [text, sem] = await Promise.all([api.search(query).catch(() => []), semanticApi.search(query).catch(() => [])])
-      if (cancelled) return // a newer query is already on its way
-      const seen = new Set(text.map((h) => h.id))
-      setHits([
-        ...text,
-        ...sem.filter((s) => !seen.has(s.id)).map((s) => ({ id: s.id, title: s.title, snippet: '', semantic: true })),
-      ])
-    }, 150)
-    return () => {
-      cancelled = true
-      clearTimeout(t)
-    }
-  }, [query])
 
   useEffect(() => {
     if (!menu) return
@@ -285,7 +269,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
     )
   }
 
-  const nav = (kind: 'graph' | 'review' | 'exams' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'gear', label: string, badge?: number) => (
+  const nav = (kind: 'graph' | 'review' | 'exams' | 'ask' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'chat' | 'gear', label: string, badge?: number) => (
     <button className={`nav-item ${view.kind === kind ? 'active' : ''}`} onClick={() => onNavigate({ kind } as View)}>
       <Icon name={icon} />
       {label}
@@ -297,7 +281,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
   const indexing = status?.semantic.enabled && status.semantic.pending > 0
 
   if (collapsed && !phone) {
-    const railItem = (kind: 'graph' | 'review' | 'exams' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'gear', label: string, badge?: number) => (
+    const railItem = (kind: 'graph' | 'review' | 'exams' | 'ask' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'chat' | 'gear', label: string, badge?: number) => (
       <button className={`rail-item ${view.kind === kind ? 'active' : ''}`} title={label} onClick={() => onNavigate({ kind } as View)}>
         <Icon name={icon} />
         {!!badge && <span className="rail-badge">{badge > 99 ? '99+' : badge}</span>}
@@ -308,11 +292,15 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
         <button className="rail-item" title={toggleLabel} onClick={() => setCollapsed(false)}>
           <Icon name="sidebar" />
         </button>
-        <button className="rail-item" title={t('Suchen')} onClick={() => setCollapsed(false)}>
+        <button className="rail-item" title={`${t('Schnellsuche')} (${PALETTE_KEY})`} onClick={onSwitch}>
           <Icon name="search" />
+        </button>
+        <button className={`rail-item ${todayOpen ? 'active' : ''}`} title={t('Heute')} onClick={onToday}>
+          <Icon name="journal" />
         </button>
         {railItem('review', 'cards', t('Lernen'), due)}
         {railItem('exams', 'calendar', t('Prüfungen'))}
+        {railItem('ask', 'chat', t('Fragen'))}
         {railItem('graph', 'graph', t('Graph'))}
         <button className="rail-item" title={t('Neue Notiz')} onClick={() => onCreateNote()}>
           <Icon name="plus" />
@@ -336,10 +324,18 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
       <label className="side-search">
         <Icon name="search" />
         <input placeholder={t('Suchen')} value={query} onChange={(e) => setQuery(e.target.value)} />
+        {!phone && !query && (
+          <button className="side-kbd" title={t('Schnellsuche: zu Notizen und Befehlen springen')} onClick={onSwitch}>{PALETTE_KEY}</button>
+        )}
       </label>
       <nav className="nav">
+        <button className={`nav-item ${todayOpen ? 'active' : ''}`} title={t('Notiz für heute öffnen')} onClick={onToday}>
+          <Icon name="journal" />
+          {t('Heute')}
+        </button>
         {nav('review', 'cards', t('Lernen'), due)}
         {nav('exams', 'calendar', t('Prüfungen'))}
+        {nav('ask', 'chat', t('Fragen'))}
         {nav('graph', 'graph', t('Graph'))}
       </nav>
 
@@ -396,6 +392,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
               <button onClick={() => { setMenu(null); onCreateNote({ parentId: menu.node.note!.id }) }}>{t('Unterseite anlegen')}</button>
               <button onClick={() => { setMenu(null); newFolder(parentOf(menu.node.key)) }}>{t('Neuer Ordner daneben')}</button>
               <button onClick={() => { setMenu(null); onNavigate({ kind: 'graph', focus: menu.node.note!.id }) }}>{t('Lokaler Graph')}</button>
+              <button onClick={() => { setMenu(null); onNavigate({ kind: 'note', id: menu.node.note!.id, history: true }) }}>{t('Verlauf')}</button>
               <button onClick={() => { setMenu(null); onStudy(menu.node.note!.path, menu.node.name) }}>{t('Karten lernen')}</button>
               {parentOf(menu.node.key) && (
                 <button onClick={async () => { setMenu(null); await api.moveNote(menu.node.note!.id, ''); onChanged() }}>
@@ -438,6 +435,9 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
             <Icon name="gear" />
             {t('Einstellungen')}
           </button>
+          <button className={`icon-btn ${view.kind === 'trash' ? 'on' : ''}`} title={t('Papierkorb')} onClick={() => onNavigate({ kind: 'trash' })}>
+            <Icon name="trash" />
+          </button>
           <div className="lang-switch" title={t('Sprache')}>
             {(['de', 'en'] as const).map((l) => (
               <button key={l} className={lang === l ? 'on' : ''} onClick={() => lang !== l && setLang(l)}>
@@ -450,12 +450,3 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
     </aside>
   )
 }
-
-function escapeSnippet(s: string) {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/&lt;(\/?)b&gt;/g, '<$1b>')
-}
-

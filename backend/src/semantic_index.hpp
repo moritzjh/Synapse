@@ -2,6 +2,7 @@
 
 #include <condition_variable>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -38,12 +39,18 @@ class SemanticIndex {
 
   void note_changed(int64_t id);
   void note_removed(int64_t id);
+  // Told about the same notes, also without a model (the passage index). Set before anything can change notes.
+  void set_listener(std::function<void(int64_t)> changed, std::function<void(int64_t)> removed) {
+    on_changed_ = std::move(changed), on_removed_ = std::move(removed);
+  }
 
   Scored similar(int64_t id, size_t k);
   Scored search(const std::string& query, size_t k);
 
   // Embeddings of arbitrary texts (same space as the notes), e.g. to compare passages. Empty if disabled.
   std::vector<std::vector<float>> embed_all(const std::vector<std::string>& texts);
+  // The same for something the user searches for (e5-style models treat queries differently).
+  std::vector<float> embed_query(const std::string& query);
   float link_threshold() const {
     auto e = current();
     return e ? e->link_threshold() : 0.5f;
@@ -79,6 +86,7 @@ class SemanticIndex {
   void relink_all();
 
   NoteStore& store_;
+  std::function<void(int64_t)> on_changed_, on_removed_;
   mutable std::mutex model_mu_;
   std::shared_ptr<Embedder> embedder_;
   std::mutex embed_mu_;  // Embedder is not re-entrant

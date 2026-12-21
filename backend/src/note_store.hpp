@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <json.hpp>
 #include <mutex>
 #include <map>
@@ -11,6 +12,7 @@
 
 #include "db.hpp"
 #include "fsrs.hpp"
+#include "history.hpp"
 
 struct Note {
   int64_t id = 0;
@@ -79,6 +81,24 @@ struct CardScope {
   std::string path;  // vault folder ("Uni/Bio") or note file ("Uni/Bio/Zelle.md")
 };
 
+// One mock exam (see mock_exam.hpp) and its questions.
+struct MockTest {
+  int64_t id, exam_id, started_at;
+  int64_t ends_at;       // 0 = no time limit
+  int64_t finished_at;   // 0 = still running
+  int64_t scheduled_at;  // 0 = results not used for the review schedule
+  int questions, graded, points;  // up to two points per question
+};
+struct MockQuestion {
+  int position;
+  int64_t card_id, note_id;
+  std::string note_title, kind, front;
+  nlohmann::json data, answer;
+  std::optional<int> grade;
+  bool automatic;  // graded by comparison, not by the user
+};
+using MockCheck = std::function<std::optional<int>(const std::string& kind, const nlohmann::json& data, const nlohmann::json& answer)>;
+
 struct FolderMeta {
   std::string path, color, icon;
 };
@@ -131,15 +151,33 @@ class NoteStore {
   // --- notes ---
   std::vector<NoteSummary> list();
   std::optional<Note> get(int64_t id);
-  Note create(const std::string& title, const std::string& content);
-  std::optional<Note> update(int64_t id, const std::string& title, const std::string& content);
-  bool remove(int64_t id);
+  // With the `uid` of a deleted note, that note comes back (history, learning progress, exams).
+  Note create(const std::string& title, const std::string& content, const std::string& uid = "");
+  std::optional<Note> update(int64_t id, const std::string& title, const std::string& content, const SaveInfo& info = {});
+  // Keeps the text for the trash. `trash` is where the file went, `batch` the folder deleted with it.
+  bool remove(int64_t id, const std::string& trash = "", const std::string& batch = "");
+
+  // --- history and trash, see history.hpp ---
+  std::vector<Version> versions(int64_t id);
+  std::optional<std::pair<Version, std::string>> version(int64_t id, int64_t version);  // with its content
+  int64_t keep_version(int64_t id, const std::string& reason);  // the current text; 0 if there is no such note
+  std::vector<DeletedNote> trash();
+  std::optional<std::pair<DeletedNote, std::string>> trashed(const std::string& uid);
+  std::string uid_of_returning(int64_t note_id, const std::string& title);
+  void purge(const std::string& uid);
+  std::string uid(int64_t id);
+  void log_folder(const std::string& op, const std::string& from, const std::string& to);
+  std::vector<Change> changes(int64_t since, int limit = 1000);
+  // For tests: thinning out as if it was `now`, and the size limit.
+  void prune_history(int64_t now, int64_t max_bytes);
+  int64_t history_bytes();
 
   std::vector<SearchHit> search(const std::string& query, int limit);
   std::vector<NoteSummary> backlinks(int64_t id);
   Graph graph();
 
   // --- flashcards ---
+  void set_template_folders(const std::vector<std::string>& folders);  // cards of notes in there are left out everywhere
   std::vector<Card> note_cards(int64_t note_id);
   std::vector<Card> review_queue(int64_t now_ms, int new_per_day, int limit, const CardScope& scope = {});
   std::optional<Card> card(int64_t id);
@@ -172,6 +210,17 @@ class NoteStore {
   bool delete_exam(int64_t id);
   ExamProgress exam_progress(const Exam& e, int64_t now_ms);
 
+  // --- mock exams (mock_exam_store.cpp) ---
+  std::optional<int64_t> create_mock_test(int64_t exam_id, int64_t started_at, int64_t ends_at, const std::vector<Card>& cards);  // none if one is running
+  std::optional<MockTest> mock_test(int64_t id);
+  std::vector<MockTest> mock_tests(int64_t exam_id);  // newest first
+  std::vector<MockQuestion> mock_questions(int64_t test_id);
+  bool save_mock_answer(int64_t test_id, int position, const std::string& answer);  // only while it is running
+  void finish_mock_test(int64_t id, int64_t at, const MockCheck& check);
+  void grade_mock_test(int64_t id, const std::vector<std::pair<int, int>>& grades);  // (position, grade)
+  bool claim_mock_schedule(int64_t id, int64_t at);  // true once per test
+  bool delete_mock_test(int64_t id);
+
   // --- markdown vault bookkeeping ---
   std::vector<VaultEntry> vault_entries();
   void set_vault_entry(const VaultEntry& e);
@@ -194,7 +243,11 @@ class NoteStore {
  private:
   void migrate();
   void migrate_v2();
-  void index_note(int64_t id, const std::string& content);
+  // Returns the plain text. With the note's uid, the progress of vanishing cards is remembered.
+  std::string index_note(int64_t id, const std::string& content, const std::string& uid = "");
+  std::optional<NoteText> text_locked(int64_t id);
+  void create_mock_exam_tables();
+  std::vector<MockQuestion> mock_questions_locked(int64_t test_id);
   std::optional<Note> get_locked(int64_t id);
   int new_introduced_today(int64_t now_ms, const CardScope& scope);
   int exam_new_quota(int64_t now_ms, int64_t exam_id, int64_t exam_date);
@@ -202,7 +255,10 @@ class NoteStore {
   void set_exam_notes(int64_t exam_id, const std::vector<int64_t>& note_ids);
   std::optional<Exam> exam_locked(int64_t id);
   std::vector<Card> query_cards(Stmt& s);
+  std::string in_scope(const CardScope& scope);
 
+  std::string without_templates_;  // SQL condition
   std::mutex mu_;
   Db db_;
+  History history_{db_};
 };

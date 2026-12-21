@@ -55,10 +55,13 @@ export interface ChartConfig {
 export interface View {
   id: string
   name: string
-  type: 'table' | 'board' | 'chart'
+  type: 'table' | 'board' | 'calendar' | 'chart'
   filters: Filter[]
   sort?: { prop: string; dir: 'asc' | 'desc' }
+  /** board: the select or status property whose options are the columns */
   groupBy?: string
+  /** calendar: the date property */
+  dateBy?: string
   chart?: ChartConfig
 }
 

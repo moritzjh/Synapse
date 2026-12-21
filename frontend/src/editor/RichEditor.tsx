@@ -14,7 +14,7 @@ import { Callout, PageLink } from './blocks'
 import { Database } from './database/Database'
 import type { NoteSummary } from '../api'
 import { SyntaxHighlight } from './syntax'
-import { SlashCommands, WikilinkSuggest } from './commands'
+import { SlashCommands, WikilinkSuggest, type SlashOptions } from './commands'
 import { insertImages } from './upload'
 import { CodeBlock } from './CodeBlock'
 import { BlockBackspace, CardTyping, CaretMargin } from './typing'
@@ -22,6 +22,7 @@ import { BlockFormula, InlineFormula, closeMathEditor, editMath, katexOptions } 
 import { BlockHandle, TARGETS, applyTarget, type Target } from './BlockHandle'
 import type { Doc } from './doc'
 import { AiCardFill, type CardToFill } from './aiCard'
+import { SourceHit } from '../ask/jump'
 import { t } from '../i18n'
 
 // translated placeholders for empty list items and quotes (see index.css)
@@ -38,9 +39,12 @@ interface Props {
   onOpenNote: (id: number) => void
   onCreateSubpage: (title: string) => Promise<{ id: number; title: string }>
   getNotes: () => NoteSummary[]
+  templates: Omit<SlashOptions, 'createSubpage'>
   getTitle?: () => string
   /** Gives the page access to the editor (AI answers are inserted through it). */
   onReady?: (editor: Editor | null) => void
+  /** Only for looking at (earlier versions). */
+  readOnly?: boolean
   /** Set only when an AI is configured: adds the AI buttons. */
   ai?: EditorAi | null
 }
@@ -73,6 +77,7 @@ export default function RichEditor(props: Props) {
       CaretMargin,
       BlockBackspace,
       BlockHandle,
+      SourceHit,
       InlineFormula.configure({ katexOptions, onClick: (_n, pos) => editorRef.current?.isEditable && editMath(editorRef.current, pos, false) }),
       BlockFormula.configure({
         katexOptions: { ...katexOptions, displayMode: true },
@@ -106,10 +111,16 @@ export default function RichEditor(props: Props) {
           return ai && editorRef.current ? (card) => ai.fillCard(editorRef.current!, card) : null
         },
       }),
-      SlashCommands.configure({ createSubpage: (t) => cb.current.onCreateSubpage(t) }),
+      SlashCommands.configure({
+        createSubpage: (t) => cb.current.onCreateSubpage(t),
+        getTemplates: () => cb.current.templates.getTemplates(),
+        renderTemplate: (id) => cb.current.templates.renderTemplate(id),
+        setUpTemplates: () => cb.current.templates.setUpTemplates(),
+      }),
       WikilinkSuggest.configure({ getTitles: () => cb.current.getNotes().map((n) => n.title) }),
     ],
     content: props.initial,
+    editable: !props.readOnly,
     editorProps: {
       handlePaste: (_view, event) => {
         const files = [...(event.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'))
@@ -135,6 +146,7 @@ export default function RichEditor(props: Props) {
   }, [editor])
 
   if (!editor) return null
+  if (props.readOnly) return <EditorContent editor={editor} />
   return (
     <>
       <FormatMenu editor={editor} ai={props.ai ?? null} />

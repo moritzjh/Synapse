@@ -38,19 +38,32 @@ class Vault {
   // Called after a note was created/updated through the API. `folder`
   // (vault-relative, "" = root) places a new note or moves an existing one.
   void export_note(int64_t id, std::optional<std::string> folder = std::nullopt);
-  // Called before a note is deleted through the API.
-  void remove_note(int64_t id);
+  // Called before a note is deleted through the API; returns where its file went (".trash/…", "" = nowhere).
+  std::string remove_note(int64_t id);
 
   // Folders are plain directories. A note "A/B.md" can have subpages in the
   // folder "A/B/" (Obsidian's folder-note convention).
   std::vector<std::string> folders();
   std::string create_folder(const std::string& rel);
   void rename_folder(const std::string& from, const std::string& to);
-  // Notes inside a folder (recursively) – to delete them before the folder.
-  std::vector<int64_t> notes_in(const std::string& rel);
-  void trash_folder(const std::string& rel);
+  std::string trash_folder(const std::string& rel);  // returns where it went
   // Folder holding the subpages of a note ("A/B.md" → "A/B").
   std::optional<std::string> subpage_folder(int64_t id);
+
+  // --- .trash (also used by Obsidian): deleted notes as files ---
+  struct TrashFile {
+    std::string path;    // ".trash/Bio/Zelle.md"
+    std::string title;
+    std::string folder;  // where it was, as far as the path tells: "Bio"
+    std::string body;    // Markdown, only from read_trash
+    int64_t at = 0;      // last change of the file, unix ms
+  };
+  std::vector<TrashFile> trash_files();
+  // `path` has to be one that trash_files() lists.
+  std::optional<TrashFile> read_trash(const std::string& path);
+  // Writes a restored note into `folder`, with the front matter of its file in .trash, which is then removed.
+  void restore_note(int64_t id, const std::string& folder, const std::string& trash);
+  void remove_trash(const std::string& path);
 
   // Normalises user input to a safe vault-relative folder path.
   static std::string clean_folder(const std::string& rel);
@@ -63,7 +76,7 @@ class Vault {
 
  private:
   void export_locked(const Note& note, const std::optional<VaultEntry>& entry,
-                     const std::optional<std::string>& folder = std::nullopt);
+                     const std::optional<std::string>& folder = std::nullopt, std::vector<std::string> front = {});
   void move_prefix(const std::string& from, const std::string& to);
   void import_file(const std::string& rel, const std::string& text, int64_t mtime, std::optional<int64_t> note_id);
   std::string unique_path(const std::string& wanted, int64_t note_id);

@@ -13,6 +13,7 @@
 #include <thread>
 
 #include "access.hpp"
+#include "ask.hpp"
 #include "headers.hpp"
 #include "markdown.hpp"
 #include "mcp.hpp"
@@ -224,6 +225,19 @@ Service::StudyOptions study_from(const json& s) {
   return o;
 }
 
+json notes_json(const Service::NoteOptions& o) {
+  return {{"daily_folder", o.daily_folder}, {"daily_template", o.daily_template}, {"template_folder", o.template_folder}};
+}
+
+// `j` holds what is to be changed in `o`.
+Service::NoteOptions notes_from(const json& j, Service::NoteOptions o) {
+  if (!j.is_object()) return o;
+  if (j.contains("daily_folder")) o.daily_folder = str(j, "daily_folder");
+  if (j.contains("daily_template")) o.daily_template = str(j, "daily_template");
+  if (j.contains("template_folder")) o.template_folder = str(j, "template_folder");
+  return o;
+}
+
 }  // namespace
 
 SynapseServer::SynapseServer(ServerOptions opts) : opts_(std::move(opts)) {}
@@ -304,12 +318,23 @@ bool SynapseServer::serve_once(bool& restart) {
     if (std::string id = initial["semantic"].value("model", ""); !id.empty() && !models.dir_of(id).empty()) active_model = id;
   std::mutex model_mu;  // guards active_model
   SemanticIndex semantic(store, load_embedder(models.dir_of(active_model)));
+  PassageIndex passages(store, semantic, paths::str(paths::from(db_path).replace_extension(".sources.db")), vault_dir / "attachments");
+  semantic.set_listener([&](int64_t id) { passages.note_changed(id); }, [&](int64_t id) { passages.note_removed(id); });
   Vault vault(
       store, vault_dir, [&](int64_t id) { semantic.note_changed(id); }, [&](int64_t id) { semantic.note_removed(id); });
   vault.start();
   Service svc(store, semantic, vault);
   svc.set_study_options(study_from(initial));
+  try {
+    svc.set_note_options(notes_from(initial.value("notes", json::object()), {}));
+  } catch (const std::exception& e) {
+    std::cerr << "ignoring the folders for daily notes and templates: " << e.what() << "\n";
+    svc.set_note_options({});
+  }
+  svc.on_note_options = [&](const Service::NoteOptions& o) { settings.update({{"notes", notes_json(o)}}); };
   McpServer mcp(svc);
+  Ask ask(store, passages, semantic, paths::str(paths::from(db_path).replace_extension(".chats.db")));
+  ask.add_tools(mcp);
 
   // Access from other devices: with a password (own server) or, for a Synapse that only listens
   // on this computer, through a second port that nothing gets past without a paired device.
@@ -431,6 +456,7 @@ bool SynapseServer::serve_once(bool& restart) {
         {"vault",
          {{"path", paths::str(fs::absolute(vault_dir))}, {"locked", locked}, {"recent", s.value("recent_vaults", json::array())}}},
         {"study", {{"new_cards_per_day", study.new_cards_per_day}, {"desired_retention", study.desired_retention}}},
+        {"notes", notes_json(svc.note_options())},
         // the key itself never leaves the server, only whether one is saved
         {"ai",
          {{"provider", str(ai, "provider")},
@@ -464,7 +490,7 @@ bool SynapseServer::serve_once(bool& restart) {
     json body = parse_body(req);
     if (limited(req))
       for (const auto& [key, _] : body.items())
-        if (key != "study") throw ServiceError(403, "only possible on the computer itself");
+        if (key != "study" && key != "notes") throw ServiceError(403, "only possible on the computer itself");
     json patch = json::object();
     bool switch_vault = false;
     if (body.contains("study")) {
@@ -478,6 +504,17 @@ bool SynapseServer::serve_once(bool& restart) {
       svc.set_study_options(study_from({{"study", st}}));
       auto o = svc.study_options();  // clamped
       patch["study"] = {{"new_cards_per_day", o.new_cards_per_day}, {"desired_retention", o.desired_retention}};
+    }
+    if (body.contains("notes")) {
+      if (!body["notes"].is_object()) throw ServiceError(400, "notes must be an object");
+      for (const auto& [k, v] : body["notes"].items())
+        if (!v.is_string()) throw ServiceError(400, "notes." + k + " must be a string");
+      const auto o = notes_from(body["notes"], svc.note_options());
+      const auto templates = o.template_folder.empty() ? svc.template_folders() : std::vector<std::string>{Vault::clean_folder(o.template_folder)};
+      for (const auto& f : templates)  // cards of daily notes would silently not be studied
+        if (!f.empty() && (Vault::clean_folder(o.daily_folder) + "/").rfind(f + "/", 0) == 0)
+          throw ServiceError(400, "daily notes cannot be kept in the templates folder");
+      svc.set_note_options(o);  // saves them, too
     }
     if (body.contains("ai")) {
       const json& ai = body["ai"];
@@ -706,6 +743,20 @@ bool SynapseServer::serve_once(bool& restart) {
     });
   });
 
+  // ---- "Fragen": passages of notes and PDFs, conversations about them ----
+  // Paired devices may use all of it: it reads and writes nothing but the notes' own index and the chats.
+  srv.Post("/api/ask/search", [&](Req req, Res res) { send_json(res, ask.search(parse_body(req))); });
+  srv.Get("/api/ask/sources", [&](Req, Res res) { send_json(res, ask.sources()); });
+  srv.Put("/api/ask/pdf-text", [&](Req req, Res res) { send_json(res, ask.set_pdf_text(parse_body(req))); });
+  srv.Get("/api/ask/chats", [&](Req, Res res) { send_json(res, ask.chats()); });
+  srv.Get(R"(/api/ask/chats/(\d+))", [&](Req req, Res res) { send_json(res, ask.chat(path_id(req))); });
+  srv.Post("/api/ask/chats", [&](Req req, Res res) { send_json(res, ask.save_chat(0, parse_body(req)), 201); });
+  srv.Put(R"(/api/ask/chats/(\d+))", [&](Req req, Res res) { send_json(res, ask.save_chat(path_id(req), parse_body(req))); });
+  srv.Delete(R"(/api/ask/chats/(\d+))", [&](Req req, Res res) {
+    ask.delete_chat(path_id(req));
+    res.status = 204;
+  });
+
   // Folder browser for picking a vault (only where the vault can be switched).
   srv.Get("/api/fs/dirs", [&](Req req, Res res) {
     if (locked) throw ServiceError(409, "the vault is fixed by the server configuration");
@@ -757,6 +808,16 @@ bool SynapseServer::serve_once(bool& restart) {
     }
     send_json(res, md ? svc.create_note_markdown(title, content, folder) : svc.create_note(title, content, folder), 201);
   });
+  // note of a day, e.g. /api/daily/2026-12-21: opened, or created when there is none
+  srv.Post(R"(/api/daily/([\d-]+))", [&](Req req, Res res) {
+    json body = parse_body(req);
+    const std::string time = str(body, "time");
+    send_json(res, svc.open_daily(req.matches[1], time.empty() ? "00:00" : time, str(body, "lang")));
+  });
+  srv.Post(R"(/api/templates/(\d+)/render)", [&](Req req, Res res) {
+    json body = parse_body(req);
+    send_json(res, svc.render_template(path_id(req), str(body, "title"), str(body, "now"), str(body, "lang")));
+  });
   srv.Put(R"(/api/notes/(\d+)/move)", [&](Req req, Res res) {
     send_json(res, svc.move_note(path_id(req), parse_body(req).value("folder", "")));
   });
@@ -789,7 +850,29 @@ bool SynapseServer::serve_once(bool& restart) {
     if (!body.contains("content") && !body.contains("markdown")) body["content"] = svc.get_note(id)["content"];
     if (!body.contains("title")) body["title"] = svc.get_note(id)["title"];
     note_fields(body, title, content, md);
-    send_json(res, md ? svc.update_note_markdown(id, title, content) : svc.update_note(id, title, content));
+    // `base`: updated_at of the text the editor started from; what others wrote since then goes to the history
+    SaveInfo info;
+    if (body.contains("base") && body["base"].is_number_integer()) info.base = body["base"].get<int64_t>();
+    send_json(res, md ? svc.update_note_markdown(id, title, content, info) : svc.update_note(id, title, content, info));
+  });
+
+  // ---- earlier versions, trash ----
+  // Paired devices may look and restore; only the computer itself may delete for good.
+  srv.Get(R"(/api/notes/(\d+)/versions)", [&](Req req, Res res) { send_json(res, svc.versions(path_id(req))); });
+  srv.Get(R"(/api/notes/(\d+)/versions/(\d+))", [&](Req req, Res res) { send_json(res, svc.version(path_id(req), std::stoll(req.matches[2]))); });
+  srv.Post(R"(/api/notes/(\d+)/versions/(\d+)/restore)", [&](Req req, Res res) {
+    send_json(res, svc.restore_version(path_id(req), std::stoll(req.matches[2])));
+  });
+  srv.Post(R"(/api/notes/(\d+)/versions)", [&](Req req, Res res) {
+    svc.keep_version(path_id(req), str(parse_body(req), "reason"));
+    res.status = 204;
+  });
+  srv.Get("/api/trash", [&](Req, Res res) { send_json(res, svc.trash()); });
+  srv.Get("/api/trash/item", [&](Req req, Res res) { send_json(res, svc.trash_item(req.get_param_value("key"))); });
+  srv.Post("/api/trash/restore", [&](Req req, Res res) { send_json(res, svc.restore_trash(parse_body(req).value("keys", json()))); });
+  srv.Post("/api/trash/purge", [&](Req req, Res res) {
+    if (limited(req)) throw ServiceError(403, "only possible on the computer itself");
+    send_json(res, {{"removed", svc.purge_trash(parse_body(req).value("keys", json()))}});
   });
   srv.Delete(R"(/api/notes/(\d+))", [&](Req req, Res res) {
     svc.delete_note(path_id(req));
@@ -834,6 +917,22 @@ bool SynapseServer::serve_once(bool& restart) {
   srv.Put(R"(/api/exams/(\d+))", [&](Req req, Res res) { send_json(res, svc.update_exam(path_id(req), parse_body(req))); });
   srv.Delete(R"(/api/exams/(\d+))", [&](Req req, Res res) {
     svc.delete_exam(path_id(req));
+    res.status = 204;
+  });
+
+  // ---- mock exams: only questions and grades of notes the caller may read anyway, so paired devices may use them ----
+  srv.Get(R"(/api/exams/(\d+)/tests)", [&](Req req, Res res) { send_json(res, svc.list_mock_tests(path_id(req))); });
+  srv.Post(R"(/api/exams/(\d+)/tests)", [&](Req req, Res res) { send_json(res, svc.start_mock_test(path_id(req), parse_body(req)), 201); });
+  srv.Get(R"(/api/tests/(\d+))", [&](Req req, Res res) { send_json(res, svc.mock_test_json(path_id(req))); });
+  srv.Put(R"(/api/tests/(\d+)/answer)", [&](Req req, Res res) {
+    svc.save_mock_answer(path_id(req), parse_body(req));
+    res.status = 204;
+  });
+  srv.Post(R"(/api/tests/(\d+)/finish)", [&](Req req, Res res) { send_json(res, svc.finish_mock_test(path_id(req))); });
+  srv.Put(R"(/api/tests/(\d+)/grades)", [&](Req req, Res res) { send_json(res, svc.grade_mock_test(path_id(req), parse_body(req))); });
+  srv.Post(R"(/api/tests/(\d+)/schedule)", [&](Req req, Res res) { send_json(res, svc.schedule_mock_test(path_id(req))); });
+  srv.Delete(R"(/api/tests/(\d+))", [&](Req req, Res res) {
+    svc.delete_mock_test(path_id(req));
     res.status = 204;
   });
 

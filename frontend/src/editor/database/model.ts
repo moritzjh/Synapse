@@ -154,6 +154,29 @@ export function visibleRows(db: DbAttrs, view: View): Row[] {
   return rows
 }
 
+/**
+ * The block as the views expect it. Files can be written by other programs, and a missing or odd part
+ * must not take the whole note down. Returns the same object if all is well.
+ */
+export function normalize(attrs: Record<string, unknown>): DbAttrs {
+  const db = attrs as unknown as DbAttrs
+  const items = <T,>(v: unknown, ok: (x: T) => boolean): T[] => {
+    if (!Array.isArray(v)) return []
+    return v.every((x) => x && typeof x === 'object' && ok(x)) ? v : v.filter((x) => x && typeof x === 'object' && ok(x))
+  }
+  const properties = items<Property>(db.properties, (p) => typeof p.id === 'string' && typeof p.type === 'string' && (!p.options || Array.isArray(p.options)))
+  const rows = items<Row>(db.rows, (r) => typeof r.id === 'string' && !!r.cells && typeof r.cells === 'object')
+  const views = items<View>(db.views, (v) => typeof v.id === 'string' && Array.isArray(v.filters))
+  if (properties.length && views.length && properties === db.properties && rows === db.rows && views === db.views) return db
+  return {
+    ...db,
+    title: typeof db.title === 'string' ? db.title : '',
+    properties: properties.length ? properties : [newProperty('title', t('Name'))],
+    rows,
+    views: views.length ? views : [{ id: 'table', name: VIEW_NAME.table, type: 'table', filters: [] }],
+  }
+}
+
 // ---- construction ---------------------------------------------------------------
 
 export function newProperty(type: PropType, name: string): Property {
@@ -169,15 +192,18 @@ export function newProperty(type: PropType, name: string): Property {
   return p
 }
 
+export const VIEW_TYPES = ['table', 'board', 'calendar', 'chart'] as const
+export const VIEW_NAME: Record<View['type'], string> = { table: t('Tabelle'), board: t('Board'), calendar: t('Kalender'), chart: t('Grafik') }
+
 export function newView(type: View['type'], db: DbAttrs): View {
   const groupable = db.properties.find((p) => p.type === 'status' || p.type === 'select')
-  const names = { table: t('Tabelle'), board: t('Board'), chart: t('Grafik') }
   return {
     id: uid(),
-    name: names[type],
+    name: VIEW_NAME[type],
     type,
     filters: [],
     groupBy: type === 'board' ? groupable?.id : undefined,
+    dateBy: type === 'calendar' ? db.properties.find((p) => p.type === 'date')?.id : undefined,
     chart: type === 'chart' ? { kind: 'bar', x: groupable?.id ?? db.properties[0].id, agg: 'count' } : undefined,
   }
 }
@@ -223,6 +249,7 @@ export function taskTracker(): DbAttrs {
   db.views = [
     newView('table', db),
     { ...newView('board', db), groupBy: status.id },
+    newView('calendar', db),
     { ...newView('chart', db), name: t('Fortschritt'), chart: { kind: 'donut', x: status.id, agg: 'count' } },
   ]
   return db

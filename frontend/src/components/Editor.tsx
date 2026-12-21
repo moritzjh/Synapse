@@ -3,19 +3,26 @@ import { api, cardApi, extractWikilinks, semanticApi, titleOf, type Card, type E
 import RichEditor, { toDoc, type Doc } from '../editor/RichEditor'
 import { Icon } from './Icons'
 import Crumbs from './Crumbs'
+import DayNav from './DayNav'
+import { isDay } from './daily'
+import { isTemplatePath, renderTemplate, templatesOf } from './templates'
 import { t } from '../i18n'
-import type { Editor as TiptapEditor } from '@tiptap/react'
+import type { Editor as TiptapEditor, JSONContent } from '@tiptap/react'
 import { chat, useAi } from '../ai/client'
 import AiPanel, { type AiRequest } from '../ai/AiPanel'
 import { cardAnswer, editSelection } from '../ai/prompts'
 import { markdownToDoc, separateCards } from '../ai/edits'
+import { showPassage, type Jump } from '../ask/jump'
 import type { EditorAi } from '../editor/RichEditor'
+import History from '../history/History'
+import { historyApi } from '../history/api'
 
 interface Props {
   noteId: number
   notes: NoteSummary[]
   tree: Tree
   exams: Exam[]
+  onOpenDaily: (date: string) => void
   onOpenFolder: (path: string) => void
   onStudy: (path: string, name: string) => void
   onSaved: () => void
@@ -25,6 +32,13 @@ interface Props {
   onCreateSubpage: (title: string) => Promise<Note>
   onLocalGraph: () => void
   onExplain: () => void
+  /** Opened from the sidebar with "Verlauf". */
+  showHistory?: boolean
+  onHistoryClosed: () => void
+  onSettings: () => void
+  /** Opened from a citation: the passage to show. */
+  jump?: Jump
+  onBackToAsk: () => void
 }
 
 const SAVE_DELAY_MS = 500
@@ -46,6 +60,8 @@ export default function NotePage(props: Props) {
   const [aiRequest, setAiRequest] = useState<AiRequest | null>(null)
   const [aiWorking, setAiWorking] = useState(false) // writing a card answer or rewriting a selection
   const [aiError, setAiError] = useState<string | null>(null)
+  const [history, setHistory] = useState<{ current: Doc } | null>(null) // earlier versions are shown
+  const [undo, setUndo] = useState(0) // version from before the last restore
   const editorInstance = useRef<TiptapEditor | null>(null)
   const [editorObj, setEditorObj] = useState<TiptapEditor | null>(null)
   const pending = useRef<{ title: string; doc?: Doc; markdown?: string } | null>(null)
@@ -59,6 +75,7 @@ export default function NotePage(props: Props) {
   notesRef.current = notes
   const propsRef = useRef(props)
   propsRef.current = props
+  const jumped = useRef<Jump | null>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const focusTitle = useRef<boolean | null>(false) // null once done, so reloads don't steal focus
 
@@ -105,8 +122,8 @@ export default function NotePage(props: Props) {
       try {
         const saved =
           p.markdown !== undefined
-            ? await api.updateMarkdown(noteId, p.title, p.markdown)
-            : await api.updateNote(noteId, p.title, JSON.stringify(p.doc))
+            ? await api.updateMarkdown(noteId, p.title, p.markdown, savedAt.current)
+            : await api.updateNote(noteId, p.title, JSON.stringify(p.doc), savedAt.current)
         savedAt.current = saved.updated_at
         setStatus(pending.current ? 'dirty' : 'saved')
         onSaved()
@@ -130,13 +147,26 @@ export default function NotePage(props: Props) {
 
   useEffect(() => () => void flush(), [flush])
 
+  // Opened from a citation: once per jump, after the blocks have been drawn.
+  const [passageGone, setPassageGone] = useState(false)
+  const { jump } = props
+  useEffect(() => {
+    if (!editorObj || !jump || jumped.current === jump) return
+    const timer = setTimeout(() => {
+      jumped.current = jump
+      setPassageGone(!showPassage(editorObj, jump))
+    }, 120)
+    return () => clearTimeout(timer)
+  }, [editorObj, jump])
+
   // Closing or reloading the tab within the save delay: send the last edit along.
   useEffect(() => {
     const onHide = () => {
       const p = pending.current
       if (!p) return
       pending.current = null
-      const body = p.markdown !== undefined ? { title: p.title, markdown: p.markdown } : { title: p.title, content: JSON.stringify(p.doc) }
+      const base = savedAt.current
+      const body = p.markdown !== undefined ? { title: p.title, markdown: p.markdown, base } : { title: p.title, content: JSON.stringify(p.doc), base }
       fetch(`/api/notes/${noteId}`, { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {})
     }
     window.addEventListener('pagehide', onHide)
@@ -145,6 +175,7 @@ export default function NotePage(props: Props) {
 
   const schedule = (next: { title: string; doc?: Doc; markdown?: string }) => {
     pending.current = next
+    setUndo(0)
     lastEdit.current = Date.now()
     setStatus('dirty')
     clearTimeout(timer.current)
@@ -159,6 +190,25 @@ export default function NotePage(props: Props) {
       await load() // first, so the editor never mounts with the pre-Markdown document
       setSource(null)
     }
+  }
+
+  const openHistory = useCallback(async () => {
+    await flushRef.current()
+    const n = await api.getNote(noteId).catch(() => null)
+    if (n) setHistory({ current: toDoc(n.content) })
+  }, [noteId])
+  const loaded = doc !== null
+  useEffect(() => {
+    if (props.showHistory && loaded) void openHistory()
+  }, [props.showHistory, loaded, openHistory])
+
+  const restored = async (version: number) => {
+    setHistory(null)
+    props.onHistoryClosed()
+    await load()
+    if (source !== null) setSource((await api.getMarkdown(noteId)).markdown)
+    setUndo(version)
+    onSaved()
   }
 
   /**
@@ -219,6 +269,7 @@ export default function NotePage(props: Props) {
         rewrite: (ed, range, text, instruction) =>
           runAi(async () => {
             const md = (await api.getMarkdown(noteId)).markdown
+            await historyApi.keep(noteId, 'ai').catch(() => {})
             ed.view.dispatch(ed.state.tr.delete(range.from, range.to))
             const out = await streamInto(ed, range.from, editSelection(titleOf(title), md, text, instruction), false)
             // the streamed plain text becomes real blocks (lists, cards, math) once complete
@@ -235,6 +286,16 @@ export default function NotePage(props: Props) {
   const links = extractWikilinks(text)
   const self = notes.find((n) => n.id === noteId)
   const folder = (self?.path ?? '').split('/').slice(0, -1).join('/')
+  const inTemplates = isTemplatePath(props.tree, self?.path ?? '')
+  const templates = templatesOf(props.tree).filter((n) => n.id !== noteId)
+  const fromTemplate = async (id: number) => ((await renderTemplate(id, titleRef.current?.value.trim() ?? '')).content ?? []) as JSONContent[]
+  // a new note: nothing in it but one empty line
+  const blank = source === null && !text.trim() && ((latestDoc.current as JSONContent | null)?.content ?? []).every((n) => n.type === 'paragraph' && !n.content?.length)
+  const startWith = async (id: number) => {
+    const blocks = await fromTemplate(id).catch(() => null)
+    const ed = editorInstance.current
+    if (blocks?.length && ed && !docText(ed.getJSON()).trim()) ed.chain().focus().insertContentAt({ from: 0, to: ed.state.doc.content.size }, blocks).run()
+  }
   const days = (d: number) => Math.ceil((d - Date.now()) / 86_400_000)
 
   return (
@@ -253,6 +314,11 @@ export default function NotePage(props: Props) {
         />
       )}
       <div className="note-top">
+        {jump && (
+          <button className="study-chip ask-back" aria-label={t('Zur Unterhaltung')} onClick={() => flush().then(props.onBackToAsk)}>
+            <Icon name="back" /> <span>{t('Zur Unterhaltung')}</span>
+          </button>
+        )}
         <Crumbs
           folder={folder}
           tree={props.tree}
@@ -277,6 +343,9 @@ export default function NotePage(props: Props) {
             <Icon name="spark" /> {t('KI')}
           </button>
         )}
+        <button className="icon-btn" title={t('Verlauf')} onClick={openHistory}>
+          <Icon name="history" />
+        </button>
         <button className={`icon-btn ${source !== null ? 'on' : ''}`} title={t('Markdown-Quelltext')} onClick={toggleSource}>
           <Icon name="code" />
         </button>
@@ -292,7 +361,29 @@ export default function NotePage(props: Props) {
           <Icon name="trash" />
         </button>
       </div>
+      {history && (
+        <History
+          noteId={noteId}
+          title={titleOf(title)}
+          current={history.current}
+          onClose={() => {
+            setHistory(null)
+            props.onHistoryClosed()
+          }}
+          onRestored={restored}
+        />
+      )}
+      {undo > 0 && (
+        <div className="hist-restored" role="status">
+          {t('Frühere Fassung wiederhergestellt.')}
+          <button className="btn small" onClick={() => historyApi.restore(noteId, undo).then(() => restored(0)).catch(() => setStatus('error'))}>{t('Rückgängig')}</button>
+          <button className="icon-btn" title={t('Ausblenden')} onClick={() => setUndo(0)}><Icon name="x" /></button>
+        </div>
+      )}
       <div className="page note-page">
+        {isDay(self?.title ?? '') && (
+          <DayNav note={self!} notes={notes} onOpenNote={(id) => flush().then(() => onOpenNote(id))} onOpenDay={(d) => flush().then(() => props.onOpenDaily(d))} />
+        )}
         <input
           ref={(el) => {
             titleRef.current = el
@@ -324,6 +415,20 @@ export default function NotePage(props: Props) {
           {self?.path && source !== null && <span className="mono">{self.path}</span>}
         </div>
 
+        {inTemplates && (
+          <p className="template-note">
+            <Icon name="note" />
+            <span>{t('Das ist eine Vorlage. {{date}}, {{time}} und {{title}} werden beim Einfügen ersetzt. Karten in Vorlagen werden nicht gelernt.')}</span>
+          </p>
+        )}
+        {blank && !inTemplates && templates.length > 0 && (
+          <div className="template-chips">
+            <span>{t('Mit Vorlage beginnen:')}</span>
+            {templates.slice(0, 8).map((n) => <button key={n.id} className="btn small" onClick={() => startWith(n.id)}>{titleOf(n.title)}</button>)}
+          </div>
+        )}
+
+        {passageGone && <p className="ask-gone">{t('Die zitierte Stelle steht so nicht mehr in dieser Notiz.')}</p>}
         {source !== null ? (
           <textarea
             className="source-editor"
@@ -347,6 +452,11 @@ export default function NotePage(props: Props) {
             onOpenNote={async (id) => {
               await flush()
               onOpenNote(id)
+            }}
+            templates={{
+              getTemplates: () => templates.map((n) => ({ id: n.id, title: titleOf(n.title) })),
+              renderTemplate: fromTemplate,
+              setUpTemplates: () => void flush().then(props.onSettings),
             }}
             onCreateSubpage={(t) => propsRef.current.onCreateSubpage(t)}
             onReady={(ed) => {

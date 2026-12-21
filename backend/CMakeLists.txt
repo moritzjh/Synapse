@@ -76,6 +76,10 @@ endif()
 add_library(synapse_core STATIC
   src/db.cpp
   src/note_store.cpp
+  src/history.cpp
+  src/mock_exam.cpp
+  src/note_templates.cpp
+  src/mock_exam_store.cpp
   src/wikilinks.cpp
   src/content.cpp
   src/fsrs.cpp
@@ -86,8 +90,12 @@ add_library(synapse_core STATIC
   src/markdown.cpp
   src/vault.cpp
   src/service.cpp
+  src/service_history.cpp
   src/mcp.cpp
   src/explain.cpp
+  src/passages.cpp
+  src/passage_index.cpp
+  src/ask.cpp
   src/settings.cpp
   src/sha256.cpp
   src/access.cpp

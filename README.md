@@ -129,10 +129,13 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 - Headings, lists, to-dos, toggles, callouts, quotes, tables, images (paste or drop), [Mermaid](https://mermaid.js.org) diagrams
 - **LaTeX** with `$…$` and `$$…$$` (KaTeX), click a formula to edit it with a live preview
 - Code blocks with syntax highlighting and automatic language detection; pasted code lands in a code block
-- **Databases** like Notion: table, board (kanban) and chart views, properties (select, status, date, number…) and **formulas** (`if(prop("Done"), "✓", dateBetween(prop("Due"), now(), "days"))`)
+- **Databases** like Notion: table, board (kanban), calendar and chart views, properties (select, status, date, number…) and **formulas** (`if(prop("Done"), "✓", dateBetween(prop("Due"), now(), "days"))`)
 - Folders, subfolders and subpages, folder pages, colours and emoji icons, clickable breadcrumbs
 - `[[Wikilinks]]` with autocomplete, hover previews and backlinks. Mentions of other notes' titles are underlined with a one-click **"link it"** suggestion
 - Every note is a `.md` file in the vault. Edit it in Obsidian or VS Code and Synapse picks it up. Raw Markdown mode built in
+
+- **History:** every note keeps its earlier versions. See what changed since then, word by word, and bring one back; that can be undone too. Synapse also keeps the text from before an AI edit, a change in another app or a big deletion
+- **Trash:** deleted notes and folders come back with their flashcards, learning progress and exams
 
 **Flashcards (RemNote-style)**, written right in your notes:
 
@@ -146,6 +149,9 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 
 - Scheduling with **FSRS-5** (the algorithm of modern Anki), keys `Space` and `1`–`4`
 - **Exams:** set a date and the notes it covers. New cards are spread over the days left and weak cards are pulled before the exam, with a predicted retention on exam day
+- **Mock exams:** a timed test across all notes of an exam, with more questions where you are unsure. Answers are hidden until
+  the end, then you compare, grade yourself (clear cases are graded for you) and see the result per note, weakest first. If you
+  like, the result updates your study plan
 - Study everything, one exam, one folder or a single note, right from the sidebar
 - **Mix-up training:** Synapse finds cards that are similar in meaning but have different answers (mitosis / meiosis, arteries / veins, TCP / UDP) and shows them side by side, so you learn to tell them apart. Cards you mix up come back sooner
 - **Explain mode** (Feynman technique): the note is hidden, you write what you remember, and the local model marks which passages you explained, which only partly and which are missing, with the key terms you left out
@@ -167,7 +173,26 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 - Providers: OpenAI, Anthropic (Claude), Google Gemini, OpenRouter, Mistral, or a local model via Ollama / LM Studio (no key needed)
 - **Your key stays safe:** it is stored encrypted (ChaCha20 + HMAC, with a machine key in `secret.key`, protected by Windows DPAPI on Windows), it is never shown again and never sent to the browser. Requests go from the Synapse backend to the provider you chose, only when you click an AI action
 
+**Ask your notes and PDFs** (page **Ask** in the sidebar)
+- Ask a question about everything, a folder, or just the notes and PDFs you pick. Synapse finds the passages that fit and opens them at the right place: in the note, or on the page of the PDF. This works without any AI, on your computer
+- With your own AI key you get a written answer that uses only these passages, with numbered citations to click. It says so when your material does not contain the answer, and you can ask follow-up questions
+- Only your question, the conversation and the passages found for it go to the provider you chose, never the whole vault. You see them before the first question is sent
+- Save an answer as a note or turn it into flashcards; both keep the links to the sources. Scanned PDFs contain no text and are marked as such
+
 <p align="center"><img src="docs/screenshots/ai-demo.gif" alt="The AI writes a card answer, explains a selected passage, adds flashcards to the note live and explains a card while studying" width="860"></p>
+
+**Daily notes**
+- **Today** in the sidebar opens the note of the day or creates it (`Journal/2026-12-21.md`, the same names as in Obsidian), with
+  arrows to the previous and next one and a calendar for any other day. The folder can be changed in the settings
+
+**Templates**
+- Every note in the `Templates` folder is a template: insert it with `/`, pick it in a new note, or use it for all daily notes.
+  `{{date}}`, `{{time}}` and `{{title}}` are filled in, also with a format as in Obsidian (`{{date:dddd, D MMMM}}`). Cards inside
+  templates are never studied. A few examples can be added in the settings
+
+**Quick switcher**
+- `Ctrl+K` (`⌘K` on a Mac, the magnifying glass on a phone) jumps to any note: type a few letters of the title, or words from the
+  text. It also starts a new note, studying, the graph and everything else, all from the keyboard
 
 **Knowledge graph (Obsidian-style)**
 - Drawn like a map: one softly shaded region per folder or per topic (found by content, whatever folder a note is in), labels beside the notes, local graph around a note, filters, groups, time-lapse
@@ -226,7 +251,8 @@ claude mcp add --transport http synapse http://127.0.0.1:8080/mcp   # desktop ap
 On a server with a password, create a key under **Settings → Devices** and send it as `Authorization: Bearer <key>`
 (`synapse mcp` on the same machine needs no key; for another server set `SYNAPSE_TOKEN`).
 
-Tools: `list_notes`, `read_note`, `search_notes` (full-text + semantic), `create_note`, `update_note`, `delete_note`,
+Tools: `list_notes`, `read_note`, `search_notes` (full-text + semantic),
+`search_passages` (the exact passages in notes and PDFs), `create_note`, `update_note`, `delete_note`,
 `list_tree`, `create_folder`, `move_note`, `get_databases`, `upsert_database_row`, `get_graph`, `list_cards`,
 `review_queue`, `review_card`, `knowledge_status`, `list_exams`, `create_exam`, `update_exam`, `delete_exam`.
 
@@ -273,7 +299,7 @@ and embeddings are verified against the Hugging Face reference implementation.
 - [x] Knowledge view: the graph coloured by how well you know each note
 - [x] Explain mode: write a note from memory, see what you missed
 - [x] Time travel: forecast of the knowledge map; mix-up training for similar cards
-- [ ] Mock exams: a timed test across all notes of an exam
+- [x] Mock exams: a timed test across all notes of an exam
 - [x] Native desktop app for Windows, macOS and Linux
 - [x] Settings page, vault switching, optional AI with your own key
 - [x] Import from Notion, Obsidian, RemNote, PDF and Markdown
@@ -285,9 +311,10 @@ and embeddings are verified against the Hugging Face reference implementation.
 - [ ] Several users on one server, each with their own notes
 - [ ] Sync between devices, directly from one to the other without a server, or through your own server
 - [ ] Offline use on the phone
-- [ ] Templates and daily notes, quick switcher, version history, calendar and board views, publishing a note as a page, canvas
+- [x] Templates and daily notes, quick switcher, version history and trash, calendar and board views
+- [ ] Publishing a note as a page, canvas
 - [ ] PDF highlights → cards, OCR for scanned PDFs
-- [ ] Ask your notes and PDFs: answers with numbered sources that open the passage (NotebookLM-style)
+- [x] Ask your notes and PDFs: answers with numbered sources that open the passage (NotebookLM-style)
 - [ ] Second brain mode: inbox, projects / areas / resources / archive, step-by-step summaries
 - [ ] AI wiki mode: the AI keeps a linked wiki up to date from your sources, for you and for other AI tools via MCP
 

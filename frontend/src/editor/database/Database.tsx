@@ -3,20 +3,14 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { uid } from '../doc'
 import { Icon } from '../../components/Icons'
+import BoardView from './Board'
+import CalendarView from './Calendar'
 import Chart from './Chart'
-import { locale, t } from '../../i18n'
+import { Tag, type Ctx, type Pop } from './ctx'
+import { t } from '../../i18n'
 import { compile, FUNCTION_NAMES } from './formula'
-import { displayValue, emptyDatabase, FILTER_OPS, newProperty, newView, numericValue, OP_LABEL, visibleRows } from './model'
+import { displayValue, emptyDatabase, FILTER_OPS, newProperty, newView, normalize, numericValue, OP_LABEL, VIEW_NAME, VIEW_TYPES, visibleRows } from './model'
 import { COLORS, TYPE_ICON, TYPE_LABEL, type Cell, type Color, type DbAttrs, type Filter, type Option, type Property, type PropType, type Row, type View } from './types'
-
-type Pop =
-  | { kind: 'prop'; prop: string }
-  | { kind: 'options'; row: string; prop: string }
-  | { kind: 'filter' }
-  | { kind: 'sort' }
-  | { kind: 'addView' }
-  | { kind: 'row'; row: string }
-  | null
 
 interface PopState {
   pop: Pop
@@ -27,7 +21,7 @@ interface PopState {
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v))
 
 function DatabaseView({ node, updateAttributes, deleteNode, editor }: ReactNodeViewProps) {
-  const db = node.attrs as DbAttrs
+  const db = useMemo(() => normalize(node.attrs), [node.attrs])
   const editable = editor.isEditable
   const [viewId, setViewId] = useState<string | undefined>(db.views[0]?.id)
   const [pop, setPop] = useState<PopState | null>(null)
@@ -56,7 +50,7 @@ function DatabaseView({ node, updateAttributes, deleteNode, editor }: ReactNodeV
     return id
   }
 
-  const open = (p: Pop, e: React.MouseEvent) => {
+  const open = (p: Pop, e: { currentTarget: EventTarget }) => {
     const box = root.current!.getBoundingClientRect()
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
     setPop({ pop: p, x: r.left - box.left, y: r.bottom - box.top + 4 })
@@ -110,7 +104,7 @@ function DatabaseView({ node, updateAttributes, deleteNode, editor }: ReactNodeV
               if (name) update((d) => void (d.views.find((x) => x.id === v.id)!.name = name))
             }}
           >
-            <span className="db-tab-icon"><Icon name={v.type} /></span>
+            <span className="db-tab-icon"><Icon name={VIEW_TYPES.includes(v.type) ? v.type : 'table'} /></span>
             {v.name}
           </button>
         ))}
@@ -135,9 +129,7 @@ function DatabaseView({ node, updateAttributes, deleteNode, editor }: ReactNodeV
         )}
       </div>
 
-      {view.type === 'table' && <TableView {...ctx} />}
-      {view.type === 'board' && <BoardView {...ctx} />}
-      {view.type === 'chart' && <ChartView {...ctx} />}
+      {view.type === 'board' ? <BoardView {...ctx} /> : view.type === 'calendar' ? <CalendarView {...ctx} /> : view.type === 'chart' ? <ChartView {...ctx} /> : <TableView {...ctx} />}
 
       {pop && (
         <div className="db-pop" style={{ left: Math.max(0, Math.min(pop.x, (root.current?.clientWidth ?? 600) - 290)), top: pop.y }}>
@@ -148,24 +140,7 @@ function DatabaseView({ node, updateAttributes, deleteNode, editor }: ReactNodeV
   )
 }
 
-interface Ctx {
-  db: DbAttrs
-  view: View
-  rows: Row[]
-  editable: boolean
-  update: (fn: (d: DbAttrs) => void) => void
-  updateView: (fn: (v: View) => void) => void
-  setCell: (row: string, prop: string, value: Cell) => void
-  addRow: (cells?: Record<string, Cell>) => string
-  open: (p: Pop, e: React.MouseEvent) => void
-  close: () => void
-}
-
 // ---- cells ------------------------------------------------------------------------
-
-function Tag({ option }: { option: Option }) {
-  return <span className={`tag c-${option.color}`}>{option.name}</span>
-}
 
 function CellView({ ctx, row, prop }: { ctx: Ctx; row: Row; prop: Property }) {
   const v = row.cells[prop.id]
@@ -316,97 +291,6 @@ function TableView(ctx: Ctx) {
   )
 }
 
-function BoardView(ctx: Ctx) {
-  const { db, view, rows, editable } = ctx
-  const groupable = db.properties.filter((p) => p.type === 'select' || p.type === 'status')
-  const group = db.properties.find((p) => p.id === view.groupBy) ?? groupable[0]
-  const [over, setOver] = useState<string | null>(null)
-  if (!group) return <div className="db-hint">{t('Für ein Board braucht die Datenbank eine Status- oder Auswahl-Eigenschaft.')}</div>
-  const title = db.properties.find((p) => p.type === 'title') ?? db.properties[0]
-  const columns: { id: string | null; option?: Option }[] = [...(group.options ?? []).map((o) => ({ id: o.id, option: o })), { id: null }]
-  const shown = db.properties.filter((p) => p.id !== title.id && p.id !== group.id)
-
-  return (
-    <>
-      {editable && groupable.length > 1 && (
-        <div className="db-config">
-          {t('Gruppieren nach')}
-          <select value={group.id} onChange={(e) => ctx.updateView((v) => void (v.groupBy = e.target.value))}>
-            {groupable.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </div>
-      )}
-      <div className="board">
-        {columns.map((col) => {
-          const items = rows.filter((r) => (r.cells[group.id] ?? null) === col.id || (col.id === null && !group.options?.some((o) => o.id === r.cells[group.id])))
-          if (col.id === null && !items.length) return null
-          const key = col.id ?? '∅'
-          return (
-            <div
-              key={key}
-              className={`board-col ${over === key ? 'over' : ''}`}
-              onDragOver={(e) => {
-                e.preventDefault()
-                setOver(key)
-              }}
-              onDragLeave={() => setOver(null)}
-              onDrop={(e) => {
-                e.preventDefault()
-                setOver(null)
-                const id = e.dataTransfer.getData('application/x-db-row')
-                if (id) ctx.setCell(id, group.id, col.id)
-              }}
-            >
-              <div className="board-head">
-                {col.option ? <Tag option={col.option} /> : <span className="tag c-gray">{t('Ohne {name}', { name: group.name })}</span>}
-                <span className="board-count">{items.length}</span>
-              </div>
-              {items.map((r) => (
-                <div
-                  key={r.id}
-                  className="board-card"
-                  draggable={editable}
-                  onDragStart={(e) => e.dataTransfer.setData('application/x-db-row', r.id)}
-                  onClick={(e) => ctx.open({ kind: 'row', row: r.id }, e)}
-                >
-                  <div className="board-card-title">{(r.cells[title.id] as string) || t('Ohne Titel')}</div>
-                  <div className="board-card-props">
-                    {shown.map((p) => {
-                      if (p.type === 'select' || p.type === 'status' || p.type === 'multi_select') {
-                        const v = r.cells[p.id]
-                        const ids = Array.isArray(v) ? v : v ? [v as string] : []
-                        return ids.map((id) => {
-                          const o = p.options?.find((x) => x.id === id)
-                          return o ? <Tag key={p.id + id} option={o} /> : null
-                        })
-                      }
-                      const text = displayValue(db, r, p)
-                      if (!text || text === '✗') return null
-                      const labelled = p.type === 'number' || p.type === 'formula' || p.type === 'text'
-                      return (
-                        <span key={p.id} className="board-prop" title={p.name}>
-                          {p.type === 'date' && <Icon name="calendar" />}
-                          {labelled && <span className="board-prop-name">{p.name}</span>}
-                          {p.type === 'date' && typeof r.cells[p.id] === 'string'
-                            ? new Date((r.cells[p.id] as string).slice(0, 10) + 'T00:00').toLocaleDateString(locale, { day: 'numeric', month: 'short' })
-                            : text}
-                        </span>
-                      )
-                    })}
-                  </div>
-                </div>
-              ))}
-              {editable && (
-                <button className="board-add" onClick={() => ctx.addRow(col.id ? { [group.id]: col.id } : {})}>{t('+ Neu')}</button>
-              )}
-            </div>
-          )
-        })}
-      </div>
-    </>
-  )
-}
-
 function ChartView(ctx: Ctx) {
   const { db, view, rows, editable } = ctx
   const cfg = view.chart ?? { kind: 'bar', x: db.properties[0].id, agg: 'count' as const }
@@ -464,7 +348,7 @@ function Popover({ state, onViewAdded, ...ctx }: Ctx & { state: Pop; onViewAdded
     case 'addView':
       return (
         <div className="pop-list">
-          {(['table', 'board', 'chart'] as const).map((type) => (
+          {VIEW_TYPES.map((type) => (
             <button
               key={type}
               onClick={() => {
@@ -474,7 +358,7 @@ function Popover({ state, onViewAdded, ...ctx }: Ctx & { state: Pop; onViewAdded
                 ctx.close()
               }}
             >
-              <Icon name={type} /> {type === 'table' ? t('Tabelle') : type === 'board' ? t('Board') : t('Grafik')}
+              <Icon name={type} /> {VIEW_NAME[type]}
             </button>
           ))}
         </div>
@@ -746,7 +630,7 @@ function RowEditor({ ctx, rowId }: { ctx: Ctx; rowId: string }) {
   )
 }
 
-/** Notion-style database block: rows + typed properties + table/board/chart views. */
+/** Notion-style database block: rows + typed properties + table/board/calendar/chart views. */
 export const Database = Node.create({
   name: 'database',
   group: 'block',

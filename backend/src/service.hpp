@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <json.hpp>
 #include <mutex>
 #include <stdexcept>
@@ -31,6 +32,22 @@ class Service {
   void set_study_options(const StudyOptions& o);
   StudyOptions study_options();
 
+  // Folders with a special meaning (note_templates.cpp). Empty = not chosen yet.
+  struct NoteOptions {
+    std::string daily_folder;
+    std::string daily_template;   // "Vorlagen/Tagesnotiz.md"
+    std::string template_folder;
+  };
+  NoteOptions note_options();
+  void set_note_options(NoteOptions o);  // cleans the names and calls on_note_options
+  std::function<void(const NoteOptions&)> on_note_options;  // saves them
+  // Opens the note of a day ("2026-12-21") or creates it: {id, created}. `lang` names the folder the first time.
+  // `time` ("14:05") is for the {{time}} of its template.
+  nlohmann::json open_daily(const std::string& date, const std::string& time, const std::string& lang);
+  std::vector<std::string> template_folders();
+  // Content of a template with its placeholders filled in: {doc}. `now` = "2026-12-21T14:05", the time where the user is.
+  nlohmann::json render_template(int64_t id, const std::string& title, const std::string& now, const std::string& lang);
+
   // notes
   nlohmann::json list_notes();
   nlohmann::json get_note(int64_t id);                  // TipTap JSON content
@@ -38,9 +55,19 @@ class Service {
   int64_t find_note(const std::string& title);          // 0 if none
   nlohmann::json create_note(const std::string& title, const std::string& content, const std::string& folder = "");
   nlohmann::json create_note_markdown(const std::string& title, const std::string& markdown, const std::string& folder = "");
-  nlohmann::json update_note(int64_t id, const std::string& title, const std::string& content);
-  nlohmann::json update_note_markdown(int64_t id, const std::string& title, const std::string& markdown);
+  nlohmann::json update_note(int64_t id, const std::string& title, const std::string& content, const SaveInfo& info = {});
+  nlohmann::json update_note_markdown(int64_t id, const std::string& title, const std::string& markdown, const SaveInfo& info = {});
   void delete_note(int64_t id);
+
+  // earlier versions and trash (service_history.cpp)
+  nlohmann::json versions(int64_t id);                   // newest first: [{id, at, reason, title, size}]
+  nlohmann::json version(int64_t id, int64_t version);   // … with its content (TipTap JSON)
+  nlohmann::json restore_version(int64_t id, int64_t version);  // the note, plus `undo`: the version before it
+  void keep_version(int64_t id, const std::string& reason);     // before something else changes the note
+  nlohmann::json trash();                                // [{key, title, folder, batch, batch_name, at}]
+  nlohmann::json trash_item(const std::string& key);     // … with its content
+  nlohmann::json restore_trash(const nlohmann::json& keys);     // {restored: [note ids], failed}
+  int purge_trash(const nlohmann::json& keys);           // for good; "all" or a list of keys
 
   // folders & subpages
   nlohmann::json tree();  // {folders: [...], folder_meta: {path: {color, icon}}, notes: [{id, title, path}]}
@@ -87,6 +114,16 @@ class Service {
   nlohmann::json update_exam(int64_t id, const nlohmann::json& body);
   void delete_exam(int64_t id);
 
+  // mock exams (mock_exam.cpp)
+  nlohmann::json list_mock_tests(int64_t exam_id);  // {available: questions, tests: [...]}
+  nlohmann::json start_mock_test(int64_t exam_id, const nlohmann::json& body);  // {questions, minutes}
+  nlohmann::json mock_test_json(int64_t id);  // solutions only once it is finished
+  void save_mock_answer(int64_t id, const nlohmann::json& body);
+  nlohmann::json finish_mock_test(int64_t id);
+  nlohmann::json grade_mock_test(int64_t id, const nlohmann::json& body);
+  nlohmann::json schedule_mock_test(int64_t id);
+  void delete_mock_test(int64_t id);
+
   nlohmann::json status();
 
   // uploads: images and PDFs
@@ -94,6 +131,9 @@ class Service {
 
  private:
   void changed(int64_t id);
+  void follow_template(int64_t id, const std::function<void()>& change);
+  void follow_folder(const std::string& from, const std::string& to);
+  MockTest mock_test_now(int64_t id);
   nlohmann::json exam_json(const Exam& e);
   void parse_exam(const nlohmann::json& body, std::string& name, int64_t& date, std::vector<int64_t>& notes);
 
@@ -101,6 +141,8 @@ class Service {
 
   NoteStore& store_;
   StudyOptions study_;
+  NoteOptions note_options_;
+  std::mutex daily_mu_;
   std::mutex study_mu_;
   SemanticIndex& semantic_;
   Vault& vault_;

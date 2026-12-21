@@ -1,9 +1,12 @@
 // Small self-contained test runner (no external framework).
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <random>
+#include <set>
 #include <string>
 #include <thread>
 #include <unistd.h>
@@ -11,11 +14,14 @@
 #include <httplib.h>
 
 #include "access.hpp"
+#include "ask.hpp"
 #include "content.hpp"
 #include "server.hpp"
 #include "explain.hpp"
 #include "fsrs.hpp"
 #include "markdown.hpp"
+#include "mock_exam.hpp"
+#include "note_templates.hpp"
 #include "service.hpp"
 #include "sha256.hpp"
 #include "secrets.hpp"
@@ -324,6 +330,253 @@ void test_vault_scopes() {
     vault.start();
     CHECK(store.get(untitled)->title.empty());
     CHECK(svc.note_markdown(untitled).find("Neuer Text") != std::string::npos);
+  }
+  fs::remove_all(dir);
+}
+// A database as version 0.3 (schema 6) left it.
+constexpr const char* kSchema6 = R"sql(
+  CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT NOT NULL, content TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL, text TEXT NOT NULL DEFAULT '');
+  CREATE TABLE wikilinks (source_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, target_title TEXT NOT NULL COLLATE NOCASE,
+    PRIMARY KEY (source_id, target_title));
+  CREATE VIRTUAL TABLE notes_fts USING fts5(title, text, content='notes', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+  CREATE TRIGGER notes_ai AFTER INSERT ON notes BEGIN INSERT INTO notes_fts(rowid, title, text) VALUES (new.id, new.title, new.text); END;
+  CREATE TRIGGER notes_ad AFTER DELETE ON notes BEGIN
+    INSERT INTO notes_fts(notes_fts, rowid, title, text) VALUES ('delete', old.id, old.title, old.text); END;
+  CREATE TRIGGER notes_au AFTER UPDATE ON notes BEGIN
+    INSERT INTO notes_fts(notes_fts, rowid, title, text) VALUES ('delete', old.id, old.title, old.text);
+    INSERT INTO notes_fts(rowid, title, text) VALUES (new.id, new.title, new.text); END;
+  CREATE TABLE embeddings (note_id INTEGER PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE, model TEXT NOT NULL, version INTEGER NOT NULL, vec BLOB NOT NULL);
+  CREATE TABLE semantic_links (a INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, b INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    score REAL NOT NULL, PRIMARY KEY (a, b));
+  CREATE TABLE cards (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, key TEXT NOT NULL, kind TEXT NOT NULL,
+    front TEXT NOT NULL, data TEXT NOT NULL, position INTEGER NOT NULL, created_at INTEGER NOT NULL, state INTEGER NOT NULL DEFAULT 0,
+    stability REAL NOT NULL DEFAULT 0, difficulty REAL NOT NULL DEFAULT 0, due INTEGER NOT NULL DEFAULT 0, last_review INTEGER NOT NULL DEFAULT 0,
+    reps INTEGER NOT NULL DEFAULT 0, lapses INTEGER NOT NULL DEFAULT 0, UNIQUE (note_id, key));
+  CREATE TABLE review_log (id INTEGER PRIMARY KEY, card_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE, ts INTEGER NOT NULL,
+    rating INTEGER NOT NULL, state_before INTEGER NOT NULL);
+  CREATE TABLE exams (id INTEGER PRIMARY KEY, name TEXT NOT NULL, date INTEGER NOT NULL, created_at INTEGER NOT NULL);
+  CREATE TABLE exam_notes (exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE, note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    PRIMARY KEY (exam_id, note_id));
+  CREATE TABLE vault_files (note_id INTEGER PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE, path TEXT NOT NULL UNIQUE, hash TEXT NOT NULL, mtime INTEGER NOT NULL);
+  CREATE TABLE folder_meta (path TEXT PRIMARY KEY, color TEXT NOT NULL DEFAULT '', icon TEXT NOT NULL DEFAULT '');
+  CREATE TABLE explain_attempts (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, ts INTEGER NOT NULL, score REAL NOT NULL);
+  CREATE TABLE card_embeddings (card_id INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE, model TEXT NOT NULL, text TEXT NOT NULL, vec BLOB NOT NULL);
+  INSERT INTO notes(id, title, content, created_at, updated_at, text) VALUES (3, 'Zelle', 'Kern >> Steuerzentrale', 1000, 2000, 'Kern >> Steuerzentrale'),
+    (4, 'Mitose', 'Phasen', 1000, 2000, 'Phasen');
+  INSERT INTO cards(id, note_id, key, kind, front, data, position, created_at, state, stability, reps) VALUES (7, 3, 'k', 'basic', 'Kern', '{}', 0, 1000, 2, 3.5, 1);
+  INSERT INTO review_log(card_id, ts, rating, state_before) VALUES (7, 1500, 3, 0);
+  INSERT INTO exams VALUES (1, 'Bio', 99, 1000);
+  INSERT INTO exam_notes VALUES (1, 3);
+  INSERT INTO folder_meta VALUES ('Bio', 'green', '');
+  PRAGMA user_version = 6;
+)sql";
+
+void test_history() {
+  namespace fs = std::filesystem;
+  fs::path dir = fs::temp_directory_path() / ("synapse-history-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  auto count = [](const std::vector<Change>& c, const std::string& kind, const std::string& op) {
+    return std::count_if(c.begin(), c.end(), [&](const Change& x) { return x.kind == kind && x.op == op; });
+  };
+  {
+    // an existing database: everything stays, notes and exams get ids, the change log starts with all of it
+    { Db old((dir / "old.db").string()); old.exec(kSchema6); }
+    std::string uid;
+    {
+      NoteStore s((dir / "old.db").string());
+      CHECK(s.list().size() == 2 && s.get(3)->content == "Kern >> Steuerzentrale" && s.get(3)->updated_at == 2000);
+      CHECK(s.note_cards(3).size() == 1 && s.note_cards(3)[0].sched.reps == 1);
+      CHECK(s.search("Steuerz", 5).size() == 1);
+      uid = s.uid(3);
+      CHECK(uid.size() == 32 && s.uid(4).size() == 32 && uid != s.uid(4));
+      auto c = s.changes(0);
+      CHECK(count(c, "note", "put") == 2 && count(c, "exam", "put") == 1 && count(c, "card", "put") == 1 && count(c, "folder_meta", "put") == 1);
+      CHECK(s.list_exams().size() == 1 && s.list_exams()[0].note_ids.size() == 1);
+    }
+    const auto before = [&] { NoteStore s((dir / "old.db").string()); return std::pair{s.uid(3), s.changes(0).size()}; }();
+    CHECK(before.first == uid && before.second == 5);  // the second start changes nothing
+  }
+
+  NoteStore store((dir / "t.db").string());
+  SemanticIndex semantic(store, nullptr);
+  Vault vault(store, dir / "vault", [](int64_t) {}, [](int64_t) {});
+  Service svc(store, semantic, vault);
+  auto text = [&](int64_t id) { return svc.note_markdown(id); };
+  auto wait = [] { std::this_thread::sleep_for(std::chrono::milliseconds(3)); };  // versions have different times
+  const std::string page(900, 'x');
+
+  const int64_t id = svc.create_note_markdown("Zelle", "Eins", "Bio")["id"];
+  const std::string uid = store.uid(id);
+  // edits shortly after another are one step, not one version each
+  for (int i = 0; i < 20; i++) svc.update_note_markdown(id, "Zelle", "Eins" + std::string(i, 'a'));
+  CHECK(store.versions(id).empty());
+  svc.update_note_markdown(id, "Zelle", page);
+  wait();
+  svc.update_note_markdown(id, "Zelle", "Rest");  // a large deletion
+  CHECK(store.versions(id).size() == 1 && store.versions(id)[0].reason == "removed");
+  CHECK(svc.version(id, store.versions(id)[0].id)["content"].get<std::string>().find(page) != std::string::npos);
+  // … also bit by bit
+  svc.update_note_markdown(id, "Zelle", page + "y");
+  wait();
+  for (size_t n = 880; n > 100; n -= 60) svc.update_note_markdown(id, "Zelle", page.substr(0, n));
+  bool found = false;
+  for (const auto& v : store.versions(id)) found |= svc.version(id, v.id)["content"].get<std::string>().find(page + "y") != std::string::npos;
+  CHECK(found);
+
+  // restoring keeps what was there, and can be undone
+  svc.update_note_markdown(id, "Zelle", "Vor dem Zurückholen");
+  wait();
+  int64_t wanted = 0;
+  for (const auto& v : store.versions(id))
+    if (svc.version(id, v.id)["content"].get<std::string>().find(page + "y") != std::string::npos) wanted = v.id;
+  const int64_t undo = svc.restore_version(id, wanted)["undo"];
+  CHECK(text(id).find(page + "y") == 0 && undo > 0);
+  svc.restore_version(id, undo);
+  CHECK(text(id).find("Vor dem Zurückholen") == 0);
+
+  // written elsewhere since the editor loaded the note
+  size_t had = store.versions(id).size();
+  svc.update_note_markdown(id, "Zelle", "Vom Handy", {"ai", true});
+  CHECK(store.versions(id).size() == had);  // that text was kept already by restoring it
+  svc.update_note(id, "Zelle", "Vom Rechner", {"edit", false, 5});
+  CHECK(store.versions(id).size() == had + 1);
+  // an edit in another app
+  svc.update_note_markdown(id, "Zelle", "Hier geschrieben");
+  wait();
+  std::this_thread::sleep_for(std::chrono::milliseconds(1100));  // mtime granularity
+  std::ofstream(dir / "vault/Bio/Zelle.md", std::ios::app) << "\n\nDort geschrieben\n";
+  vault.scan();
+  CHECK(text(id).find("Dort") != std::string::npos);
+  CHECK(store.versions(id)[0].reason == "file" && store.uid(id) == uid);
+  // nothing of all this shows up in the file
+  std::ifstream file(dir / "vault/Bio/Zelle.md");
+  std::string raw((std::istreambuf_iterator<char>(file)), {});
+  CHECK(raw.find(uid) == std::string::npos);
+
+  // large texts share what is the same
+  std::string book;
+  for (int i = 0; i < 4000; i++) book += "Absatz " + std::to_string(i * 7919) + " mit etwas Text.\n\n";
+  const int64_t big = svc.create_note_markdown("Buch", book)["id"];
+  store.keep_version(big, "import");
+  const int64_t one = store.history_bytes();
+  for (int i = 0; i < 10; i++) {
+    svc.update_note_markdown(big, "Buch", "Neu " + std::to_string(i) + "\n\n" + book);
+    store.keep_version(big, "import");
+  }
+  CHECK(store.versions(big).size() == 11);
+  CHECK(store.history_bytes() < one * 13 / 10);
+  CHECK(json::parse(svc.version(big, store.versions(big).back().id)["content"].get<std::string>()) == markdown_to_doc(book));
+
+  // older versions are thinned out; the size limit leaves at least the latest one of every note
+  const int64_t day = 86'400'000;
+  store.prune_history(now_ms() + 2 * day, History::kMaxBytes);
+  CHECK(store.versions(big).size() == 11);  // kept for a reason: a week
+  store.prune_history(now_ms() + 10 * day, History::kMaxBytes);
+  CHECK(store.versions(big).size() <= 2 && !store.versions(big).empty());
+  CHECK(svc.version(big, store.versions(big)[0].id)["content"].get<std::string>().find("Neu 9") != std::string::npos);
+  store.prune_history(now_ms(), 1);
+  CHECK(store.versions(big).size() == 1 && store.versions(id).size() == 1);
+
+  // cards: progress survives removing the question and deleting the note
+  const int64_t kern = svc.create_note_markdown("Kern", "DNA >> Erbgut\n\nHülle >> Schutz", "Bio")["id"];
+  const int64_t card = store.note_cards(kern)[0].id;
+  svc.review_card(card, 3);
+  const auto due = store.note_cards(kern)[0].sched.due;
+  svc.update_note_markdown(kern, "Kern", "Hülle >> Schutz");
+  CHECK(store.note_cards(kern).size() == 1);
+  svc.update_note_markdown(kern, "Kern", "DNA >> Erbgut\n\nHülle >> Schutz");
+  CHECK(store.note_cards(kern)[0].sched.due == due && svc.review_stats({})["reviewed_today"] == 1);
+  const int64_t exam = svc.create_exam({{"name", "Bio"}, {"date", "2099-01-01"}, {"note_ids", {kern}}})["id"];
+
+  // deleting and restoring: same note, progress, exam and front matter
+  const std::string kern_uid = store.uid(kern);
+  {
+    std::ifstream in(dir / "vault/Bio/Kern.md");
+    std::string t((std::istreambuf_iterator<char>(in)), {});
+    in.close();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+    std::ofstream(dir / "vault/Bio/Kern.md") << "---\ntags: [bio]\n" + t.substr(4);
+    vault.scan();
+  }
+  const int64_t seq = store.changes(0, 100000).back().seq;
+  svc.delete_note(kern);
+  CHECK(count(store.changes(seq), "note", "delete") == 1);
+  json trash = svc.trash();
+  CHECK(trash.size() == 1 && trash[0]["key"] == kern_uid && trash[0]["folder"] == "Bio");
+  CHECK(svc.trash_item(kern_uid)["content"].get<std::string>().find("Erbgut") != std::string::npos);
+  json back = svc.restore_trash({kern_uid});
+  CHECK(back["failed"] == 0 && back["restored"].size() == 1 && svc.trash().empty());
+  const int64_t again = back["restored"][0];
+  CHECK(store.uid(again) == kern_uid && store.note_cards(again)[0].sched.due == due);
+  CHECK(svc.get_exam(exam)["notes"].size() == 1);
+  {
+    std::ifstream in(dir / "vault/Bio/Kern.md");
+    std::string t((std::istreambuf_iterator<char>(in)), {});
+    CHECK(t.find("tags: [bio]") != std::string::npos);
+    CHECK(!fs::exists(dir / "vault/.trash/Bio/Kern.md"));
+  }
+
+  // a folder goes and comes back as a whole; the log knows moves
+  svc.rename_folder("Bio", "Uni");
+  svc.delete_folder("Uni");
+  CHECK(svc.trash().size() == 2 && svc.trash()[0]["batch_name"] == "Uni");
+  auto log = store.changes(seq);
+  CHECK(count(log, "folder", "move") == 1 && count(log, "folder", "delete") == 1);
+  for (size_t i = 1; i < log.size(); i++) CHECK(log[i].seq > log[i - 1].seq);
+  json keys = json::array();
+  for (const auto& t : svc.trash()) keys.push_back(t["key"]);
+  CHECK(svc.restore_trash(keys)["restored"].size() == 2);
+  CHECK(fs::exists(dir / "vault/Uni/Zelle.md") && fs::exists(dir / "vault/Uni/Kern.md"));
+
+  // a file moved out of .trash by hand is the same note again
+  const int64_t kern2 = svc.find_note("Kern");
+  svc.delete_note(kern2);
+  svc.create_note_markdown("Ganz anders", "belegt die Nummer neu");
+  fs::rename(dir / "vault/.trash/Uni/Kern.md", dir / "vault/Kern.md");
+  vault.scan();
+  CHECK(store.uid(svc.find_note("Kern")) == kern_uid && svc.trash().empty());
+  CHECK(svc.find_note("Ganz anders") != 0);
+
+  // board and calendar views survive Markdown and row changes from MCP; other apps see a table
+  const std::string views = R"([{"id":"v1","name":"Board","type":"board","filters":[],"groupBy":"s"},{"id":"v2","name":"Kalender","type":"calendar","filters":[],"dateBy":"d"}])";
+  json db = {{"type", "database"}, {"attrs", {{"id", "db"}, {"title", "Aufgaben"}, {"properties", json::parse(R"([{"id":"t","name":"Aufgabe","type":"title"},
+    {"id":"s","name":"Status","type":"status","options":[{"id":"o","name":"Offen","color":"gray"}]},{"id":"d","name":"Fällig","type":"date"}])")},
+    {"rows", json::parse(R"([{"id":"r","cells":{"t":"Lesen","s":"o","d":"2026-02-14"}}])")}, {"views", json::parse(views)}}}};
+  const int64_t plan = svc.create_note("Plan", doc({db}).dump())["id"];
+  svc.upsert_database_row(plan, "db", "r", {{"Status", "Fertig"}, {"Fällig", "2026-02-20"}});
+  svc.update_note_markdown(plan, "Plan", text(plan));
+  CHECK(json::parse(store.get(plan)->content)["content"][0]["attrs"]["views"] == json::parse(views));
+  CHECK(text(plan).find("| Lesen | Fertig | 2026-02-20 |") != std::string::npos);
+  json seen = svc.databases(plan)[0]["views"];
+  CHECK(seen.size() == 2 && seen[0]["by"] == "Status" && seen[1]["by"] == "Fällig" && seen[1]["type"] == "calendar");
+
+  // a block that another program broke does not keep the rest of the note from being read
+  const std::string broken = R"(Text davor
+
+<!-- synapse-db {"id":"b","title":7,"properties":[null,{"id":"t","type":"title"},{"id":"s","type":"select","options":[1]}],"rows":[3,{"id":"r","cells":{"t":5,"s":{"a":1}}},{"id":"q"}],"views":[{"id":"v","type":4}]} -->)";
+  svc.update_note_markdown(plan, "Plan", broken);
+  CHECK(text(plan).find("Text davor") != std::string::npos && svc.databases(plan)[0]["rows"].size() == 2);
+  svc.update_note_markdown(plan, "Plan", "Text davor\n\n<!-- synapse-db [1] -->");
+  CHECK(svc.databases(plan).empty() && text(plan).find("synapse-db [1]") != std::string::npos);  // no database at all: stays visible
+
+  // only files that are in .trash can be named
+  std::ofstream(dir / "vault/.trash/Alt.md") << "Von früher\n";
+  std::ofstream(dir / "geheim.md") << "geheim\n";
+  CHECK(svc.trash().size() == 1);
+  for (const char* key : {"../geheim.md", ".trash/../../geheim.md", "Kern.md", "", "/etc/passwd"}) {
+    CHECK(svc.restore_trash({key})["failed"] == 1);
+    CHECK(svc.purge_trash({key}) == 0);
+  }
+  CHECK(svc.restore_trash({".trash/Alt.md"})["restored"].size() == 1);
+  CHECK(text(svc.find_note("Alt")).find("Von früher") == 0);
+  svc.delete_note(svc.find_note("Alt"));
+  CHECK(svc.purge_trash("all") == 1 && svc.trash().empty() && !fs::exists(dir / "vault/.trash/Alt.md"));
+  for (json bad : {json(), json("x"), json::array(), json::array({1}), json::object()}) {
+    bool threw = false;
+    try { svc.restore_trash(bad); } catch (const ServiceError&) { threw = true; }
+    CHECK(threw);
   }
   fs::remove_all(dir);
 }
@@ -716,9 +969,383 @@ static void test_headers() {
   fs::remove_all(dir);
 }
 
+static void test_mock_exams() {
+  namespace fs = std::filesystem;
+  using mock_exam::check;
+  // grading by comparison
+  CHECK(check("basic", {{"back", "Die Mitochondrien"}}, "mitochondrien.") == 2);
+  CHECK(check("basic", {{"back", "ÄTHER"}}, "äther") == 2);
+  CHECK(check("basic", {{"back", "3.14"}}, "3,14") == 2);
+  CHECK(!check("basic", {{"back", "-5"}}, "5"));  // the user decides
+  CHECK(!check("basic", {{"back", "x"}}, "  "));
+  CHECK(!check("basic", {{"back", "x"}}, json::array({"x"})));
+  const json cloze = {{"segments", {{{"text", "Die "}}, {{"cloze", "A"}}, {{"text", " und "}}, {{"cloze", "[[B|C]]"}}}}};
+  CHECK(check("cloze", cloze, {"a", "c"}) == 2 && check("cloze", cloze, {"a", ""}) == 1 && check("cloze", cloze, {"x", "y"}) == 0);
+  CHECK(!check("cloze", cloze, {"", ""}) && !check("cloze", cloze, "a"));
+  const json list = {{"items", {"Prophase", "Metaphase"}}};
+  CHECK(check("list", list, "- metaphase\n2. Prophase") == 2 && check("list", list, "Prophase") == 1 && !check("list", list, "?"));
+  CHECK(!check("occlusion", {{"masks", {{{"id", "a"}}}}}, {"x"}));  // no label to compare with
+  CHECK(mock_exam::without_answer("cloze", cloze).dump().find('A') == std::string::npos);
+
+  // spread over the notes, weak cards more often, never both directions of one line
+  std::mt19937 rng{7};
+  std::vector<Card> cards;
+  const int64_t now = 1'700'000'000'000;
+  for (int i = 0; i < 60; ++i) {
+    Card c{i + 1, i < 50 ? 1 : i < 55 ? 2 : 3, "", "basic", "f" + std::to_string(i), {{"back", "b"}}, {}};
+    c.sched.state = fsrs::State::Review;
+    c.sched.last_review = now - 86'400'000;
+    c.sched.stability = i % 2 ? 1000 : 0.05;  // even = weak
+    cards.push_back(c);
+  }
+  cards.push_back({100, 3, "", "reverse", "b", {{"back", "f59"}}, {}});
+  CHECK(mock_exam::question_count(cards) == 60);
+  int weak = 0, strong = 0;
+  for (int run = 0; run < 50; ++run) {
+    std::set<int64_t> notes, ids;
+    for (const auto& c : mock_exam::draw(cards, 10, now, rng)) {
+      notes.insert(c.note_id);
+      ids.insert(c.id);
+      (c.id % 2 ? weak : strong)++;
+    }
+    CHECK(ids.size() == 10 && notes.size() == 3);
+    CHECK(!(ids.count(60) && ids.count(100)));
+  }
+  CHECK(weak > strong && strong > 20);
+  CHECK(mock_exam::draw(cards, 200, now, rng).size() == 60);
+  CHECK(mock_exam::draw({}, 5, now, rng).empty());
+
+  // a whole test
+  const fs::path dir = fs::temp_directory_path() / ("synapse-mock-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  {
+    NoteStore store((dir / "t.db").string());
+    SemanticIndex semantic(store, nullptr);
+    Vault vault(store, dir / "vault", [](int64_t) {}, [](int64_t) {});
+    Service svc(store, semantic, vault);
+    auto status = [](auto&& f) {
+      try {
+        f();
+      } catch (const ServiceError& e) {
+        return e.status;
+      }
+      return 200;
+    };
+    const int64_t a = svc.create_note_markdown("Bio", "Frage eins >> GEHEIM1\n\nFrage zwei >> GEHEIM2")["id"];
+    const int64_t b = svc.create_note_markdown("Leer", "nichts")["id"];
+    const int64_t empty = svc.create_exam({{"name", "E"}, {"date", "2099-01-01"}, {"note_ids", {b}}})["id"];
+    CHECK(status([&] { svc.start_mock_test(empty, json::object()); }) == 409);
+    const int64_t exam = svc.create_exam({{"name", "K"}, {"date", "2099-01-01"}, {"note_ids", {a, b}}})["id"];
+    for (json bad : {json{{"questions", 0}}, json{{"questions", "5"}}, json{{"minutes", 1e300}}, json{{"minutes", -1}}, json{{"questions", 9999}}})
+      CHECK(status([&] { svc.start_mock_test(exam, bad); }) == 400);
+    CHECK(status([&] { svc.start_mock_test(999, json::object()); }) == 404);
+
+    json t = svc.start_mock_test(exam, {{"questions", 20}, {"minutes", 5}});
+    const int64_t id = t["id"];
+    CHECK(t["items"].size() == 2 && t["remaining_ms"].get<int64_t>() > 290'000);
+    CHECK(t.dump().find("GEHEIM") == std::string::npos && t.dump().find("Bio") == std::string::npos);
+    CHECK(status([&] { svc.start_mock_test(exam, json::object()); }) == 409);  // one at a time
+    CHECK(status([&] { svc.grade_mock_test(id, {{"grades", json::array()}}); }) == 409);
+    const int one = t["items"][0]["front"] == "Frage eins" ? 0 : 1;
+    svc.save_mock_answer(id, {{"position", one}, {"answer", "geheim1"}});
+    CHECK(status([&] { svc.save_mock_answer(id, {{"position", 7}, {"answer", "x"}}); }) == 404);
+    CHECK(status([&] { svc.save_mock_answer(id, {{"position", 0}, {"answer", {1}}}); }) == 400);
+    CHECK(status([&] { svc.save_mock_answer(id, {{"position", 0}, {"answer", std::string(30'000, 'x')}}); }) == 400);
+
+    t = svc.finish_mock_test(id);
+    CHECK(t["items"][one]["grade"] == 2 && t["items"][one]["automatic"] == true && t["items"][1 - one]["grade"].is_null());
+    CHECK(t["score"].is_null() && t.dump().find("GEHEIM2") != std::string::npos);
+    CHECK(status([&] { svc.save_mock_answer(id, {{"position", 0}, {"answer", "x"}}); }) == 409);
+    CHECK(status([&] { svc.schedule_mock_test(id); }) == 409);  // not graded yet
+    CHECK(status([&] { svc.grade_mock_test(id, {{"grades", {{{"position", 0}, {"grade", 3}}}}}); }) == 400);
+    json s = svc.grade_mock_test(id, {{"grades", {{{"position", 1 - one}, {"grade", 1}}}}});
+    CHECK(s["score"] == 0.75);
+    CHECK(svc.review_stats({})["reviewed_today"] == 0);  // results alone change nothing
+    json used = svc.schedule_mock_test(id);
+    CHECK(used["updated"] == 2 && svc.review_stats({})["reviewed_today"] == 2);
+    CHECK(status([&] { svc.schedule_mock_test(id); }) == 409);  // once
+
+    CHECK(svc.mock_test_json(id)["can_schedule"] == false);
+
+    // a test whose time ran out while the browser was closed is over, with the answers it had
+    const auto late = store.create_mock_test(exam, now_ms() - 100'000, now_ms() - 60'000, store.cards_in({exam, ""}));
+    CHECK(svc.mock_test_json(*late)["finished_at"].is_number());
+    const auto old = store.create_mock_test(exam, now_ms() - 3 * 86'400'000, 0, store.cards_in({exam, ""}));
+    store.finish_mock_test(*old, now_ms() - 2 * 86'400'000, [](auto&&...) { return std::optional<int>(2); });
+    CHECK(status([&] { svc.schedule_mock_test(*old); }) == 409);  // says nothing about today
+    svc.delete_mock_test(*old);
+    svc.delete_note(a);  // results outlive the note
+    CHECK(svc.mock_test_json(id)["items"][0]["note_exists"] == false);
+    json all = svc.list_mock_tests(exam);
+    CHECK(all["available"] == 0 && all["tests"].size() == 2 && all["tests"][0]["score"] == 0.75);
+    svc.delete_exam(exam);
+    CHECK(status([&] { svc.mock_test_json(id); }) == 404);
+  }
+  fs::remove_all(dir);
+}
+
+static void test_daily_notes() {
+  namespace fs = std::filesystem;
+  CHECK(Day::parse("2024-02-29") && Day::parse("2026-12-21")->iso() == "2026-12-21");
+  for (const char* bad : {"2026-02-29", "2026-13-01", "2026-1-1", "0000-01-01", "2026-12-2x", "../../../..", ""}) CHECK(!Day::parse(bad));
+  const fs::path dir = fs::temp_directory_path() / ("synapse-daily-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  {
+    NoteStore store((dir / "t.db").string());
+    SemanticIndex semantic(store, nullptr);
+    Vault vault(store, dir / "vault", [](int64_t) {}, [](int64_t) {});
+    Service svc(store, semantic, vault);
+    int saved = 0;
+    svc.on_note_options = [&](const Service::NoteOptions&) { ++saved; };
+
+    // two devices at the same moment, in different languages: one note
+    std::set<int64_t> ids;
+    std::mutex mu;
+    std::vector<std::thread> devices;
+    for (int i = 0; i < 8; ++i)
+      devices.emplace_back([&, i] {
+        const int64_t id = svc.open_daily("2026-12-21", "10:00", i % 2 ? "de" : "en")["id"];
+        std::lock_guard lock(mu);
+        ids.insert(id);
+      });
+    for (auto& t : devices) t.join();
+    const std::string folder = svc.note_options().daily_folder;
+    CHECK(ids.size() == 1 && saved == 1 && store.list().size() == 1);
+    CHECK((folder == "Tagebuch" || folder == "Journal") && fs::exists(dir / "vault" / folder / "2026-12-21.md"));
+
+    // the folder follows a rename, and an old note is found in another folder
+    svc.rename_folder(folder, "Mein Leben");
+    CHECK(svc.note_options().daily_folder == "Mein Leben");
+    CHECK(svc.open_daily("2026-12-21", "10:00", "de")["created"] == false);
+    svc.set_note_options({"../Neu/./Tage", "", ""});
+    CHECK(svc.note_options().daily_folder == "Neu/Tage");
+    CHECK(svc.open_daily("2026-12-21", "10:00", "de")["created"] == false);
+    CHECK(svc.open_daily("2026-12-22", "10:00", "de")["created"] == true && fs::exists(dir / "vault/Neu/Tage/2026-12-22.md"));
+
+    // a file another app has just written is opened, not duplicated
+    std::ofstream(dir / "vault/Neu/Tage/2026-12-23.md") << "aus Obsidian\n";
+    json other = svc.open_daily("2026-12-23", "10:00", "de");
+    CHECK(other["created"] == false && svc.note_markdown(other["id"]).find("aus Obsidian") == 0);
+    try {
+      svc.open_daily("2026-02-30", "10:00", "de");
+      CHECK(false);
+    } catch (const ServiceError& e) {
+      CHECK(e.status == 400);
+    }
+  }
+  fs::remove_all(dir);
+}
+
+static void test_templates() {
+  namespace fs = std::filesystem;
+  const TemplateValues v{"Zelle", *Day::parse("2026-12-31"), 14, 5, true};
+  CHECK(fill_template("{{title}} {{date}} {{ Time }}", v) == "Zelle 2026-12-31 14:05");
+  CHECK(fill_template("{{date:dddd, D. MMMM YYYY}} {{time:H [Uhr] mm}}", v) == "Donnerstag, 31. Dezember 2026 14 Uhr 05");
+  CHECK(fill_template("{{yesterday}} {{tomorrow:DD.MM.YY}}", v) == "2026-12-30 01.01.27");
+  CHECK(fill_template("{{date:MMM Do, h:mm A}}", {"", v.day, 14, 5, false}) == "Dec 31st, 2:05 PM");
+  CHECK(fill_template("Die {{Zelle}} am {{date", v) == "Die {{Zelle}} am {{date");  // gaps stay gaps
+  CHECK(fill_template("{{title}}", {"a {{b}} {{{{c", v.day}) == "a {b} {c");
+  CHECK(fill_template_doc(doc({para("{{title}}")}), {"", v.day})["content"][0]["content"].empty());
+
+  const fs::path dir = fs::temp_directory_path() / ("synapse-templates-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  {
+    NoteStore store((dir / "t.db").string());
+    SemanticIndex semantic(store, nullptr);
+    Vault vault(store, dir / "vault", [](int64_t) {}, [](int64_t) {});
+    Service svc(store, semantic, vault);
+    svc.set_note_options({});
+    const int64_t tpl = svc.create_note_markdown("Tag", "# {{date}}\n\nDie {{Zelle}} >> lebt\n\nGelernt: {{title}}", "Vorlagen")["id"];
+    const int64_t real = svc.create_note_markdown("Echt", "a >> b", "Uni")["id"];
+    const int64_t exam = svc.create_exam({{"name", "K"}, {"date", "2099-01-01"}, {"note_ids", {tpl, real}}})["id"];
+
+    // nothing of a template is studied, counted or asked
+    CHECK(svc.review_queue({}).size() == 1 && svc.review_stats({})["total"] == 1 && svc.review_stats({0, "Vorlagen"})["total"] == 0);
+    CHECK(svc.note_cards(tpl).empty() && svc.mastery().size() == 1 && svc.get_exam(exam)["progress"]["cards"] == 1);
+    CHECK(svc.list_mock_tests(exam)["available"] == 1);
+
+    // renaming template or folder keeps both working
+    svc.set_note_options({"", "Vorlagen/Tag.md", ""});
+    svc.update_note(tpl, "Mein Tag", store.get(tpl)->content);
+    CHECK(svc.note_options().daily_template == "Vorlagen/Mein Tag.md");
+    svc.rename_folder("Vorlagen", "Muster");
+    CHECK(svc.note_options().daily_template == "Muster/Mein Tag.md" && svc.template_folders() == std::vector<std::string>{"Muster"});
+    CHECK(svc.review_stats({})["total"] == 1);
+
+    const int64_t day = svc.open_daily("2026-12-21", "09:30", "de")["id"];
+    const std::string md = svc.note_markdown(day);
+    CHECK(md.find("# 2026-12-21") == 0 && md.find("Gelernt: 2026-12-21") != std::string::npos);
+    CHECK(svc.note_cards(day).size() == 1);  // only the real gap
+    svc.delete_note(tpl);  // no template any more: an empty note, not an error
+    CHECK(svc.note_markdown(svc.open_daily("2026-12-22", "09:30", "de")["id"]).empty());
+    for (const char* now : {"", "2026-12-21", "2026-12-21T25:00", "2026-12-21T1x:00", "2026-02-30T10:00"}) {
+      int status = 200;
+      try {
+        svc.render_template(real, "", now, "de");
+      } catch (const ServiceError& e) {
+        status = e.status;
+      }
+      CHECK(status == 400);
+    }
+    // moved out of the folder, its cards count again
+    const int64_t other = svc.create_note_markdown("X", "q >> a", "Muster")["id"];
+    CHECK(svc.note_cards(other).empty());
+    svc.move_note(other, "Uni");
+    CHECK(svc.note_cards(other).size() == 1);
+  }
+  fs::remove_all(dir);
+}
+
+static void test_passages() {
+  // splitting: headings, a question stays with its answers, syntax is gone, long text is cut between sentences
+  const std::string long_text = [] {
+    std::string s;
+    for (int i = 0; i < 80; i++) s += "Satz Nummer " + std::to_string(i) + " über Öl und Wärme. ";
+    return s;
+  }();
+  auto ps = split_note(markdown_to_doc("Vorwort zur [[Zelle|Zellbiologie]].\n\n# Kern\n\nDie {{Hülle}} schützt.\n\n## Aufgaben >>\n\nWas macht er? >>\n\n- DNA lagern\n- Gene steuern\n\n# Lang\n\n" + long_text));
+  CHECK(ps.size() >= 5);
+  CHECK(ps[0].heading.empty() && ps[0].text == "Vorwort zur Zellbiologie.");
+  CHECK(ps[1].heading == "Kern" && ps[1].text == "Die Hülle schützt." && ps[1].anchor == "Die {{Hülle}} schützt.");
+  CHECK(ps[2].path == "Kern › Aufgaben" && ps[2].text == "Was macht er?\n- DNA lagern\n- Gene steuern");
+  for (size_t i = 3; i < ps.size(); i++) {
+    CHECK(ps[i].heading == "Lang" && ps[i].text.size() <= 1400 && ps[i].text.back() == '.');
+    json(ps[i].text + ps[i].anchor).dump();  // throws if a character was cut in half
+  }
+  std::string umlauts;
+  for (int i = 0; i < 5000; i++) umlauts += "ü";
+  for (const auto& p : split_page(umlauts, 3)) CHECK(p.page == 3 && !json(p.text + p.anchor).dump().empty());
+  CHECK(split_note(json::object()).empty() && split_note(markdown_to_doc("")).empty() && split_page("", 1).empty());
+  auto pdfs = linked_pdfs(markdown_to_doc("[Skript](/uploads/a%20b.pdf#page=2) [x](https://example.com/c.pdf) [y](/uploads/../d.pdf)"));
+  CHECK(pdfs.size() == 1 && pdfs[0].first == "a b.pdf" && pdfs[0].second == "Skript");
+  auto terms = query_terms("Was ist die „Hülle“ des Kerns – und warum?");
+  CHECK(terms.size() == 2 && terms[0] == "hülle" && terms[1] == "kerns");
+  CHECK(query_terms("\" OR * NEAR(").size() <= 2 && !query_terms("Was ist das?").empty() && query_terms("?!").empty());
+  CHECK(term_stem("kerns") == "kern" && term_stem("dna") == "dna");
+}
+
+static void test_ask() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-ask-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  auto wait = [](auto&& done) {
+    for (int i = 0; i < 100 && !done(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CHECK(done());
+  };
+  auto status_of = [](auto&& f) {
+    try {
+      f();
+    } catch (const ServiceError& e) {
+      return e.status;
+    }
+    return 200;
+  };
+  std::ofstream(dir / "t.sources.db") << "this is not a database, it has to be built again";
+  int64_t chat = 0;
+  for (int run = 0; run < 2; run++) {
+    NoteStore store((dir / "t.db").string());
+    SemanticIndex semantic(store, nullptr);
+    PassageIndex index(store, semantic, (dir / "t.sources.db").string(), dir / "vault" / "attachments");
+    semantic.set_listener([&](int64_t id) { index.note_changed(id); }, [&](int64_t id) { index.note_removed(id); });
+    Vault vault(store, dir / "vault", [](int64_t) {}, [](int64_t) {});
+    Service svc(store, semantic, vault);
+    Ask ask(store, index, semantic, (dir / "t.chats.db").string());
+    McpServer mcp(svc);
+    ask.add_tools(mcp);
+    auto idle = [&] { return index.pending().notes == 0; };
+    auto find = [&](json body) { return ask.search(body)["passages"]; };
+    if (run == 0) {
+      int64_t cell = svc.create_note_markdown("Zelle", "# Zellkern\n\nDer Zellkern speichert die DNA.\n\n# Ribosomen\n\nRibosomen bauen Proteine.", "Bio")["id"];
+      svc.create_note_markdown("Politik", "Der Bundestag wählt den Kanzler. [Original-PDF: Skript.pdf](/uploads/s.pdf)", "Bio2");
+      wait(idle);
+      auto r = find({{"question", "Was speichert der Zellkern?"}});
+      CHECK(r.size() == 1 && r[0]["note_id"] == cell && r[0]["heading"] == "Zellkern" && r[0]["folder"] == "Bio" && r[0]["weak"] == false);
+      CHECK(find({{"question", "Was ist mit den Proteinen?"}})[0]["heading"] == "Ribosomen");  // inflected
+      CHECK(find({{"question", "Zellkern"}, {"scope", {{"folders", {"Bio2"}}}}}).empty());
+      CHECK(find({{"question", "Zellkern"}, {"scope", {{"folders", {"Bio"}}}}}).size() == 1);
+      CHECK(find({{"question", "Zellkern"}, {"scope", {{"notes", {cell}}}}}).size() == 1);
+      CHECK(find({{"question", "Zellkern"}, {"scope", {{"notes", json::array()}}}}).empty());
+      CHECK(find({{"question", "Und warum?"}, {"context", "Was speichert der Zellkern?"}}).size() == 1);
+      // edits replace the old passages
+      svc.update_note_markdown(cell, "Zelle", "Mitochondrien liefern ATP.");
+      wait(idle);
+      CHECK(find({{"question", "Zellkern"}}).empty() && find({{"question", "ATP"}}).size() == 1);
+
+      // PDFs
+      std::ofstream(dir / "vault" / "attachments" / "s.pdf") << "%PDF";
+      std::ofstream(dir / "vault" / "attachments" / "scan.pdf") << "%PDF";
+      std::ofstream(dir / "vault" / "secret.pdf") << "%PDF";
+      auto src = ask.sources()["pdfs"];
+      CHECK(src.size() == 2);
+      auto version = [&](const std::string& name) {
+        const json all = ask.sources();
+        for (const auto& p : all["pdfs"])
+          if (p["name"] == name) return p["version"].get<std::string>();
+        return std::string();
+      };
+      ask.set_pdf_text({{"name", "s.pdf"}, {"version", version("s.pdf")}, {"title", "Skript"}, {"pages", {"", "Der Föderalismus verteilt die Macht auf Bund und Länder."}}});
+      r = find({{"question", "Föderalismus"}});
+      CHECK(r.size() == 1 && r[0]["kind"] == "pdf" && r[0]["page"] == 2 && r[0]["title"] == "Skript" && r[0]["url"] == "/uploads/s.pdf#page=2");
+      CHECK(find({{"question", "Föderalismus"}, {"scope", {{"folders", {"Bio2"}}}}}).size() == 1);  // linked from a note in there
+      CHECK(find({{"question", "Föderalismus"}, {"scope", {{"folders", {"Bio"}}}}}).empty());
+      ask.set_pdf_text({{"name", "scan.pdf"}, {"version", version("scan.pdf")}, {"pages", {"3", ""}}});
+      src = ask.sources()["pdfs"];
+      for (const auto& p : src)
+        CHECK(p["name"] == "s.pdf" ? p["status"] == "ok" && p["empty_pages"] == 1 : p["status"] == "empty" && p["pages"] == 2);
+      for (const char* name : {"secret.pdf", "../secret.pdf", "nope.pdf", ""})
+        CHECK(status_of([&] { ask.set_pdf_text({{"name", name}, {"version", version("s.pdf")}, {"pages", {"x"}}}); }) == 404);
+      CHECK(status_of([&] { ask.set_pdf_text({{"name", "s.pdf"}, {"version", "old"}, {"pages", {"x"}}}); }) == 404);
+
+      // bad input
+      for (const json& b : {json::object(), json{{"question", " "}}, json{{"question", 5}}, json{{"question", std::string(21000, 'a')}},
+                            json{{"question", "a"}, {"limit", "8"}}, json{{"question", "a"}, {"scope", 1}}, json{{"question", "a"}, {"mode", "x"}},
+                            json{{"question", "a"}, {"scope", {{"notes", {"1"}}}}}, json{{"question", "a"}, {"scope", {{"folders", {".."}}}}},
+                            json{{"question", "a"}, {"scope", {{"pdfs", "s.pdf"}}}}})
+        CHECK(status_of([&] { ask.search(b); }) == 400);
+      for (const char* q : {"\"", "a\" OR \"b", "NEAR(", "*", "-", "title:x", "%_", "{}", "Ω≈ç√", "((((("}) CHECK(status_of([&] { ask.search({{"question", q}}); }) == 200);
+
+      // conversations: only known fields are kept
+      json m = {{{"role", "user"}, {"content", "Hallo?"}},
+                {{"role", "assistant"}, {"content", "Ja [1]"}, {"evil", "x"}, {"passages", {{{"kind", "note"}, {"note_id", cell}, {"title", "Zelle"}, {"text", "ATP"}, {"x", 1}}}}}};
+      chat = ask.save_chat(0, {{"title", "Hallo?"}, {"messages", m}})["id"];
+      json saved = ask.chat(chat);
+      CHECK(saved["messages"].size() == 2 && saved["messages"][1]["passages"][0]["note_id"] == cell && !saved["messages"][1].contains("evil"));
+      CHECK(status_of([&] { ask.save_chat(0, {{"messages", {{{"role", "system"}, {"content", "x"}}}}}); }) == 400);
+      CHECK(status_of([&] { ask.save_chat(999, {{"title", "x"}}); }) == 404);
+
+      auto reply = mcp.handle({{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"}, {"params", {{"name", "search_passages"}, {"arguments", {{"query", "Föderalismus"}}}}}});
+      CHECK((*reply)["result"]["isError"] == false);
+      CHECK((*reply)["result"]["content"][0]["text"].get<std::string>().find("page 2") != std::string::npos);
+      reply = mcp.handle({{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"}, {"params", {{"name", "search_passages"}, {"arguments", {{"query", 1}}}}}});
+      CHECK((*reply)["result"]["isError"] == true);
+    } else {
+      // everything is still there after a restart; what disappeared meanwhile is forgotten
+      wait(idle);
+      CHECK(find({{"question", "ATP"}}).size() == 1 && find({{"question", "Föderalismus"}}).size() == 1);
+      fs::remove(dir / "vault" / "attachments" / "s.pdf");
+      CHECK(ask.sources()["pdfs"].size() == 1 && find({{"question", "Föderalismus"}}).empty());
+      svc.delete_note(svc.find_note("Zelle"));
+      wait([&] { return find({{"question", "ATP"}}).empty(); });
+      CHECK(ask.chats().size() == 1);
+      ask.delete_chat(chat);
+      CHECK(ask.chats().empty() && status_of([&] { ask.chat(chat); }) == 404);
+    }
+  }
+  fs::remove_all(dir);
+}
+
 int main() {
   test_headers();
   test_hostile_input();
+  test_templates();
+  test_daily_notes();
+  test_mock_exams();
+  test_passages();
+  test_ask();
   test_access();
   test_secrets();
   test_sha256();
@@ -733,6 +1360,7 @@ int main() {
   test_markdown_math();
   test_explain();
   test_vault_scopes();
+  test_history();
   if (failures) {
     std::cerr << failures << " check(s) failed\n";
     return 1;

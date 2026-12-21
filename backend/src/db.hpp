@@ -51,6 +51,21 @@ class Stmt {
   sqlite3_stmt* stmt_ = nullptr;
 };
 
+// Transaction: rolled back unless committed.
+struct Tx {
+  explicit Tx(Db& db) : db(db) { db.exec("BEGIN IMMEDIATE"); }
+  ~Tx() {
+    // must not throw: SQLite may have rolled back by itself already, e.g. when the disk is full
+    if (!done) sqlite3_exec(db.handle(), "ROLLBACK", nullptr, nullptr, nullptr);
+  }
+  void commit() {
+    db.exec("COMMIT");
+    done = true;
+  }
+  Db& db;
+  bool done = false;
+};
+
 struct DbError : std::runtime_error {
   using std::runtime_error::runtime_error;
 };

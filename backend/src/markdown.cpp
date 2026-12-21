@@ -593,6 +593,44 @@ std::string decode_entity(const std::string& e) {
 }
 
 // Text inside "<!-- … -->" with the given tag, or nullopt.
+// Another program may have written the block. Parts of the wrong type are dropped (nothing is added), so
+// that the rest of the note is still read.
+json clean_database(const json& in) {
+  json out = in.is_object() ? in : json::object();
+  auto text = [](json& o, const char* key) { if (o.contains(key) && !o[key].is_string()) o[key] = ""; };
+  auto objects = [&](json& owner, const char* key) {
+    if (!owner.contains(key)) return;
+    json kept = json::array();
+    if (owner[key].is_array())
+      for (auto& x : owner[key])
+        if (x.is_object() && (!x.contains("id") || x["id"].is_string())) kept.push_back(std::move(x));
+    owner[key] = std::move(kept);
+  };
+  text(out, "id");
+  text(out, "title");
+  for (const char* key : {"properties", "rows", "views"}) objects(out, key);
+  json none = json::array();
+  auto each = [&](const char* key) -> json& { return out.contains(key) ? out[key] : none; };
+  for (auto& p : each("properties")) {
+    text(p, "name");
+    text(p, "type");
+    objects(p, "options");
+    if (p.contains("options"))
+      for (auto& o : p["options"]) text(o, "name"), text(o, "color");
+  }
+  for (auto& r : each("rows")) {
+    if (!r.contains("cells")) continue;
+    if (!r["cells"].is_object()) r["cells"] = json::object();
+    for (auto& c : r["cells"])
+      if (c.is_object()) c = nullptr;
+  }
+  for (auto& v : each("views")) {
+    text(v, "name");
+    if (v.contains("filters") && !v["filters"].is_array()) v["filters"] = json::array();
+  }
+  return out;
+}
+
 std::optional<std::string> comment_payload(const std::string& raw, const std::string& tag) {
   std::string head = "<!-- " + tag + " ";
   size_t start = raw.find(head);
@@ -736,8 +774,8 @@ int leave_block(MD_BLOCKTYPE type, void*, void* ud) {
     while (!raw.empty() && (raw.back() == '\n' || raw.back() == ' ')) raw.pop_back();
     node.erase("_raw");
     if (auto p = comment_payload(raw, "synapse-db")) {
-      json attrs = comment_json(*p);
-      if (json db = {{"type", "database"}, {"attrs", attrs}}; attrs.is_object() && usable(db)) {
+      const json attrs = comment_json(*p);
+      if (json db = {{"type", "database"}, {"attrs", clean_database(attrs)}}; attrs.is_object() && usable(db)) {
         node = db;
         b.skip_table = true;
         b.pop();
