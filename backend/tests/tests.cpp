@@ -35,9 +35,11 @@ int failures = 0;
 using json = nlohmann::json;
 
 json para(const std::string& t) { return {{"type", "paragraph"}, {"content", {{{"type", "text"}, {"text", t}}}}}; }
-json item(json content) { return {{"type", "listItem"}, {"content", content}}; }
-json bullets(json items) { return {{"type", "bulletList"}, {"content", items}}; }
-json doc(json blocks) { return {{"type", "doc"}, {"content", blocks}}; }
+// a list, not json: compilers disagree whether json({x}) is an array with x or x itself
+using Nodes = std::initializer_list<json>;
+json item(Nodes content) { return {{"type", "listItem"}, {"content", std::vector<json>(content)}}; }
+json bullets(Nodes items) { return {{"type", "bulletList"}, {"content", std::vector<json>(items)}}; }
+json doc(Nodes blocks) { return {{"type", "doc"}, {"content", std::vector<json>(blocks)}}; }
 
 void test_wikilinks() {
   auto l = extract_wikilinks("a [[One]] b [[Two|alias]] [[Three#h]] [[One]] [[\nno]]");

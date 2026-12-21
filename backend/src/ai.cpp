@@ -1,4 +1,5 @@
 #include "ai.hpp"
+#include "markdown.hpp"
 
 #include <curl/curl.h>
 
@@ -81,6 +82,7 @@ std::string error_message(long status, const std::string& body) {
   std::string detail = body;
   try {
     json j = json::parse(body);
+    if (nested_deeper(j, 50)) j = nullptr;
     if (j.is_array() && !j.empty()) j = j[0];  // Gemini wraps errors in an array
     if (j.contains("error")) {
       const json& e = j["error"];
@@ -157,6 +159,7 @@ std::string chat(const Config& raw, const Request& r, const std::function<bool(c
     } catch (...) {
       return true;  // keep-alive or partial
     }
+    if (nested_deeper(j, 50)) return true;
     std::string text;
     try {
       if (anthropic) {

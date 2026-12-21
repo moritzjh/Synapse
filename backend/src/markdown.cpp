@@ -601,10 +601,16 @@ std::optional<std::string> comment_payload(const std::string& raw, const std::st
   return raw.substr(head.size(), end - head.size());
 }
 
+// The JSON of such a comment. Looked at before anything copies it: copying is recursive too.
+json comment_json(const std::string& text) {
+  json j = json::parse(text, nullptr, false);
+  if (nested_deeper(j, 12)) return nullptr;
+  return j;
+}
+
 // Synapse-only data from a comment: anybody can write such a comment, so it may be anything. What the
 // rest of the app could not read stays visible as text.
 bool usable(const json& node) {
-  if (nested_deeper(node, 12)) return false;
   try {
     check_doc({{"type", "doc"}, {"content", json::array({node})}});
     return true;
@@ -730,7 +736,7 @@ int leave_block(MD_BLOCKTYPE type, void*, void* ud) {
     while (!raw.empty() && (raw.back() == '\n' || raw.back() == ' ')) raw.pop_back();
     node.erase("_raw");
     if (auto p = comment_payload(raw, "synapse-db")) {
-      json attrs = json::parse(*p, nullptr, false);
+      json attrs = comment_json(*p);
       if (json db = {{"type", "database"}, {"attrs", attrs}}; attrs.is_object() && usable(db)) {
         node = db;
         b.skip_table = true;
@@ -739,7 +745,7 @@ int leave_block(MD_BLOCKTYPE type, void*, void* ud) {
       }
     }
     if (auto p = comment_payload(raw, "synapse-occlusion")) {
-      json masks = json::parse(*p, nullptr, false);
+      json masks = comment_json(*p);
       json& siblings = b.stack[b.stack.size() - 2].node["content"];
       // The image is the last real block (skip the empty stand-in paragraph after it).
       json* image = nullptr;
