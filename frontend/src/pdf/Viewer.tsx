@@ -463,8 +463,8 @@ export default function Viewer({ target, notes, onOpenNote, onSettings, onChange
   useEffect(() => void (pages && body.current?.focus({ preventScroll: true })), [pages])
 
   // a link is often called "Seite 5", but a file name says even less
-  const named = highlights.title !== pdf.replace(/\.pdf$/i, '') && highlights.title
-  const title = (named || target.title).replace(/\.pdf$/i, '')
+  const bare = (name: string) => name.replace(/\.pdf$/i, '')
+  const title = bare(highlights.title && bare(highlights.title) !== bare(pdf) ? highlights.title : target.title)
   const toolbar = picked && !dialog && (
     <div
       className="pdf-tools" role="toolbar" aria-label={t('Ausgewählter Text')}

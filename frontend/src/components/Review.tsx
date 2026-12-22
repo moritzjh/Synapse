@@ -124,16 +124,14 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
         return
       }
       setFailed(false)
+      const rest = queue!.slice(1)
+      if (rest.length) cardApi.stats(exam, path).then(setStats).catch(() => {})
+      // The card stays away until it is known what comes next: shown again, it could be graded twice.
+      else await load()
       setRatings((x) => [...x, r])
+      setQueue((q) => (q === queue ? rest : q))
       setRevealed(new Set())
       setLeaving(null)
-      const rest = queue!.slice(1)
-      if (rest.length) {
-        setQueue(rest)
-        cardApi.stats(exam, path).then(setStats).catch(() => {})
-      } else {
-        await load()
-      }
       onChanged()
     },
     [card, queue, load, onChanged, exam, path, leaving],
@@ -196,7 +194,7 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
       </div>
 
       {!card ? (
-        <Summary ratings={ratings} examName={scope?.name ?? current?.name} onAgain={load} />
+        <Summary ratings={ratings} noCards={!scope && !exam && stats.total === 0} examName={scope?.name ?? current?.name} onAgain={load} />
       ) : (
         <div className="stage">
           <div className={`deck ${queue.length > 1 ? 'stacked' : ''}`}>
@@ -331,15 +329,15 @@ function CardBody({ card, revealed, allRevealed, reveal }: { card: Card; reveale
   )
 }
 
-function Summary({ ratings, examName, onAgain }: { ratings: Rating[]; examName?: string; onAgain: () => void }) {
+function Summary({ ratings, noCards, examName, onAgain }: { ratings: Rating[]; noCards: boolean; examName?: string; onAgain: () => void }) {
   const n = ratings.length
   if (!n) {
     return (
       <div className="study-empty">
         <div className="study-empty-mark"><Icon name="cards" /></div>
-        <h2>{examName ? t('Alles gelernt für {name}', { name: examName }) : t('Alles gelernt')}</h2>
+        <h2>{noCards ? t('Noch keine Karteikarten') : examName ? t('Alles gelernt für {name}', { name: examName }) : t('Alles gelernt')}</h2>
         <p>
-          {t('Neue Karten entstehen direkt beim Schreiben:')} <code>{t('Frage >> Antwort')}</code>, <code>{t('Begriff :: Definition')}</code>,{' '}
+          {noCards ? t('Karten entstehen direkt beim Schreiben in deinen Notizen:') : t('Neue Karten entstehen direkt beim Schreiben:')} <code>{t('Frage >> Antwort')}</code>, <code>{t('Begriff :: Definition')}</code>,{' '}
           <code>{'{{' + t('Lückenwort') + '}}'}</code>, {t('eine Liste unter')} <code>{t('Frage >>')}</code> {t('oder ein abgedecktes Bild.')}
         </p>
       </div>
