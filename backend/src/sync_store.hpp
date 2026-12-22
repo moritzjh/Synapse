@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <json.hpp>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -16,6 +18,7 @@
 //   explain:<uid>     {attempts: [[ts, score]]}
 //   exam:<uid>        {name, date, notes: [uid]}
 //   meta:<folder>     {color, icon}
+//   canvas:<path>     {text}, a file of the vault; `canvas_text` reads it
 //
 // A value of null means: does not exist (any more). Local numbers never appear in a value.
 struct SyncThing {
@@ -62,6 +65,12 @@ class SyncStore {
   std::string vault();  // random id of this vault on this device
   int64_t last_seq();
   int count_notes();
+  // The canvases there are now (path → hash), to find out what changed since the last call and note it in the change
+  // log. `missing` is asked before one counts as deleted.
+  void see_canvases(const std::string& root, const std::map<std::string, std::string>& now, const std::function<bool(const std::string&)>& missing);
+  int count_canvases();
+  // Reads a canvas; throws if it is there but cannot be read.
+  std::function<std::optional<std::string>(const std::string& path)> canvas_text;
   void backup(const std::string& file);  // a copy of the whole database
 
   enum class Kind { Notes, Rest, Folders };
@@ -111,6 +120,8 @@ class SyncStore {
   void mark_copy(const std::string& uid);
   bool is_copy(int64_t note_id);
   void unmark_copy(int64_t note_id);
+  std::vector<std::string> canvas_copies();  // paths
+  void unmark_canvas(const std::string& path);
 
  private:
   SyncThing read_locked(const std::string& key);

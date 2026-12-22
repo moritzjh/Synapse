@@ -21,6 +21,7 @@
 #include "passages.hpp"
 #include "semantic_index.hpp"
 #include "service.hpp"
+#include "sync_canvas.hpp"
 #include "sync_apply.hpp"
 #include "sync_merge.hpp"
 #include "sync_net.hpp"
@@ -182,6 +183,14 @@ void fuzz_sync(const std::string& text) {
 
   const json msg = json::parse(text, nullptr, false);
   if (msg.is_discarded() || nested_deeper(msg, 20)) return;
+  if (msg.is_object() && msg.contains("boards") && msg["boards"].is_array() && msg["boards"].size() == 3) {
+    const json& c = msg["boards"];
+    if (const auto m = sync_canvas::merge(c[0].dump(), c[1].dump(), c[2].dump(), true)) {
+      if (CanvasFiles::parsed(m->text).is_discarded()) fail("a merged canvas is not a canvas");
+      sync_canvas::files(m->text);
+      sync_canvas::rename_files(m->text, [](const std::string& n) { return n + "x"; });
+    }
+  }
   const std::string peer(32, 'e');
   try {
     if (!msg.is_object()) return;

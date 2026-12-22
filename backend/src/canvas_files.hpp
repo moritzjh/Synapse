@@ -5,6 +5,7 @@
 #include <json.hpp>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -38,10 +39,25 @@ class CanvasFiles {
   bool restore(const std::string& key);          // false if there is no such file
   bool purge(const std::string& key);
 
+  // --- for device sync ---
+  // Path → hash of every canvas; nothing if the vault cannot be read completely at the moment.
+  std::optional<std::map<std::string, std::string>> all();
+  // Certainly not there, as opposed to: cannot be read.
+  bool missing(const std::string& path);
+  // The text, or nothing if there is no such canvas. Throws ServiceError if there is one that cannot be read.
+  std::optional<std::string> text(const std::string& path);
+  // Only if the text is still `before` (nothing = there is no such file). No `after`: to the trash.
+  bool replace(const std::string& path, const std::optional<std::string>& before, const std::optional<std::string>& after);
+  // Puts a second version beside a canvas, once, and returns its path.
+  std::string add_beside(const std::string& path, const std::string& name, const std::string& text);
+  static nlohmann::ordered_json parsed(const std::string& text);  // discarded if it is not a canvas
+  static std::string formatted(const nlohmann::ordered_json& canvas);
+
   // An image or PDF anywhere in the vault that a card shows.
   std::filesystem::path media(const std::string& path, std::string& type);
 
  private:
+  using fs_time = std::filesystem::file_time_type;
   struct File {
     std::string path;
     int64_t at = 0;  // unix ms
@@ -62,4 +78,10 @@ class CanvasFiles {
   std::filesystem::path root_;
   std::mutex mu_;
   std::map<std::string, Session> sessions_;
+  struct Known {
+    fs_time at{};
+    std::uintmax_t size = 0;
+    std::string hash;
+  };
+  std::map<std::string, Known> hashes_;  // so that all() reads only what has changed
 };

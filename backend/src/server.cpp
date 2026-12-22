@@ -416,6 +416,7 @@ bool SynapseServer::serve_once(bool& restart) {
     const json now = settings.get().value("study", json::object());
     return json{{"new_cards_per_day", o.new_cards_per_day}, {"desired_retention", o.desired_retention}, {"at", now.is_object() ? now.value("at", json(0)) : json(0)}};
   };
+  sync_opts.canvases = &canvases;
   sync_opts.uid_changed = [&](const std::string& from, const std::string& to) {
     shares.follow_uid(from, to);
     wiki.follow_uid(from, to);
@@ -791,6 +792,7 @@ bool SynapseServer::serve_once(bool& restart) {
     send_json(res, sync.status());
   });
   srv.Get("/api/peers/conflicts", [&](Req, Res res) { send_json(res, sync.conflicts()); });
+  srv.Post("/api/peers/conflicts/canvas/resolved", [&, done](Req req, Res res) { sync.resolved_canvas(str(parse_body(req), "path")), done(res); });
   srv.Post(R"(/api/peers/conflicts/(\d+)/resolved)", [&, done](Req req, Res res) { sync.resolved(path_id(req)), done(res); });
   srv.Post(peer_path + "/sync", [&, done](Req req, Res res) { sync.sync_now(req.matches[1]), done(res); });
   srv.Post(peer_path + "/begin", [&, done](Req req, Res res) { sync.begin(req.matches[1]), done(res); });

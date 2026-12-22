@@ -110,7 +110,7 @@ Sync::Sync(Service& svc, NoteStore& store, Options o)
         Settings file(o.config_dir / "sync.json");
         return SyncStore(store, id_of(own_key(file, o.config_dir).open));
       }()),
-      apply_(svc, store_), opt_(std::move(o)), file_(opt_.config_dir / "sync.json"), own_(own_key(file_, opt_.config_dir)) {
+      apply_(svc, store_, o.canvases), opt_(std::move(o)), file_(opt_.config_dir / "sync.json"), own_(own_key(file_, opt_.config_dir)) {
   apply_.on_uid_changed = opt_.uid_changed;
   const std::string vault = store_.vault();
   const json known = file_.get().value("vaults", json::object()).value(vault, json::object());
@@ -457,6 +457,7 @@ std::string Sync::box(const std::string& id, const std::string& sealed) {
 json Sync::handle(Session& s, const json& q) {
   const std::string op = str(q, "op");
   if (op == "hello") {
+    apply_.see_canvases();
     if (auto p = peer(s.peer); p && !str(q, "name").empty() && p->name != clean_name(str(q, "name"))) {
       p->name = clean_name(str(q, "name"));
       save_peer(*p);
@@ -471,7 +472,7 @@ json Sync::handle(Session& s, const json& q) {
     }
     const int64_t seq = store_.last_seq();
     saw(seq);
-    return {{"proto", kProtocol}, {"name", own_name()}, {"vault", store_.vault()}, {"epoch", epoch()}, {"seq", seq}, {"notes", store_.count_notes()}, {"linked", linked}};
+    return {{"proto", kProtocol}, {"name", own_name()}, {"vault", store_.vault()}, {"epoch", epoch()}, {"seq", seq}, {"notes", store_.count_notes()}, {"canvases", store_.count_canvases()}, {"linked", linked}};
   }
   if (op == "begin") {
     const std::string vault = str(q, "vault"), their_epoch = str(q, "epoch");
@@ -554,6 +555,7 @@ void Sync::run_round(const Peer& p, Line& line) {
     options = live_[p.id];
     live_[p.id].begin = false, live_[p.id].deletions = 0, live_[p.id].manual = false;
   }
+  apply_.see_canvases();
   const json hello = line.ask({{"op", "hello"}, {"name", own_name()}, {"vault", store_.vault()}, {"epoch", epoch()}});
   if (hello.value("proto", json()) != kProtocol) throw Problem("version");
   const std::string vault = str(hello, "vault"), their_epoch = str(hello, "epoch");
@@ -589,7 +591,7 @@ void Sync::run_round(const Peer& p, Line& line) {
     if (stop_) throw net::Unreachable("closing");
     return line.ask(q);
   };
-  partner.notes_before = store_.count_notes();
+  partner.notes_before = store_.count_notes() + store_.count_canvases();
   partner.allow_deleted = options.deletions == 1;
   partner.keep_deleted = options.deletions == 2;
 
@@ -599,12 +601,13 @@ void Sync::run_round(const Peer& p, Line& line) {
     set_state(p.id, [&](Live& l) { l.state = "ask_delete", l.ask = {{"where", where}, {"count", n}, {"of", of}}; });
   };
   if (link->got_notes > 0) {
-    const int n = apply_.would_delete(p.id, line.ask({{"op", "gone"}, {"after", link->got_notes}, {"until", seq}})["uids"]);
+    const int n = apply_.would_delete(p.id, line.ask({{"op", "gone"}, {"after", link->got_notes}, {"until", seq}})["keys"]);
     if (!options.deletions && too_many(n, partner.notes_before)) return ask_delete("here", n, partner.notes_before);
   }
   const int64_t own_seq = store_.last_seq();
+  const int64_t all_theirs = theirs + num(hello, "canvases");
   const auto deleted = apply_.deleted_here(p.id, link->sent, own_seq);
-  if (!options.deletions && too_many(static_cast<int64_t>(deleted.size()), theirs)) return ask_delete("there", static_cast<int64_t>(deleted.size()), theirs);
+  if (!options.deletions && too_many(static_cast<int64_t>(deleted.size()), all_theirs)) return ask_delete("there", static_cast<int64_t>(deleted.size()), all_theirs);
 
   auto get = [&](const std::vector<std::string>& keys) {
     for (size_t at = 0; at < keys.size();) {
@@ -750,7 +753,7 @@ json Sync::status() {
     for (const auto& [key, why] : store_.problems(p.id)) {
       const SyncThing t = store_.read(key);
       const int64_t id = key.rfind("note:", 0) == 0 ? store_.note_id(key.substr(5)) : 0;
-      problems.push_back({{"title", t.value.is_object() ? str(t.value, "title") : ""}, {"note", id ? json(id) : json(nullptr)}, {"why", why}});
+      problems.push_back({{"title", key.rfind("canvas:", 0) == 0 ? key.substr(7) : t.value.is_object() ? str(t.value, "title") : ""}, {"note", id ? json(id) : json(nullptr)}, {"why", why}});
     }
     Live l;
     {
@@ -769,7 +772,7 @@ json Sync::status() {
                  {"peer", pairing_->peer}, {"started_here", pairing_->initiator},
                  {"seconds", std::max<int64_t>(0, std::chrono::duration_cast<seconds>(pairing_->until - Clock::now()).count())}};
   }
-  return {{"name", own_name()}, {"notes", store_.count_notes()}, {"peers", list}, {"pairing", pairing}, {"conflicts", store_.conflicts().size()}};
+  return {{"name", own_name()}, {"notes", store_.count_notes()}, {"peers", list}, {"pairing", pairing}, {"conflicts", store_.conflicts().size() + canvas_copies().size()}};
 }
 
 void Sync::rename(const std::string& name) {
@@ -825,10 +828,23 @@ void Sync::remove(const std::string& id) {
   for (auto it = sessions_.begin(); it != sessions_.end();) it = it->second->peer == id ? sessions_.erase(it) : std::next(it);
 }
 
+std::vector<std::string> Sync::canvas_copies() {
+  auto out = store_.canvas_copies();
+  // one that was renamed or deleted has been dealt with
+  std::erase_if(out, [&](const std::string& path) {
+    if (!opt_.canvases || !opt_.canvases->missing(path)) return false;
+    store_.unmark_canvas(path);
+    return true;
+  });
+  return out;
+}
+
 json Sync::conflicts() {
   json out = json::array();
   for (const auto& n : store_.conflicts()) out.push_back({{"id", n.id}, {"title", n.title}, {"path", n.path}, {"updated_at", n.updated_at}, {"second", store_.is_copy(n.id)}});
+  for (const auto& path : canvas_copies()) out.push_back({{"id", 0}, {"canvas", path}, {"title", path.substr(path.rfind('/') + 1)}, {"path", path}, {"second", true}});
   return out;
 }
 
 void Sync::resolved(int64_t note_id) { store_.unmark_copy(note_id); }
+void Sync::resolved_canvas(const std::string& path) { store_.unmark_canvas(path); }

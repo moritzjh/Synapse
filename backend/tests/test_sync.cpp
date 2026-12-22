@@ -21,6 +21,7 @@
 #include "service.hpp"
 #include "sha256.hpp"
 #include "shares.hpp"
+#include "sync_canvas.hpp"
 #include "sync_apply.hpp"
 #include "sync_merge.hpp"
 #include "sync_net.hpp"
@@ -299,6 +300,45 @@ void test_sync_input() {
   for (const char* u : {"", "  ", "file:///etc/passwd", "http://user:pw@host", "http://a b", "http://x/?q", "http://", "a\nb"}) CHECK(refuses([&] { net::clean_url(u); }));
 }
 
+json card(const std::string& id, const std::string& text, int x = 0) { return {{"id", id}, {"type", "text"}, {"text", text}, {"x", x}, {"y", 0}, {"width", 200}, {"height", 60}}; }
+json arrow(const std::string& id, const std::string& from, const std::string& to) { return {{"id", id}, {"fromNode", from}, {"toNode", to}}; }
+std::string board(const std::vector<json>& nodes, const std::vector<json>& edges = {}) { return json{{"nodes", nodes}, {"edges", edges}}.dump(); }
+
+void test_merge_canvas() {
+  const auto merged = [](const std::string& b, const std::string& l, const std::string& r, bool conflict = false, bool newer = false) {
+    const auto m = sync_canvas::merge(b, l, r, newer);
+    CHECK(m && m->conflict == conflict);
+    return m ? json::parse(m->text) : json();
+  };
+  const std::string base = board({card("a", "eins"), card("b", "zwei")});
+  // one moves a card, the other one writes in it and adds one
+  json m = merged(base, board({card("a", "eins", 500), card("b", "zwei")}), board({card("a", "eins mehr"), card("b", "zwei"), card("c", "drei")}));
+  CHECK(m["nodes"].size() == 3 && m["nodes"][0]["x"] == 500 && m["nodes"][0]["text"] == "eins mehr" && m["nodes"][2]["text"] == "drei");
+  // both moved it: the newer place
+  m = merged(base, board({card("a", "eins", 1), card("b", "zwei")}), board({card("a", "eins", 2), card("b", "zwei")}), false, true);
+  CHECK(m["nodes"][0]["x"] == 2);
+  // both wrote in the same card
+  m = merged(base, board({card("a", "hier"), card("b", "zwei")}), board({card("a", "dort"), card("b", "zwei")}), true);
+  CHECK(m["nodes"][0]["text"] == "hier");
+  // deleted here: goes if unchanged there, stays if changed
+  CHECK(merged(base, board({card("b", "zwei")}), base)["nodes"].size() == 1);
+  CHECK(merged(base, board({card("b", "zwei")}), board({card("a", "eins neu"), card("b", "zwei")}))["nodes"].size() == 2);
+  // a new arrow to a card that was deleted on the other side
+  CHECK(merged(base, board({card("b", "zwei")}), board({card("a", "eins"), card("b", "zwei")}, {arrow("e", "a", "b")}))["nodes"].size() == 2);
+  // nothing to tell the cards apart by
+  CHECK(!sync_canvas::merge(base, board({card("a", "x"), card("a", "y")}), base, false));
+  CHECK(!sync_canvas::merge("[]", base, base, false));
+
+  CHECK(sync_canvas::is_path("Uni/Plan.canvas") && sync_canvas::is_path("Plan (B).canvas"));
+  for (const char* bad : {"", ".canvas", "../x.canvas", "/x.canvas", "a//x.canvas", ".trash/x.canvas", "attachments/x.canvas", "node_modules/x.canvas", "x.md", "x.canvas/", "a:b.canvas", "x\\y.canvas", "\xff.canvas"})
+    CHECK(!sync_canvas::is_path(bad));
+
+  const std::string shown = board({{{"id", "p"}, {"type", "file"}, {"file", "attachments/a b.png"}}, card("t", "![](attachments/a%20b.png) und ![[attachments/c.png|30]]")});
+  CHECK((sync_canvas::files(shown) == std::vector<std::string>{"a b.png", "c.png"}));
+  const json now = json::parse(sync_canvas::rename_files(shown, [](const std::string& n) { return n == "a b.png" ? "neu.png" : n; }));
+  CHECK(now["nodes"][0]["file"] == "attachments/neu.png" && now["nodes"][1]["text"] == "![](attachments/neu.png) und ![[attachments/c.png|30]]");
+}
+
 // A published page belongs to its note, also if the note gets the id of the partner.
 void test_uid_follows() {
   std::string uid = "old";
@@ -319,6 +359,7 @@ struct Device {
   std::unique_ptr<SynapseServer> server;
   std::thread thread;
   int port = 0, lan = 0;
+  bool gone_is_fine = false;  // a round may delete a note between two calls of the test
 
   Device(const fs::path& root, std::string n) : dir(root / n), name(std::move(n)) {
     fs::create_directories(dir);
@@ -353,7 +394,7 @@ struct Device {
     auto r = method == "GET" ? c.Get(path) : method == "DELETE" ? c.Delete(path) : method == "PUT" ? c.Put(path, text, "application/json") : c.Post(path, text, "application/json");
     if (status) *status = r ? r->status : 0;
     if (!r || r->status >= 400) {
-      if (!status) std::cerr << name << " " << method << " " << path << " → " << (r ? std::to_string(r->status) + " " + r->body : "no answer") << "\n", ++failures;
+      if (!status && !(gone_is_fine && r && r->status == 404)) std::cerr << name << " " << method << " " << path << " → " << (r ? std::to_string(r->status) + " " + r->body : "no answer") << "\n", ++failures;
       return r ? json::parse(r->body, nullptr, false) : json();
     }
     return json::parse(r->body, nullptr, false);
@@ -370,7 +411,10 @@ struct Device {
       if (n["title"] == title) return n;
     return nullptr;
   }
-  json content(int64_t id) { return parse_content(call("GET", "/api/notes/" + std::to_string(id))["content"]); }
+  json content(int64_t id) {
+    const json n = call("GET", "/api/notes/" + std::to_string(id));
+    return n.contains("content") ? parse_content(n["content"]) : json{{"type", "doc"}, {"content", json::array()}};
+  }
   std::string text(const std::string& title) {
     const json n = find(title);
     return n.is_null() ? "(none)" : plain_text(content(n["id"]));
@@ -763,6 +807,7 @@ void test_random(const fs::path& root, unsigned seed, int steps) {
   std::mt19937 rng(seed);
   auto roll = [&](int n) { return static_cast<int>(rng() % static_cast<unsigned>(n)); };
   Device a(root, "ra" + std::to_string(seed)), b(root, "rb" + std::to_string(seed));
+  a.gone_is_fine = b.gone_is_fine = true;
   BadLine line;
   line.target = b.lan;
   int counter = 0;
@@ -828,7 +873,7 @@ void test_random(const fs::path& root, unsigned seed, int steps) {
       }
     } else {
       const json cards = d.call("GET", url + "/cards");
-      if (!cards.empty()) d.call("POST", "/api/cards/" + std::to_string(cards[0]["id"].get<int64_t>()) + "/review", {{"rating", 1 + roll(4)}});
+      if (cards.is_array() && !cards.empty()) d.call("POST", "/api/cards/" + std::to_string(cards[0]["id"].get<int64_t>()) + "/review", {{"rating", 1 + roll(4)}});
     }
   };
   auto look = [&] {
@@ -915,6 +960,168 @@ void test_random(const fs::path& root, unsigned seed, int steps) {
   CHECK(lost == 0);
   CHECK(vanished == 0);
   if (lost || vanished || left != right) std::cerr << "seed " << seed << "\n";
+}
+
+// ---- canvases ---
+
+std::map<std::string, std::string> boards(const Device& d, const std::string& below = "") {
+  std::map<std::string, std::string> out;
+  const fs::path vault = d.dir / "vault" / below;
+  if (!fs::exists(vault)) return out;
+  for (const auto& e : fs::recursive_directory_iterator(vault)) {
+    const std::string path = e.path().lexically_relative(vault).generic_string();
+    if (e.path().extension() != ".canvas" || (below.empty() && path.rfind(".trash", 0) == 0)) continue;
+    std::ifstream in(e.path(), std::ios::binary);
+    out[path] = std::string(std::istreambuf_iterator<char>(in), {});
+  }
+  return out;
+}
+
+json put_board(Device& d, const std::string& path, const std::string& text) {
+  const json now = d.call("GET", "/api/canvas?path=" + httplib::encode_uri_component(path));
+  return d.call("PUT", "/api/canvas", {{"path", path}, {"text", text}, {"base", now["hash"]}});
+}
+
+void test_canvases(const fs::path& root) {
+  Device a(root, "ca"), b(root, "cb");
+  auto file = [](Device& d, const std::string& name, const std::string& data) {
+    fs::create_directories((d.dir / "vault" / name).parent_path());
+    std::ofstream(d.dir / "vault" / name, std::ios::binary) << data;
+  };
+  const std::string plan = a.call("POST", "/api/canvas", {{"folder", "Uni"}, {"title", "Plan"}, {"text", board({card("a", "eins"), card("b", "zwei")})}})["path"];
+  file(a, "attachments/bild.png", "Bild von A");
+  file(b, "attachments/bild.png", "Bild von B");
+  a.call("POST", "/api/canvas", {{"folder", ""}, {"title", "Bilder"}, {"text", board({{{"id", "p"}, {"type", "file"}, {"file", "attachments/bild.png"}, {"x", 0}, {"y", 0}, {"width", 9}, {"height", 9}}})}});
+  file(a, "Gleich.canvas", board({card("g", "gleich")}));
+  file(b, "Gleich.canvas", json::parse(board({card("g", "gleich")})).dump(2));
+  file(a, "Anders.canvas", board({card("g", "von A")}));
+  file(b, "Anders.canvas", board({card("g", "von B")}));
+  file(a, "Kaputt.canvas", "{das ist kein JSON");
+  file(b, "Leer.canvas", "");
+  CHECK(pair(a, b, "127.0.0.1:" + std::to_string(b.lan)));
+  wait_for([&] { return a.peer()["state"] == "ask"; });
+  CHECK(sync(a, "begin") == "idle" && sync(a) == "idle");
+  auto left = boards(a), right = boards(b);
+  CHECK(left.count("Kaputt.canvas") && !right.count("Kaputt.canvas"));  // not a canvas: stays where it is, and is said to
+  CHECK(a.peer()["problems"].size() == 1 && a.peer()["problems"][0]["title"] == "Kaputt.canvas");
+  left.erase("Kaputt.canvas");
+  CHECK(left == right && left.count(plan) && left.count("Leer.canvas") && left.count("Gleich.canvas"));
+  CHECK(left.size() == 6);  // Plan, Bilder, Gleich, Leer, Anders and the other Anders beside it
+  std::string all;
+  for (const auto& [_, t] : left) all += t;
+  CHECK(all.find("von A") != std::string::npos && all.find("von B") != std::string::npos);
+  // two different pictures of the same name: the card of A shows the one of A on both devices
+  for (Device* d : {&a, &b}) {
+    const std::string shown = json::parse(boards(*d)["Bilder.canvas"])["nodes"][0]["file"];
+    std::ifstream in(d->dir / "vault" / fs::path(shown), std::ios::binary);
+    CHECK(std::string(std::istreambuf_iterator<char>(in), {}) == "Bild von A");
+  }
+
+  // changed on both, also in the same card
+  put_board(a, plan, board({card("a", "eins A"), card("b", "zwei")}));
+  put_board(b, plan, board({card("a", "eins"), card("b", "zwei"), card("c", "drei B")}));
+  CHECK(sync(a) == "idle" && json::parse(boards(b)[plan])["nodes"].size() == 3 && boards(a)[plan] == boards(b)[plan]);
+  put_board(a, plan, board({card("a", "Anfang A")}));
+  put_board(b, plan, board({card("a", "Anfang B"), card("b", "zwei"), card("c", "drei B")}));
+  CHECK(sync(a) == "idle" && sync(a) == "idle");
+  left = boards(a), left.erase("Kaputt.canvas"), all.clear();
+  for (const auto& [_, t] : left) all += t;
+  CHECK(left == boards(b) && all.find("Anfang A") != std::string::npos && all.find("Anfang B") != std::string::npos);
+
+  json second = a.call("GET", "/api/peers/conflicts");  // of Anders and of Plan
+  CHECK(second.size() == 2 && second[0]["canvas"].is_string() && a.peer()["error"] == "" && a.call("GET", "/api/peers")["conflicts"] == 2);
+  a.call("POST", "/api/peers/conflicts/canvas/resolved", {{"path", second[0]["canvas"]}});
+  a.call("DELETE", "/api/canvas?path=" + httplib::encode_uri_component(second[1]["canvas"].get<std::string>()));
+  CHECK(a.call("GET", "/api/peers/conflicts").empty());
+
+  // renamed, deleted; a file that cannot be read there is left alone
+  a.call("PUT", "/api/canvas/move", {{"path", "Leer.canvas"}, {"folder", "Neu"}, {"title", "Woanders"}});
+  a.call("DELETE", "/api/canvas?path=Gleich.canvas");
+  CHECK(sync(a) == "idle" && boards(b).count("Neu/Woanders.canvas") && !boards(b).count("Leer.canvas") && !boards(b).count("Gleich.canvas"));
+  CHECK(boards(b, ".trash").count("Gleich.canvas"));
+  file(b, "Neu/Woanders.canvas", "{halb geschrieben");
+  put_board(a, "Neu/Woanders.canvas", board({card("n", "neu")}));
+  CHECK(sync(a) == "idle" && boards(b)["Neu/Woanders.canvas"] == "{halb geschrieben" && json::parse(boards(a)["Neu/Woanders.canvas"])["nodes"].size() == 1);
+  file(b, "Neu/Woanders.canvas", boards(a)["Neu/Woanders.canvas"]);
+  CHECK(sync(a) == "idle" && sync(a) == "idle");
+
+  // a whole folder of them gone: asks first
+  for (int i = 0; i < 12; ++i) file(a, "Viele/" + std::to_string(i) + ".canvas", board({card("x", "Nr. " + std::to_string(i))}));
+  CHECK(sync(a) == "idle" && boards(b).count("Viele/11.canvas"));
+  fs::remove_all(a.dir / "vault" / "Viele");
+  CHECK(sync(a) == "ask_delete" && a.peer()["ask"]["where"] == "there" && a.peer()["ask"]["count"] == 12);
+  CHECK(sync(a, "deletions", {{"carry_out", false}}) == "idle" && boards(a).count("Viele/11.canvas"));
+}
+
+// Cards are added, moved, rewritten and deleted on both devices over a bad line: nothing may get lost, and in the
+// end both have the same files.
+void test_random_canvases(const fs::path& root, unsigned seed, int steps) {
+  std::mt19937 rng(seed);
+  auto roll = [&](int n) { return static_cast<int>(rng() % static_cast<unsigned>(n)); };
+  Device a(root, "xa" + std::to_string(seed)), b(root, "xb" + std::to_string(seed));
+  BadLine line;
+  line.target = b.lan;
+  int counter = 0;
+  std::set<std::string> written, removed;
+  auto word = [&] {
+    const std::string w = "zz" + std::to_string(++counter);
+    written.insert(w);
+    return w;
+  };
+  auto act = [&](Device& d) {
+    auto all = boards(d);
+    const int what = roll(12);
+    if (all.empty() || what == 0) return void(d.call("POST", "/api/canvas", {{"folder", roll(2) ? "Uni" : ""}, {"title", "Tafel " + std::to_string(roll(6))}, {"text", board({card("n" + std::to_string(++counter), word())})}}));
+    auto it = all.begin();
+    std::advance(it, roll(static_cast<int>(all.size())));
+    if (what == 1) return void(d.call("PUT", "/api/canvas/move", {{"path", it->first}, {"folder", roll(2) ? "Uni" : "Alt"}, {"title", "Tafel " + std::to_string(roll(6))}}));
+    if (what == 2) {
+      for (const auto& w : words_in(it->second)) removed.insert(w);
+      return void(d.call("DELETE", "/api/canvas?path=" + httplib::encode_uri_component(it->first)));
+    }
+    json c = json::parse(it->second);
+    json& nodes = c["nodes"];
+    const size_t at = nodes.empty() ? 0 : static_cast<size_t>(roll(static_cast<int>(nodes.size())));
+    if (what < 6 || nodes.empty()) nodes.push_back(card("n" + std::to_string(++counter), word(), counter));
+    else if (what < 8) nodes[at]["x"] = counter;
+    else if (what < 10) {
+      for (const auto& w : words_in(nodes[at].dump())) removed.insert(w);
+      nodes[at]["text"] = word();
+    } else if (what == 10) nodes[at]["text"] = nodes[at]["text"].get<std::string>() + " " + word();
+    else {
+      for (const auto& w : words_in(nodes[at].dump())) removed.insert(w);
+      nodes.erase(at);
+    }
+    put_board(d, it->first, c.dump());
+  };
+  for (int i = 0; i < 6; ++i) act(a), act(b);
+  CHECK(pair(a, b, "127.0.0.1:" + std::to_string(line.port)));
+  wait_for([&] { return a.peer()["state"] == "ask"; });
+  line.bad = 12;
+  sync(a, "begin");
+  auto settle = [&] {
+    std::string s = a.peer()["state"];
+    if (s == "ask") s = sync(a, "begin");
+    if (s == "ask_delete") s = sync(a, "deletions", {{"carry_out", roll(2) == 0}});
+    return s;
+  };
+  settle();
+  for (int i = 0; i < steps; ++i) {
+    for (int k = roll(5); k >= 0; --k) act(roll(2) ? a : b);
+    sync(a), settle();
+  }
+  line.bad = 0;
+  std::string end;
+  for (int i = 0; i < 6; ++i) sync(a), end = settle();
+  const auto left = boards(a), right = boards(b);
+  std::string all;
+  for (const auto& [path, text] : left) all += text;
+  const auto there = words_in(all);
+  int lost = 0;
+  for (const auto& w : written)
+    if (!removed.count(w) && !there.count(w)) ++lost, std::cerr << "  lost: " << w << "\n";
+  CHECK(end == "idle" && left == right && lost == 0 && a.peer()["problems"].empty());
+  if (end != "idle" || left != right || lost) std::cerr << "canvases, seed " << seed << "\n";
 }
 
 // A database from an older version, and a vault folder that was copied to another computer.
@@ -1056,16 +1263,19 @@ int test_sync(bool thorough, const char* old_schema) {
   test_merge();
   test_sync_input();
   test_uid_follows();
+  test_merge_canvas();
   test_two_devices(root);
   test_in_the_middle(root);
   test_old_and_copied(root, old_schema);
   test_random(root, 1, 8);
+  test_canvases(root);
+  test_random_canvases(root, 1, 8);
   test_three(root, 1);
   if (thorough) {
     const char* from = std::getenv("SYNC_SEED");
     const char* n = std::getenv("SYNC_RUNS");
     const unsigned first = from ? static_cast<unsigned>(std::atoi(from)) : 100;
-    for (unsigned s = first; s < first + (n ? static_cast<unsigned>(std::atoi(n)) : 5); ++s) test_random(root, s, 25), test_three(root, s);
+    for (unsigned s = first; s < first + (n ? static_cast<unsigned>(std::atoi(n)) : 5); ++s) test_random(root, s, 25), test_random_canvases(root, s, 25), test_three(root, s);
     test_many_notes(root, std::getenv("SYNC_NOTES") ? std::atoi(std::getenv("SYNC_NOTES")) : 2000);
   }
   std::error_code ec;

@@ -86,7 +86,7 @@ exchanged when both can reach each other, without a cloud in between.
 2. On the other: enter that address (or `https://…` of your server).
 3. Both show a number. If it is the same, confirm it on both, then bring the notes together. A backup is made first.
 
-Notes, attachments, folders, exams and learning progress are synced; canvases and conversations in "Ask" are not yet. If you changed a note on both devices,
+Notes, canvases, attachments (also PDFs), folders, exams and learning progress are synced; conversations in "Ask" are not yet. If you changed a note on both devices,
 the changes are merged. If it was the same paragraph, both versions stay and the note shows a box where you choose. The connection is always
 encrypted from end to end, also over plain `http://` ([how it works](docs/SYNC_DESIGN.md)). With nginx in front of the server, allow
 large requests: `client_max_body_size 30m`.

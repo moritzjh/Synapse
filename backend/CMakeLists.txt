@@ -93,6 +93,7 @@ add_library(synapse_core STATIC
   src/service_history.cpp
   src/sync_noise.cpp
   src/sync_merge.cpp
+  src/sync_canvas.cpp
   src/sync_store.cpp
   src/sync_net.cpp
   src/sync_apply.cpp

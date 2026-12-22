@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { accessRequest } from '../auth'
 import { titleOf } from '../api'
+import { canvasTitle } from '../canvas/names'
 import { Icon } from '../components/Icons'
 import { locale, t } from '../i18n'
 import { syncApi, type Conflict, type Pairing, type Peer, type SyncStatus } from './api'
@@ -47,7 +48,7 @@ const PROBLEMS: Record<string, string> = {
 }
 
 /** Keeps this copy and another one (a computer or the person's own server) up to date. */
-export default function SyncSection({ onOpenNote }: { onOpenNote: (id: number) => void }) {
+export default function SyncSection({ onOpenNote, onOpenCanvas }: { onOpenNote: (id: number) => void; onOpenCanvas: (path: string) => void }) {
   const [data, setData] = useState<SyncStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
@@ -92,16 +93,17 @@ export default function SyncSection({ onOpenNote }: { onOpenNote: (id: number) =
       )}
       {conflicts.length > 0 && (
         <div className="sync-conflicts">
-          <b>{conflicts.length === 1 ? t('Eine Notiz wurde auf zwei Geräten geändert') : t('{n} Notizen wurden auf zwei Geräten geändert', { n: conflicts.length })}</b>
-          <p className="muted small">{t('Es ist nichts verloren: Beide Fassungen sind da. Öffne die Notiz und wähle, was bleiben soll.')}</p>
+          <b>{conflicts.length === 1 ? t('Auf zwei Geräten zugleich geändert') : t('{n}-mal auf zwei Geräten zugleich geändert', { n: conflicts.length })}</b>
+          <p className="muted small">{t('Es ist nichts verloren: Beide Fassungen sind da. Öffne sie und wähle, was bleiben soll.')}</p>
           <ul>
             {conflicts.map((c) => (
-              <li key={c.id}>
-                <button className="sync-link" onClick={() => onOpenNote(c.id)}><Icon name="note" /> {titleOf(c.title)}</button>
+              <li key={c.canvas ?? c.id}>
+                <button className="sync-link" onClick={() => (c.canvas ? onOpenCanvas(c.canvas) : onOpenNote(c.id))}>
+                  <Icon name={c.canvas ? 'canvas' : 'note'} /> {c.canvas ? canvasTitle(c.canvas) : titleOf(c.title)}</button>
                 {c.second && (
                   <>
                     <span className="muted small">{t('zweite Fassung')}</span>
-                    <button className="btn small ghost" title={t('Als eigene Notiz behalten und hier nicht mehr anzeigen')} onClick={() => run(() => syncApi.resolved(c.id))}>{t('Behalten')}</button>
+                    <button className="btn small ghost" title={t('Beide behalten und hier nicht mehr anzeigen')} onClick={() => run(() => syncApi.resolved(c))}>{t('Behalten')}</button>
                   </>
                 )}
               </li>
@@ -154,7 +156,7 @@ function PeerCard({ peer: p, run, onOpenNote }: { peer: Peer; run: (a: () => Pro
           </div>
           <p className="muted small">
             {p.ask.other_vault ? t('Auf dem anderen Gerät ist jetzt ein anderer Notizordner geöffnet.') + ' ' : ''}
-            {t('Danach haben beide Geräte alle Notizen. Es wird nichts gelöscht, und gleiche Notizen gibt es nur einmal. Vorher legt Synapse auf beiden Geräten eine Sicherungskopie an.')}
+            {t('Danach haben beide Geräte alle Notizen und Leinwände. Es wird nichts gelöscht, und gleiche Notizen gibt es nur einmal. Vorher legt Synapse auf beiden Geräten eine Sicherungskopie an.')}
           </p>
           <div className="set-row">
             <button className="btn primary" onClick={() => run(() => syncApi.begin(p.id))}>{t('Zusammenführen')}</button>
@@ -164,12 +166,12 @@ function PeerCard({ peer: p, run, onOpenNote }: { peer: Peer; run: (a: () => Pro
       )}
       {p.state === 'ask_delete' && p.ask && (
         <div className="sync-ask">
-          <b>{p.ask.where === 'here' ? t('{n} von {of} Notizen hier löschen?', { n: p.ask.count ?? 0, of: p.ask.of ?? 0 }) : t('{n} von {of} Notizen auf {name} löschen?', { n: p.ask.count ?? 0, of: p.ask.of ?? 0, name: p.name })}</b>
+          <b>{p.ask.where === 'here' ? t('{n} von {of} Notizen und Leinwänden hier löschen?', { n: p.ask.count ?? 0, of: p.ask.of ?? 0 }) : t('{n} von {of} Notizen und Leinwänden auf {name} löschen?', { n: p.ask.count ?? 0, of: p.ask.of ?? 0, name: p.name })}</b>
           <p className="muted small">
             {p.ask.where === 'here' ? t('Sie wurden auf {name} gelöscht. Weil es so viele sind, fragt Synapse lieber nach.', { name: p.name }) : t('Sie wurden hier gelöscht. Weil es so viele sind, fragt Synapse lieber nach.')}
           </p>
           <div className="set-row">
-            <button className="btn" onClick={() => run(() => syncApi.deletions(p.id, false))}>{t('Notizen behalten')}</button>
+            <button className="btn" onClick={() => run(() => syncApi.deletions(p.id, false))}>{t('Behalten')}</button>
             <button className="btn ghost danger" onClick={() => run(() => syncApi.deletions(p.id, true))}>{t('In den Papierkorb')}</button>
           </div>
         </div>

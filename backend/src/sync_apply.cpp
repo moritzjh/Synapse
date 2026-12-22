@@ -12,6 +12,7 @@
 #include "secrets.hpp"
 #include "settings.hpp"
 #include "sha256.hpp"
+#include "sync_canvas.hpp"
 #include "sync_merge.hpp"
 
 using json = nlohmann::json;
@@ -111,12 +112,31 @@ bool is_file_name(const std::string& n) {
   return !(stem.size() == 4 && (stem.rfind("com", 0) == 0 || stem.rfind("lpt", 0) == 0) && std::isdigit(static_cast<unsigned char>(stem[3])));
 }
 
+// What has attachments, and the field its text is in.
+const char* text_of(const std::string& key) { return key.rfind("note:", 0) == 0 ? "content" : key.rfind("canvas:", 0) == 0 ? "text" : nullptr; }
+
+SyncApply::SyncApply(Service& svc, SyncStore& store, CanvasFiles* canvases) : svc_(svc), store_(store), canvases_(canvases) {
+  if (canvases_) store_.canvas_text = [this](const std::string& path) { return canvases_->text(path); };
+}
+
+void SyncApply::see_canvases() {
+  if (!canvases_) return;
+  if (const auto now = canvases_->all())
+    store_.see_canvases(paths::str(fs::absolute(svc_.vault_.attachments().parent_path())), *now, [&](const std::string& path) { return canvases_->missing(path); });
+}
+
 json SyncApply::clean(const std::string& key, const json& v) {
   const std::string kind = split_key(key).first;
   if (v.is_null()) return nullptr;
   if (!v.is_object()) bad("object expected");
   if (kind == "note") return clean_note(v);
   if (kind == "card") return clean_card(v);
+  if (kind == "canvas") {
+    json out = {{"text", text(v, "text", kMaxNote)}};
+    if (CanvasFiles::parsed(out["text"]).is_discarded()) bad("not a canvas");
+    if (!json::accept(out.dump(-1, ' ', false, json::error_handler_t::replace)) || SyncStore::hash(key, out) != SyncStore::hash(key, v)) bad("invalid text");
+    return out;
+  }
   if (kind == "explain") {
     if (!v.contains("attempts") || !v["attempts"].is_array() || v["attempts"].size() > 20'000) bad("attempts are missing");
     std::map<int64_t, double> log;
@@ -148,9 +168,9 @@ json SyncApply::clean(const std::string& key, const json& v) {
 
 json SyncApply::item(const std::string& key, const SyncThing& t) {
   json i = {{"key", key}, {"at", t.at}, {"value", t.value}};
-  if (key.rfind("note:", 0) == 0 && t.value.is_object()) {
-    if (t.value["content"].get_ref<const std::string&>().size() > kMaxNote) return {{"key", key}, {"at", t.at}, {"too_large", true}};
-    i["files"] = file_list(t.value["content"]);
+  if (const char* field = text_of(key); field && t.value.is_object() && t.value.contains(field)) {
+    if (t.value[field].get_ref<const std::string&>().size() > kMaxNote) return {{"key", key}, {"at", t.at}, {"too_large", true}};
+    i["files"] = file_list(key, t.value[field]);
   }
   return i;
 }
@@ -198,7 +218,11 @@ void SyncApply::take(Partner& p, const json& raw) {
   }
   const int64_t at = raw.contains("at") && raw["at"].is_number_integer() ? past(raw["at"].get<int64_t>()) : 0;
   if (kind == "note") take_note(p, key, value, at, raw.value("files", json::array()));
-  else if (kind == "card" || kind == "explain") take_log(p, key, value);
+  else if (kind == "canvas") {
+    if (!canvases_) return;
+    if (const json now = store_.read(key).value; now.is_object() && !now.contains("text")) return store_.set_problem(p.id, key, "invalid");
+    take_canvas(p, key, value, at, raw.value("files", json::array()));
+  } else if (kind == "card" || kind == "explain") take_log(p, key, value);
   else take_record(p, key, value, at);
   store_.set_problem(p.id, key, "");
 }
@@ -208,7 +232,7 @@ void SyncApply::take_note(Partner& p, const std::string& key, json theirs, int64
   if (theirs.is_object()) {
     // nothing new: the usual echo of what we sent
     if (const auto b = store_.base(p.id, key); b && b->theirs == their_hash) return;
-    theirs["content"] = fetch_files(p, theirs["content"], files);
+    theirs["content"] = fetch_files(p, key, theirs["content"], files);
   }
   // Everything is decided again if the note changes while we look at it.
   for (int attempt = 0; attempt < 10; ++attempt) {
@@ -331,6 +355,47 @@ std::optional<json> SyncApply::merged(Partner& p, const json& base, const SyncTh
   return out;
 }
 
+// Like a note, but a file: known by its path, merged by card, and a second version is a file beside it.
+void SyncApply::take_canvas(Partner& p, const std::string& key, json theirs, int64_t at, const json& files) {
+  const std::string path = split_key(key).second, their_hash = SyncStore::hash(key, theirs);
+  if (const auto b = store_.base(p.id, key); b && b->theirs == their_hash) return;
+  if (theirs.is_object()) theirs["text"] = fetch_files(p, key, theirs["text"], files);
+  const bool renamed_here = theirs.is_object() && SyncStore::hash(key, theirs) != their_hash;  // see take_note
+  for (int attempt = 0; attempt < 10; ++attempt) {
+    const SyncThing ours = store_.read(key);
+    const auto base = store_.base(p.id, key);
+    if (ours.value.is_object() && !ours.value.contains("text")) throw std::runtime_error("a canvas cannot be read");
+    const std::optional<std::string> mine = ours.value.is_object() ? std::optional(ours.value["text"].get<std::string>()) : std::nullopt;
+    const auto done = [&](bool ours_too) {
+      store_.set_base(p.id, key, theirs.is_null() ? std::nullopt : std::optional(SyncBase{their_hash, their_hash, theirs}));
+      store_.set_todo(p.id, key, ours_too);
+    };
+    if (ours.hash == their_hash) return done(false);
+    const bool unchanged = base && ours.hash == base->mine;
+    if (theirs.is_null()) {
+      if (!unchanged || p.keep_deleted) return done(true);  // changed here, deleted there: it goes back
+      if (!p.allow_deleted && ++p.deleted >= kAskMin && p.deleted * kAskShare > p.notes_before) throw TooManyDeleted{};
+      if (canvases_->replace(path, mine, std::nullopt)) return done(false);
+      continue;
+    }
+    const std::string text = theirs["text"];
+    if (!mine || unchanged || (!base && sync_canvas::same(*mine, text))) {
+      if (canvases_->replace(path, mine, text)) return done(renamed_here);
+      continue;
+    }
+    std::string result = *mine, second;
+    const auto m = base && base->value.is_object() ? sync_canvas::merge(base->value.value("text", ""), *mine, text, at > ours.at) : std::nullopt;
+    if (m) result = m->text;
+    if (!m || m->conflict) second = text;
+    if (result.size() > kMaxNote) result = *mine, second = text;
+    // The other version first: stopped in between, it is there once more, never lost.
+    if (!second.empty()) store_.mark_copy("canvas:" + canvases_->add_beside(path, p.name, second)), ++p.conflicts;
+    if (result != *mine && !canvases_->replace(path, mine, result)) continue;
+    return done(true);
+  }
+  throw std::runtime_error("the canvas keeps changing");
+}
+
 // Exams and folder colours: small records with a few fields.
 void SyncApply::take_record(Partner& p, const std::string& key, const json& theirs, int64_t at) {
   const std::string their_hash = SyncStore::hash(key, theirs);
@@ -383,12 +448,12 @@ void SyncApply::take_log(Partner& p, const std::string& key, const json& theirs)
 
 // ---- sending ------------------------------------------------------------------------------------
 
-int SyncApply::would_delete(const std::string& peer, const json& uids) {
+int SyncApply::would_delete(const std::string& peer, const json& keys) {
   int n = 0;
-  if (!uids.is_array()) return 0;
-  for (const auto& u : uids) {
-    if (!u.is_string() || !is_uid(u.get<std::string>())) bad("invalid note id");
-    const std::string key = "note:" + u.get<std::string>();
+  if (!keys.is_array()) return 0;
+  for (const auto& k : keys) {
+    if (!k.is_string() || !text_of(k)) bad("invalid key");
+    const std::string key = k;
     const auto base = store_.base(peer, key);
     if (base && store_.read(key).hash == base->mine) ++n;
   }
@@ -449,13 +514,18 @@ int SyncApply::send(Partner& p, int64_t after, int64_t until, const std::functio
       if (pass == 0 && ++done % 20 == 0) progress(done, total);
       SyncThing t = store_.read(key);
       const auto base = store_.base(p.id, key);
+      if (t.value.is_object() && t.value.contains("unreadable")) {
+        store_.set_problem(p.id, key, "invalid");
+        store_.set_todo(p.id, key, true);
+        continue;
+      }
       if (base ? base->mine == t.hash : t.value.is_null()) {
         store_.set_todo(p.id, key, false);
         continue;
       }
       if (t.value.is_null() && (key.rfind("card:", 0) == 0 || key.rfind("explain:", 0) == 0)) continue;
-      if (key.rfind("note:", 0) == 0 && t.value.is_object()) {
-        if (t.value["content"].get_ref<const std::string&>().size() > kMaxNote) {
+      if (const char* field = text_of(key); field && t.value.is_object()) {
+        if (t.value[field].get_ref<const std::string&>().size() > kMaxNote) {
           store_.set_problem(p.id, key, "too_large");
           continue;
         }
@@ -502,6 +572,8 @@ json SyncApply::accept(const json& i) {
     bool ok = true;
     if (kind == "exam") ok = store_.write_exam(key, v, expect);
     else if (kind == "meta") ok = store_.write_meta(key, v, expect);
+    else if (kind == "canvas") ok = canvases_ && canvases_->replace(split_key(key).second, ours.value.is_null() ? std::nullopt : std::optional(ours.value.value("text", "")),
+                                                                    v.is_null() ? std::nullopt : std::optional(v["text"].get<std::string>()));
     else if (v.is_null()) drop_note(split_key(key).second);
     else ok = put_note(split_key(key).second, v, ours, "", nullptr, true);
     if (!ok) continue;
@@ -560,8 +632,8 @@ json SyncApply::answer(const std::string& peer, const json& q) {
   if (op == "gone") {
     json out = json::array();
     for (const auto& c : store_.changes(SyncStore::Kind::Notes, number(q, "after"), number(q, "until"), INT32_MAX))
-      if (c.gone) out.push_back(c.key.substr(5));
-    return {{"uids", out}};
+      if (c.gone) out.push_back(c.key);
+    return {{"keys", out}};
   }
   if (op == "get") {
     json items = json::array();
@@ -597,7 +669,7 @@ json SyncApply::answer(const std::string& peer, const json& q) {
         results.push_back(accept(i));
         if (const json& r = results.back(); r.contains("hash")) {
           const std::string key = i["key"], hash = r["hash"];
-          const bool note = key.rfind("note:", 0) == 0;
+          const bool note = text_of(key) != nullptr;
           const json value = clean(key, i["value"]);
           const bool known = SyncStore::hash(key, value) == hash || note;
           store_.set_base(peer, key, known && !hash.empty() ? std::optional(SyncBase{hash, hash, note ? value : json()}) : std::nullopt);
@@ -732,7 +804,12 @@ std::string name_in(const std::string& url) {
 
 }  // namespace
 
-std::vector<std::string> SyncApply::files_of(const std::string& content) {
+std::vector<std::string> SyncApply::files_of(const std::string& key, const std::string& content) {
+  if (key.rfind("canvas:", 0) == 0) {
+    auto names = sync_canvas::files(content);
+    std::erase_if(names, [](const std::string& n) { return !is_file_name(n); });
+    return names;
+  }
   if (content.find("/uploads/") == std::string::npos) return {};
   std::set<std::string> names;
   json doc = parse_content(content);
@@ -766,9 +843,9 @@ std::optional<SyncApply::File> SyncApply::file(const std::string& name) {
   return f;
 }
 
-json SyncApply::file_list(const std::string& content) {
+json SyncApply::file_list(const std::string& key, const std::string& content) {
   json out = json::array();
-  for (const auto& n : files_of(content))
+  for (const auto& n : files_of(key, content))
     if (const auto f = file(n)) out.push_back({{"name", n}, {"size", f->size}, {"sha", f->sha}});
   return out;
 }
@@ -795,8 +872,10 @@ std::string other_name(const std::string& name, const std::string& sha) {
   return sha.substr(0, 16) + ext;
 }
 
-std::string renamed(const std::string& content, const std::map<std::string, std::string>& names) {
+std::string renamed(const std::string& key, const std::string& content, const std::map<std::string, std::string>& names) {
   if (names.empty()) return content;
+  if (key.rfind("canvas:", 0) == 0)
+    return sync_canvas::rename_files(content, [&](const std::string& n) { return names.count(n) ? names.at(n) : n; });
   json doc = parse_content(content);
   each_file(doc, [&](const std::string& url) {
     const auto it = names.find(name_in(url));
@@ -808,9 +887,9 @@ std::string renamed(const std::string& content, const std::map<std::string, std:
 }
 }  // namespace
 
-std::string SyncApply::fetch_files(Partner& p, std::string content, const json& files) {
+std::string SyncApply::fetch_files(Partner& p, const std::string& key, std::string content, const json& files) {
   if (!files.is_array() || files.empty()) return content;
-  const auto wanted = files_of(content);
+  const auto wanted = files_of(key, content);
   std::map<std::string, std::string> names;
   for (const auto& f : files) {
     if (!f.is_object()) bad("invalid file");
@@ -837,11 +916,12 @@ std::string SyncApply::fetch_files(Partner& p, std::string content, const json& 
     // gone or changed there in this very moment: the note comes without it, and again when it changes
     if (Sha256::of(data) == sha) store_file(name, data);
   }
-  return renamed(content, names);
+  return renamed(key, content, names);
 }
 
 void SyncApply::offer_files(Partner& p, const std::string& key, SyncThing& t) {
-  const json files = file_list(t.value["content"]);
+  const char* field = text_of(key);
+  const json files = file_list(key, t.value[field]);
   if (files.empty()) return;
   json names = json::array();
   for (const auto& f : files) names.push_back(f["name"]);
@@ -873,6 +953,8 @@ void SyncApply::offer_files(Partner& p, const std::string& key, SyncThing& t) {
   if (changed.empty()) return;
   // The partner has another file of this name. Ours gets a new one, here as well.
   json v = t.value;
-  v["content"] = renamed(v["content"], changed);
-  if (put_note(split_key(key).second, v, t, "", nullptr, false)) t = store_.read(key);
+  v[field] = renamed(key, v[field], changed);
+  if (std::string(field) == "text") {
+    if (canvases_->replace(split_key(key).second, t.value["text"].get<std::string>(), v["text"].get<std::string>())) t = store_.read(key);
+  } else if (put_note(split_key(key).second, v, t, "", nullptr, false)) t = store_.read(key);
 }

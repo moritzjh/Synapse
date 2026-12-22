@@ -33,6 +33,7 @@ class Sync {
     // Study settings with the time they were set: gets those of the partner ({value, at}, null = only asking),
     // keeps the later ones and returns them.
     std::function<nlohmann::json(const nlohmann::json&)> study;
+    CanvasFiles* canvases = nullptr;
     std::function<void(const std::string& from, const std::string& to)> uid_changed;  // see SyncApply
   };
   Sync(Service& svc, NoteStore& store, Options o);
@@ -52,6 +53,7 @@ class Sync {
   void remove(const std::string& peer);
   nlohmann::json conflicts();
   void resolved(int64_t note_id);
+  void resolved_canvas(const std::string& path);
 
   // --- /api/sync/*: for other devices. All input is untrusted. ---
   nlohmann::json pair_message(const nlohmann::json& body);
@@ -68,6 +70,7 @@ class Sync {
   };
 
  private:
+  std::vector<std::string> canvas_copies();  // second versions that wait for a decision
   using Clock = std::chrono::steady_clock;
 
   struct Peer {

@@ -379,6 +379,101 @@ void CanvasFiles::follow(const std::string& from, const std::string& to) noexcep
   }
 }
 
+// ---- device sync ----
+
+ordered CanvasFiles::parsed(const std::string& text) { return parse(text); }
+std::string CanvasFiles::formatted(const ordered& canvas) { return format(canvas); }
+
+std::optional<std::map<std::string, std::string>> CanvasFiles::all() {
+  std::lock_guard lock(mu_);
+  std::error_code ec;
+  if (!fs::is_directory(root_, ec)) return std::nullopt;
+  const auto files = scan(root_, false);
+  if (files.size() >= kMaxFiles) return std::nullopt;  // there may be more
+  std::map<std::string, std::string> out;
+  std::map<std::string, Known> known;
+  for (const auto& f : files) {
+    const fs::path p = root_ / paths::from(f.path);
+    std::error_code e1, e2;
+    const auto at = fs::last_write_time(p, e1);
+    const auto size = fs::file_size(p, e2);
+    if (e1 || e2) continue;
+    Known k{at, size, ""};
+    if (const auto it = hashes_.find(f.path); it != hashes_.end() && it->second.at == at && it->second.size == size) {
+      k.hash = it->second.hash;
+    } else {
+      try {
+        k.hash = Sha256::of(read_file(p));
+      } catch (const ServiceError&) {
+        continue;
+      }
+    }
+    out[f.path] = k.hash;
+    known[f.path] = std::move(k);
+  }
+  hashes_ = std::move(known);
+  return out;
+}
+
+bool CanvasFiles::missing(const std::string& path) {
+  std::error_code ec;
+  if (!fs::is_directory(root_, ec)) return false;
+  return fs::symlink_status(root_ / paths::from(path), ec).type() == fs::file_type::not_found;
+}
+
+std::optional<std::string> CanvasFiles::text(const std::string& path) {
+  std::lock_guard lock(mu_);
+  if (missing(path)) return std::nullopt;
+  return read_file(existing(path));
+}
+
+bool CanvasFiles::replace(const std::string& path, const std::optional<std::string>& before, const std::optional<std::string>& after) {
+  std::lock_guard lock(mu_);
+  const fs::path file = root_ / paths::from(path);
+  if (!plain_path(path) || !ends_with(path, kExt)) throw ServiceError(400, "invalid path");
+  if (!before) {
+    if (!missing(path)) return false;
+    if (!after) return true;
+    std::error_code ec;
+    fs::create_directories(file.parent_path(), ec);
+    if (!stays_inside(root_, file.parent_path())) throw ServiceError(400, "invalid path");  // a link to somewhere else
+    write_file(file, *after);
+    return true;
+  }
+  if (missing(path) || read_file(existing(path)) != *before) return false;
+  if (after) {
+    before_loss(path, *before, *after);
+    write_file(file, *after);
+    return true;
+  }
+  const fs::path to = to_trash(path);
+  std::error_code ec;
+  fs::rename(file, to, ec);
+  if (ec) throw ServiceError(500, "cannot move the canvas to .trash");
+  fs::last_write_time(to, fs::file_time_type::clock::now(), ec);
+  sessions_.erase(path);
+  return true;
+}
+
+std::string CanvasFiles::add_beside(const std::string& path, const std::string& name, const std::string& text) {
+  std::lock_guard lock(mu_);
+  std::string title = Vault::clean_folder(title_of(path) + " (" + name + ")");
+  std::replace(title.begin(), title.end(), '/', '-');
+  const std::string base = (folder_of(path).empty() ? "" : folder_of(path) + "/") + title;
+  for (int n = 1; n < 1000; ++n) {
+    const std::string to = base + (n > 1 ? " " + std::to_string(n) : "") + kExt;
+    const fs::path file = root_ / paths::from(to);
+    std::error_code ec;
+    if (fs::exists(file, ec)) {
+      if (fs::is_regular_file(file, ec) && fs::file_size(file, ec) == text.size() && read_file(file) == text) return to;  // already there
+      continue;
+    }
+    write_file(file, text);
+    return to;
+  }
+  throw ServiceError(500, "too many versions of this canvas");
+}
+
 bool CanvasFiles::is_trash_key(const std::string& key) { return key.rfind(kTrash, 0) == 0 && ends_with(key, kExt); }
 
 json CanvasFiles::trash() {

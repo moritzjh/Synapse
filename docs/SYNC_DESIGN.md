@@ -10,6 +10,7 @@ and the person's own Synapse server. Both cases use the same protocol.
 | `backend/src/sync_net.*` | HTTP requests to the partner |
 | `backend/src/sync_store.*` | what is read from and written to the database |
 | `backend/src/sync_merge.*` | merging two versions of a note |
+| `backend/src/sync_canvas.*` | merging two versions of a canvas |
 | `backend/src/sync_apply.*` | the rules: who wins, attachments, folders. Knows nothing about networks |
 | `backend/src/sync.*` | partners, pairing, sessions, when to sync |
 | `frontend/src/sync/` | settings, notes with a conflict |
@@ -30,6 +31,7 @@ Goals, in this order:
 | Review | card id + `ts` | see "Reviews" |
 | Folder colour, icon | folder path | |
 | Folder event | a random id of its own | |
+| Canvas | its path | a renamed one is a deleted and a new one |
 | Attachment | its file name | |
 
 `notes.id`, `cards.id` and `exams.id` are local numbers. **They never travel**: SQLite may use them again after a
@@ -46,6 +48,8 @@ Table `changes(seq, kind, uid, op, at, data)`, filled by SQLite triggers, so no 
 - Deletions stay in the log as rows with `op = delete` (tombstones).
 - `kind` is `note` (text, title, folder), `card` (a review), `explain` (an attempt), `exam` (including its notes), `folder_meta` or `folder`.
 - Folder events (`create`, `move`, `delete`, with `{from, to}`) are never merged, because their order matters.
+- Canvases are files without a row in the database. Before every round both sides compare the files with `sync_canvas` and add rows of kind
+  `canvas`. One only counts as deleted if the vault can be read and the file is certainly not there.
 - The log says *that* something changed, never *what*. The current state is read when it is sent.
 
 `at` is the wall clock. It is only used to break ties, because clocks of two devices differ. Order comes from `seq`.
@@ -72,6 +76,7 @@ Everything is a *thing* with a key and a JSON value. `null` means that it does n
 | `explain:<uid>` | `{attempts: [[ts, score]]}` |
 | `exam:<uid>` | `{name, date, notes: [uid]}` |
 | `meta:<folder>` | `{color, icon}` |
+| `canvas:<path>` | `{text}`, the file |
 
 The hash of a thing is the SHA-256 of its value, without the times of a note and without the schedule of a card that has
 reviews. Links to subpages travel with the uid of the note and get the local number on arrival. If that note is not there
@@ -83,11 +88,12 @@ yet, the uid stays in the link until it is.
 |---|---|
 | `sync_state` | the device this database belongs to, a random id of this vault |
 | `sync_peers` | per partner: its vault and epoch, how far its change log was read (`got_notes`, `got_rest`), how far ours was sent (`sent`) |
-| `sync_base` | per partner and thing: the hash here and there after the last exchange, and for notes the whole common text |
+| `sync_base` | per partner and thing: the hash here and there after the last exchange, and for notes and canvases the whole common text |
 | `sync_todo` | things to send although their row in the change log is older |
 | `sync_problems` | things that could not be transferred, and why |
 | `sync_wait` | notes of an exam that have not arrived yet |
-| `sync_copies` | notes that are a "second version" and wait for a decision |
+| `sync_canvas` | the canvases as last seen, to find out what changed |
+| `sync_copies` | notes and canvases that are a "second version" and wait for a decision |
 | `sync_texts` | with more than one partner: the last 20 common texts per note |
 
 The base of a merge is in `sync_base` itself. Thinning out old versions can therefore never take it away. A base is written
@@ -101,7 +107,7 @@ The partners themselves (name, public key, address) are in `sync.json` in the se
 1. `hello`: protocol version, vault, epoch, number of notes, `seq`.
 2. First time, or the partner has another vault open: stop and ask the person, showing the number of notes on both
    sides. After "yes" both devices copy their database to `.synapse/before-sync/` (the last three are kept).
-3. `gone`: would this round delete more than a quarter of all notes (and at least 5), here or there? Then nothing is changed and
+3. `gone`: would this round delete more than a quarter of all notes and canvases (and at least 5), here or there? Then nothing is changed and
    the person is asked: carry it out, or keep the notes. Kept notes are sent (or fetched) again.
 4. `pull` notes, page by page (4 MB). Each item is applied for itself and the cursor saved after each page.
 5. `pull` the rest: reviews, attempts, exams, folder colours. Notes come first because the others refer to them.
@@ -174,6 +180,16 @@ The editor sends the `updated_at` of the text it started from with every save. I
 merges what was typed with it by the same rules and returns the result. The editor replaces only the blocks that differ, so
 the cursor stays. If the person has typed on in the meantime, the next save is merged from there. The typed text is kept as a version, too.
 
+### Canvases
+
+The same table as for notes, except that there are no earlier versions to look for a common text in. Both changed: three-way merge by card and
+arrow (their `id`), then by field. For place, size and colour the later change wins. A card that one side deleted and the other changed stays, also
+if an arrow that stays needs it. If both wrote in the same card, or there is no base, or cards have no usable ids, ours stays and the received
+canvas is put beside it as "Name (name of the device)", listed in the settings like a second version of a note. A deleted canvas goes to `.trash`. A
+file that is not a canvas (damaged, half written by another program) is reported and neither sent nor overwritten.
+
+An open canvas notices that its file has changed when it saves, and merges with it.
+
 ### Reviews and learning progress
 
 `review_log` is only ever added to, so merging is a union with the key note uid, card key and `ts` (milliseconds, unique
@@ -196,7 +212,7 @@ made, and one that was removed is removed on the other side if nothing is in it.
 
 ### Attachments
 
-A device fetches the files that a received note names and it does not have, *before* it writes the note, and offers the files
+A device fetches the files (pictures, PDFs) that a received note or canvas names and it does not have, *before* it writes the note, and offers the files
 of a note before it sends that. Size (25 MB), name, type and SHA-256 are checked. If the name exists with other contents,
 the file gets a new name and the note is adapted. Files that no note names are neither sent nor deleted.
 
@@ -207,9 +223,15 @@ Only the study settings (new cards per day, desired retention) are transferred; 
 ### Not transferred
 
 - **Conversations with "Ask"** (`*.chats.db`), for now
-- **Canvases** (`*.canvas`), for now. They stay on the device where they were made
-- the second-brain setup and the wiki's plans (`*.brain.db`, `*.wiki.db`), published pages, recognised text of scans. Notes that the
-  wiki wrote are ordinary notes and are synced
+- **Shared pages** (`*.shares.db`), on purpose: a link belongs to the server that hands it out. Syncing must never publish anything or
+  take a link with its password to another device. The note itself is synced; the page stays as it was published
+- `*.wiki.db`: the plan of an AI wiki, its sources and which note is which page. The pages are ordinary notes and are synced; the
+  wiki can be continued only on the device where it was started
+- `*.brain.db`: the inbox and method that were set up, and suggestions of the AI. The folders and notes themselves are synced
+- `*.ocr.db`: recognised text of scans. Every device can make it again from the PDF, which is synced
+- `*.sources.db`: the search index, made again on every device
+- Highlights in PDFs need nothing of their own: they are kept in an ordinary note
+- images and PDFs that a canvas shows from outside `attachments/`, and canvases with names that not every system can store
 - results of mock exams
 - earlier versions and the trash: each device has its own
 - AI key and provider, vault path, passwords, paired devices, installed models, language, theme, folders for templates and daily notes
@@ -303,6 +325,7 @@ taken over:
 - A block that both devices *rewrote* is kept twice, but the history has only the versions that existed when an exchange happened or that History keeps
   anyway. Words that somebody typed and replaced within the same ten minutes are not in it, exactly as without sync.
 - With three or more devices, a note that was changed on two of them before it ever was the same on both can end up as two notes. Nothing is lost.
+- A canvas that was renamed on one device and changed on the other is there under both names.
 - The same sentence that was newly added on two devices at different places of a note is kept once.
 - If the program is killed between writing the database and the Markdown file of a *new* note, the note is complete but can be in
   the top folder on that device, and moves there on the other one as well.
@@ -318,6 +341,7 @@ and one with 2,000 notes.
 - two real servers with random edits, moves, deletions, reviews and exams on both sides, over a connection that breaks before or
   after a request was carried out, with restarts: both end up the same, every word that was exchanged is in a note or a version, and every word
   nobody removed is still in a note
+- the same with canvases: cards added, moved, rewritten and deleted on both sides
 - three devices in a triangle
 - each case of the tables above, a restored backup, a copied vault, a database of an older version, attachments
 - damaged and oversized input, wrong uids, paths with `..`; the fuzz target `sync` in `backend/tests/fuzz.cpp`

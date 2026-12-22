@@ -10,6 +10,7 @@
 #include "content.hpp"
 #include "secrets.hpp"
 #include "sha256.hpp"
+#include "sync_canvas.hpp"
 #include "vault.hpp"
 
 using json = nlohmann::json;
@@ -51,6 +52,7 @@ constexpr const char* kSchema = R"sql(
     content TEXT NOT NULL,
     PRIMARY KEY (key, hash)
   ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS sync_canvas (path TEXT PRIMARY KEY, hash TEXT NOT NULL) WITHOUT ROWID;  -- as last seen
   CREATE TABLE IF NOT EXISTS sync_todo (peer TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (peer, key)) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS sync_problems (peer TEXT NOT NULL, key TEXT NOT NULL, why TEXT NOT NULL, PRIMARY KEY (peer, key)) WITHOUT ROWID;
   -- Notes of an exam that have not arrived yet.
@@ -137,6 +139,7 @@ std::pair<std::string, std::string> split_key(const std::string& key) {
   if (kind == "note" || kind == "exam" || kind == "explain") ok = is_uid(rest);
   else if (kind == "card") ok = rest.size() > 33 && rest[32] == '/' && is_uid(rest.substr(0, 32));
   else if (kind == "meta") ok = !rest.empty() && rest.size() <= 2000 && Vault::clean_folder(rest) == rest;
+  else if (kind == "canvas") ok = sync_canvas::is_path(rest);
   if (!ok) throw std::invalid_argument("invalid key");
   return {kind, rest};
 }
@@ -156,7 +159,7 @@ SyncStore::SyncStore(NoteStore& store, const std::string& device) : s_(store), d
   if (first) db_.exec("INSERT OR IGNORE INTO changes(kind, uid, op, at) SELECT 'card', n.uid || '/' || c.key, 'put', c.last_review FROM cards c "
                       "JOIN notes n ON n.id = c.note_id WHERE c.reps > 0");
   if (state("device") != device) {
-    for (const char* t : {"sync_peers", "sync_base", "sync_todo", "sync_problems"}) db_.exec((std::string("DELETE FROM ") + t).c_str());
+    for (const char* t : {"sync_peers", "sync_base", "sync_todo", "sync_problems", "sync_canvas"}) db_.exec((std::string("DELETE FROM ") + t).c_str());
     set_state("device", device);
     set_state("vault", random_hex(16));
   }
@@ -199,7 +202,7 @@ void SyncStore::backup(const std::string& file) {
 // ---- change log ---------------------------------------------------------------------
 
 std::vector<SyncChange> SyncStore::changes(Kind kind, int64_t after, int64_t until, int limit) {
-  const char* which = kind == Kind::Notes ? "kind = 'note'" : kind == Kind::Folders ? "kind = 'folder'" : "kind IN ('card', 'exam', 'folder_meta', 'explain')";
+  const char* which = kind == Kind::Notes ? "kind IN ('note', 'canvas')" : kind == Kind::Folders ? "kind = 'folder'" : "kind IN ('card', 'exam', 'folder_meta', 'explain')";
   std::lock_guard lock(s_.mu_);
   Stmt s(db_, (std::string("SELECT seq, kind, uid, op, at, data FROM changes WHERE seq > ? AND seq <= ? AND ") + which + " ORDER BY seq LIMIT ?").c_str());
   s.bind(1, after).bind(2, until).bind(3, static_cast<int64_t>(limit));
@@ -210,6 +213,37 @@ std::vector<SyncChange> SyncStore::changes(Kind kind, int64_t after, int64_t unt
     out.push_back({s.col_int(0), k + ":" + (k == "folder" ? s.col_text(5) : s.col_text(2)), s.col_text(3) == "delete", s.col_int(4)});
   }
   return out;
+}
+
+void SyncStore::see_canvases(const std::string& root, const std::map<std::string, std::string>& now, const std::function<bool(const std::string&)>& missing) {
+  std::lock_guard lock(s_.mu_);
+  Tx tx(db_);
+  if (state("canvas_root") != root) {  // another folder: what is not in it was not deleted
+    db_.exec("DELETE FROM sync_canvas");
+    set_state("canvas_root", root);
+  }
+  std::map<std::string, std::string> before;
+  {
+    Stmt s(db_, "SELECT path, hash FROM sync_canvas");
+    while (s.step()) before[s.col_text(0)] = s.col_text(1);
+  }
+  for (const auto& [path, hash] : now) {
+    if (const auto it = before.find(path); (it != before.end() && it->second == hash) || !sync_canvas::is_path(path)) continue;
+    Stmt(db_, "INSERT OR REPLACE INTO sync_canvas(path, hash) VALUES (?, ?)").bind(1, path).bind(2, hash).run();
+    log("canvas", path, "put");
+  }
+  for (const auto& [path, _] : before) {
+    if (now.count(path) || !missing(path)) continue;
+    Stmt(db_, "DELETE FROM sync_canvas WHERE path = ?").bind(1, path).run();
+    log("canvas", path, "delete");
+  }
+  tx.commit();
+}
+
+int SyncStore::count_canvases() {
+  std::lock_guard lock(s_.mu_);
+  Stmt s(db_, "SELECT COUNT(*) FROM sync_canvas");
+  return s.step() ? static_cast<int>(s.col_int(0)) : 0;
 }
 
 void SyncStore::log(const std::string& kind, const std::string& uid, const std::string& op) {
@@ -363,6 +397,13 @@ SyncThing SyncStore::read_locked(const std::string& key) {
     Stmt s(db_, "SELECT color, icon FROM folder_meta WHERE path = ?");
     s.bind(1, rest);
     if (s.step()) t.value = {{"color", s.col_text(0)}, {"icon", s.col_text(1)}};
+  } else if (kind == "canvas" && canvas_text) {
+    // A file that cannot be read has a value nobody accepts, so it is neither overwritten nor taken for deleted.
+    try {
+      if (const auto text = canvas_text(rest)) t.value = {{"text", *text}};
+    } catch (const std::exception&) {
+      t.value = {{"unreadable", true}};
+    }
   }
   t.hash = hash(key, t.value);
   return t;
@@ -706,6 +747,19 @@ std::vector<NoteSummary> SyncStore::conflicts() {
 void SyncStore::mark_copy(const std::string& uid) {
   std::lock_guard lock(s_.mu_);
   Stmt(db_, "INSERT OR IGNORE INTO sync_copies(note_uid) VALUES (?)").bind(1, uid).run();
+}
+
+std::vector<std::string> SyncStore::canvas_copies() {
+  std::lock_guard lock(s_.mu_);
+  Stmt s(db_, "SELECT substr(note_uid, 8) FROM sync_copies WHERE note_uid LIKE 'canvas:%' LIMIT 200");
+  std::vector<std::string> out;
+  while (s.step()) out.push_back(s.col_text(0));
+  return out;
+}
+
+void SyncStore::unmark_canvas(const std::string& path) {
+  std::lock_guard lock(s_.mu_);
+  Stmt(db_, "DELETE FROM sync_copies WHERE note_uid = ?").bind(1, "canvas:" + path).run();
 }
 
 bool SyncStore::is_copy(int64_t note_id) {

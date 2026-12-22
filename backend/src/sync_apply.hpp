@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "canvas_files.hpp"
 #include "service.hpp"
 #include "sync_store.hpp"
 
@@ -19,7 +20,8 @@ class SyncApply {
   static constexpr int kAskShare = 4, kAskMin = 5;
   static constexpr size_t kMaxNote = 12 * 1024 * 1024, kMaxFile = 25 * 1024 * 1024, kMaxPage = 4 * 1024 * 1024;
 
-  SyncApply(Service& svc, SyncStore& store) : svc_(svc), store_(store) {}
+  SyncApply(Service& svc, SyncStore& store, CanvasFiles* canvases = nullptr);
+  void see_canvases();  // notes in the change log what happened to them
 
   // Two notes became one (the same file on both devices): what else refers to `from` has to follow.
   std::function<void(const std::string& from, const std::string& to)> on_uid_changed;
@@ -44,8 +46,8 @@ class SyncApply {
   void take(Partner& p, const nlohmann::json& item);
   // Sends own changes up to `until`. Returns how many things were sent.
   int send(Partner& p, int64_t after, int64_t until, const std::function<void(int done, int total)>& progress);
-  // Uids of notes that `take` would delete / that were deleted here and still have to be there.
-  int would_delete(const std::string& peer, const nlohmann::json& uids);
+  // Keys of notes and canvases that `take` would delete / that were deleted here and still have to be there.
+  int would_delete(const std::string& peer, const nlohmann::json& keys);
   std::vector<std::string> deleted_here(const std::string& peer, int64_t after, int64_t until);
 
   // --- the other side: answers one question {op, …} ---
@@ -65,6 +67,7 @@ class SyncApply {
   bool put_note(const std::string& uid, const nlohmann::json& v, const SyncThing& old, const std::string& peer, const SyncBase* base, bool follow);
   void drop_note(const std::string& uid);
   void take_note(Partner& p, const std::string& key, nlohmann::json value, int64_t at, const nlohmann::json& files);
+  void take_canvas(Partner& p, const std::string& key, nlohmann::json value, int64_t at, const nlohmann::json& files);
   void take_record(Partner& p, const std::string& key, const nlohmann::json& value, int64_t at);
   void take_log(Partner& p, const std::string& key, const nlohmann::json& value);
   // The newest text both devices once had, but not older than `since`. Usually that is what they had after their
@@ -74,15 +77,17 @@ class SyncApply {
   nlohmann::json accept(const nlohmann::json& item);
 
   // attachments
-  std::vector<std::string> files_of(const std::string& content);
+  // `content`: of a note, or the text of a canvas (`key` tells which)
+  std::vector<std::string> files_of(const std::string& key, const std::string& content);
   std::optional<File> file(const std::string& name);
-  nlohmann::json file_list(const std::string& content);
-  std::string fetch_files(Partner& p, std::string content, const nlohmann::json& files);
+  nlohmann::json file_list(const std::string& key, const std::string& content);
+  std::string fetch_files(Partner& p, const std::string& key, std::string content, const nlohmann::json& files);
   void offer_files(Partner& p, const std::string& key, SyncThing& t);
   void store_file(const std::string& name, const std::string& data);
 
   Service& svc_;
   SyncStore& store_;
+  CanvasFiles* canvases_;
   std::mutex files_mu_;
   std::map<std::string, std::pair<int64_t, File>> known_files_;  // by name, with the time of the file
   struct Upload {

@@ -42,6 +42,8 @@ export interface Conflict {
   path: string
   /** A second version beside the note itself, not a box inside it. */
   second: boolean
+  /** The path, if it is a canvas and not a note. */
+  canvas?: string
 }
 
 export const syncApi = {
@@ -56,7 +58,8 @@ export const syncApi = {
   change: (id: string, patch: { auto?: boolean; url?: string }) => accessRequest(`/peers/${id}`, 'PUT', patch),
   remove: (id: string) => accessRequest(`/peers/${id}`, 'DELETE'),
   conflicts: () => accessRequest<Conflict[]>('/peers/conflicts'),
-  resolved: (id: number) => accessRequest(`/peers/conflicts/${id}/resolved`, 'POST', {}),
+  resolved: (c: Conflict) =>
+    c.canvas ? accessRequest('/peers/conflicts/canvas/resolved', 'POST', { path: c.canvas }) : accessRequest(`/peers/conflicts/${c.id}/resolved`, 'POST', {}),
 }
 
 /** Whether device sync needs somebody: a question, an error with a way out, or notes changed on two devices. */

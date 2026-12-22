@@ -50,7 +50,7 @@ async function waitForRestart() {
   location.reload()
 }
 
-export default function Settings({ tree, onChanged, onImport, onOpenNote }: { tree: Tree; onChanged: () => void; onImport: () => void; onOpenNote: (id: number) => void }) {
+export default function Settings({ tree, onChanged, onImport, onOpenNote, onOpenCanvas }: { tree: Tree; onChanged: () => void; onImport: () => void; onOpenNote: (id: number) => void; onOpenCanvas: (path: string) => void }) {
   const [data, setData] = useState<SettingsData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [manage, setManage] = useState(false)
@@ -71,7 +71,7 @@ export default function Settings({ tree, onChanged, onImport, onOpenNote }: { tr
         <h1>{t('Einstellungen')}</h1>
         {data.remote ? <RemoteSection /> : <VaultSection data={data} />}
         {manage && <DevicesSection />}
-        {manage && <SyncSection onOpenNote={onOpenNote} />}
+        {manage && <SyncSection onOpenNote={onOpenNote} onOpenCanvas={onOpenCanvas} />}
         {manage && <SharesSection notes={tree.notes} />}
         {!data.remote && <AiSection data={data} onSaved={setData} />}
         <StudySection data={data} onSaved={setData} />
