@@ -378,7 +378,7 @@ and embeddings are verified against the Hugging Face reference implementation.
 - [ ] Offline use on the phone
 - [x] Templates and daily notes, quick switcher, version history and trash, calendar and board views
 - [x] Publishing a note as a page, canvas
-- [ ] PDF highlights → cards, OCR for scanned PDFs
+- [x] PDF highlights → cards, OCR for scanned PDFs
 - [x] Ask your notes and PDFs: answers with numbered sources that open the passage (NotebookLM-style)
 - [ ] Second brain mode: inbox, projects / areas / resources / archive, step-by-step summaries
 - [ ] AI wiki mode: the AI keeps a linked wiki up to date from your sources, for you and for other AI tools via MCP
