@@ -19,6 +19,8 @@ export interface TrashEntry {
   batch: string
   batch_name: string
   at: number
+  /** a canvas file; missing for notes */
+  kind?: 'canvas'
 }
 
 export const historyApi = {
@@ -33,6 +35,6 @@ export const historyApi = {
 export const trashApi = {
   list: () => request<TrashEntry[]>('/trash'),
   get: (key: string) => request<TrashEntry & { content: string }>(`/trash/item?key=${encodeURIComponent(key)}`),
-  restore: (keys: string[]) => request<{ restored: number[]; failed: number }>('/trash/restore', { method: 'POST', body: JSON.stringify({ keys }) }),
+  restore: (keys: string[]) => request<{ restored: number[]; failed: number; canvases: number }>('/trash/restore', { method: 'POST', body: JSON.stringify({ keys }) }),
   purge: (keys: string[] | 'all') => request<{ removed: number }>('/trash/purge', { method: 'POST', body: JSON.stringify({ keys }) }),
 }

@@ -212,6 +212,31 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
   `{{date}}`, `{{time}}` and `{{title}}` are filled in, also with a format as in Obsidian (`{{date:dddd, D MMMM}}`). Cards inside
   templates are never studied. A few examples can be added in the settings
 
+**Canvas**
+- A free surface to arrange notes, text, images, PDFs, web links and groups, and to connect them with labelled arrows. Mouse,
+  touch and keyboard, zoom, undo, and it stays quick with hundreds of cards
+- Saved in the open [JSON Canvas](https://jsoncanvas.org) format (`.canvas` files in the vault), so Obsidian opens it too and
+  the other way round. When you rename or move a note, its card follows
+
+**Publish a note**
+- **As a file:** one HTML file with images, formulas, diagrams and flashcards that fold out. It opens in any browser, on a
+  phone and without internet
+- **As a website:** the note and the linked notes you pick, as a ZIP file for any web host
+- **As a link** on your own server with a password: others can read this one page without signing in, and nothing else. With a
+  password and an end date if you like. Off until you switch it on; all links are listed under Settings → Shared pages
+- Before anything leaves, Synapse shows what others will be able to read and what not
+
+<details>
+<summary>Put a website on GitHub Pages for free</summary>
+
+1. Open the note, click **Publish** → **Website** → **Save ZIP** and unpack the file.
+2. Create a new **public** repository on [github.com/new](https://github.com/new). Everybody can read what is in it.
+3. Click **uploading an existing file** and drag the unpacked files (not the ZIP file or the folder) into the window, then **Commit changes**.
+4. Under **Settings → Pages** choose the branch `main` and **Save**. After a minute or two the address of your page appears there.
+
+To change the page, save it again and upload the new files the same way.
+</details>
+
 **Quick switcher**
 - `Ctrl+K` (`⌘K` on a Mac, the magnifying glass on a phone) jumps to any note: type a few letters of the title, or words from the
   text. It also starts a new note, studying, the graph and everything else, all from the keyboard

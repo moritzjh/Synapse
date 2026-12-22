@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { titleOf, type NoteSummary } from '../api'
+import { titleOf, type CanvasSummary, type NoteSummary } from '../api'
+import { useCanvasSearch } from '../canvas/search'
 import { Icon, type IconName } from './Icons'
 import { escapeSnippet, fuzzy, recentNotes, useSearch } from './search'
 import { parentOf } from './tree'
@@ -26,19 +27,22 @@ interface Item {
 
 interface Props {
   notes: NoteSummary[]
+  canvases: CanvasSummary[]
   /** the note already open is not offered first */
   current?: number
   commands: Command[]
   onOpenNote: (id: number) => void
+  onOpenCanvas: (path: string) => void
   onCreate: (title: string) => void
   onClose: () => void
 }
 
 /** Jump to any note or command from the keyboard. */
-export default function Palette({ notes, current, commands, onOpenNote, onCreate, onClose }: Props) {
+export default function Palette({ notes, canvases, current, commands, onOpenNote, onOpenCanvas, onCreate, onClose }: Props) {
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string | null>(null) // by key, so late search hits don't move the selection
   const hits = useSearch(query)
+  const canvasHits = useCanvasSearch(query)
   const before = useRef(document.activeElement as HTMLElement | null)
   const listRef = useRef<HTMLUListElement>(null)
 
@@ -51,6 +55,9 @@ export default function Palette({ notes, current, commands, onOpenNote, onCreate
     const note = (n: NoteSummary, group: string): Item => ({
       key: `n${n.id}`, group, title: titleOf(n.title), icon: 'note', hint: parentOf(n.path), run: () => onOpenNote(n.id),
     })
+    const canvas = (c: { path: string; title: string; snippet?: string }, group: string): Item => ({
+      key: `c${c.path}`, group, title: c.title, icon: 'canvas', hint: parentOf(c.path), snippet: c.snippet, run: () => onOpenCanvas(c.path),
+    })
     const command = (c: Command): Item => ({ key: c.id, group: t('Befehle'), title: c.title, icon: c.icon, run: c.run })
     if (!q) return [...byRecency.filter((n) => n.id !== current).slice(0, 6).map((n) => note(n, t('Zuletzt geöffnet'))), ...commands.map(command)]
 
@@ -61,17 +68,19 @@ export default function Palette({ notes, current, commands, onOpenNote, onCreate
     const shown = new Set(titles.map((r) => r.x.id))
     const byId = new Map(notes.map((n) => [n.id, n]))
     const noteItems = titles.map((r) => note(r.x, t('Notizen')))
+    const boards = best(canvases, (c) => fuzzy(q, c.title), 4).map((r) => canvas(r.x, t('Leinwände')))
     const cmdItems = cmds.map((r) => command(r.x))
-    const out = (cmds[0]?.s ?? 0) > (titles[0]?.s ?? 0) ? [...cmdItems, ...noteItems] : [...noteItems, ...cmdItems]
+    const out = (cmds[0]?.s ?? 0) > (titles[0]?.s ?? 0) ? [...cmdItems, ...noteItems, ...boards] : [...noteItems, ...boards, ...cmdItems]
     for (const h of hits.filter((h) => !shown.has(h.id)).slice(0, 8))
       out.push({
         key: `t${h.id}`, group: t('Im Text gefunden'), title: titleOf(h.title), icon: 'text',
         snippet: h.snippet, hint: h.semantic ? t('ähnlicher Inhalt') : parentOf(byId.get(h.id)?.path ?? ''), run: () => onOpenNote(h.id),
       })
+    for (const h of canvasHits.filter((h) => !out.some((i) => i.key === `c${h.path}`)).slice(0, 4)) out.push(canvas(h, t('Im Text gefunden')))
     if (!notes.some((n) => n.title.trim().toLowerCase() === q.toLowerCase()))
       out.push({ key: 'create', group: t('Neu'), title: t('Notiz „{title}“ anlegen', { title: q }), icon: 'plus', run: () => onCreate(q) })
     return out
-  }, [query, notes, current, commands, hits, onOpenNote, onCreate])
+  }, [query, notes, canvases, current, commands, hits, canvasHits, onOpenNote, onOpenCanvas, onCreate])
 
   const index = Math.max(0, items.findIndex((i) => i.key === picked))
   useEffect(() => {

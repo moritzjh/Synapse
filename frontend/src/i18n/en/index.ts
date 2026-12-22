@@ -5,9 +5,10 @@ import editor from './editor'
 import features from './features'
 import history from './history'
 import pdf from './pdf'
+import publish from './publish'
 import security from './security'
 import sources from './sources'
 import study from './study'
 import views from './views'
 
-export const EN: Record<string, string> = { ...app, ...views, ...editor, ...database, ...features, ...access, ...history, ...study, ...sources, ...security, ...pdf }
+export const EN: Record<string, string> = { ...app, ...views, ...editor, ...database, ...features, ...access, ...history, ...study, ...sources, ...security, ...pdf, ...publish }

@@ -395,6 +395,13 @@ std::string NoteStore::uid(int64_t id) {
   return s.step() ? s.col_text(0) : "";
 }
 
+int64_t NoteStore::id_of(const std::string& uid) {
+  std::lock_guard lock(mu_);
+  Stmt s(db_, "SELECT id FROM notes WHERE uid = ?");
+  s.bind(1, uid);
+  return s.step() ? s.col_int(0) : 0;
+}
+
 std::vector<Version> NoteStore::versions(int64_t id) {
   const std::string note = uid(id);
   std::lock_guard lock(mu_);

@@ -44,7 +44,7 @@ export function Dialog({ label, onClose, children }: { label: string; onClose: (
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close.current()
       if (e.key !== 'Tab' || !box.current) return
-      const all = [...box.current.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input, summary')].filter((x) => x.offsetParent)
+      const all = [...box.current.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input, select, summary')].filter((x) => x.offsetParent)
       const edge = e.shiftKey ? all[0] : all[all.length - 1]
       if (all.length && (document.activeElement === edge || (e.shiftKey && document.activeElement === box.current))) {
         e.preventDefault()
@@ -66,7 +66,7 @@ export function Dialog({ label, onClose, children }: { label: string; onClose: (
   )
 }
 
-export function CopyButton({ text }: { text: () => string }) {
+export function CopyButton({ text, label = t('Text kopieren'), small }: { text: () => string; label?: string; small?: boolean }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try {
@@ -85,5 +85,5 @@ export function CopyButton({ text }: { text: () => string }) {
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
   }
-  return <button className="btn" onClick={copy}>{copied ? t('Kopiert') : t('Text kopieren')}</button>
+  return <button className={small ? 'btn small' : 'btn'} onClick={copy}>{copied ? t('Kopiert') : label}</button>
 }

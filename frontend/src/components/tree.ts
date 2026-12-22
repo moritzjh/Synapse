@@ -2,10 +2,10 @@ import { titleOf, type NoteSummary, type Tree } from '../api'
 import { locale } from '../i18n'
 
 export interface TreeNode {
-  kind: 'folder' | 'note'
+  kind: 'folder' | 'note' | 'canvas'
   name: string
   /** Folder path, or for notes the path without ".md" (= folder of its subpages). */
-  key: string
+  key: string // of a canvas its whole path
   note?: NoteSummary
   children: TreeNode[]
 }
@@ -41,6 +41,8 @@ export function buildTree(tree: Tree): TreeNode[] {
     folder(parentOf(key)).children.push(node)
   }
 
+  for (const c of tree.canvases ?? []) folder(parentOf(c.path)).children.push({ kind: 'canvas', name: c.title, key: c.path, children: [] })
+
   // Fold "X/" folders into the note "X.md" next to them.
   for (const [path, f] of folders) {
     const owner = notes.get(path)
@@ -52,7 +54,7 @@ export function buildTree(tree: Tree): TreeNode[] {
 
   const sort = (nodes: TreeNode[]) => {
     nodes.sort((a, b) =>
-      a.kind !== b.kind ? (a.kind === 'folder' ? -1 : 1) : a.name.localeCompare(b.name, locale, { sensitivity: 'base' }),
+      a.kind !== b.kind && (a.kind === 'folder' || b.kind === 'folder') ? (a.kind === 'folder' ? -1 : 1) : a.name.localeCompare(b.name, locale, { sensitivity: 'base' }),
     )
     nodes.forEach((n) => sort(n.children))
   }

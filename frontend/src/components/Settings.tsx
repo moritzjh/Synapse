@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import OcrSection from '../ocr/OcrSection'
 import ModelSection from './ModelSection'
 import DevicesSection from './DevicesSection'
+import SharesSection from '../publish/SharesSection'
 import { getSession, logout } from '../auth'
 import NotesSection, { type NoteFolders } from './NotesSection'
 import type { Tree } from '../api'
@@ -68,6 +69,7 @@ export default function Settings({ tree, onChanged, onImport }: { tree: Tree; on
         <h1>{t('Einstellungen')}</h1>
         {data.remote ? <RemoteSection /> : <VaultSection data={data} />}
         {manage && <DevicesSection />}
+        {manage && <SharesSection notes={tree.notes} />}
         {!data.remote && <AiSection data={data} onSaved={setData} />}
         <StudySection data={data} onSaved={setData} />
         <NotesSection data={data.notes} tree={tree} onChanged={onChanged} onSave={async (notes) => { const next = await save({ notes }); setData(next); onChanged(); return next.notes }} />

@@ -15,6 +15,7 @@
 
 #include "access.hpp"
 #include "ask.hpp"
+#include "canvas_files.hpp"
 #include "content.hpp"
 #include "server.hpp"
 #include "explain.hpp"
@@ -1343,6 +1344,306 @@ static void test_ask() {
   fs::remove_all(dir);
 }
 
+static int canvas_status(const std::function<void()>& f) {
+  try {
+    f();
+    return 200;
+  } catch (const ServiceError& e) {
+    return e.status;
+  }
+}
+
+static void test_canvas() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-canvas-" + std::to_string(getpid())), root = dir / "vault";
+  fs::remove_all(dir);
+  fs::create_directories(root / "Bio");
+  std::ofstream(dir / "outside.png") << "secret";
+  auto text_of = [&](const std::string& p) {
+    std::ifstream in(root / p, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
+  {
+    NoteStore store((dir / "t.db").string());
+    SemanticIndex semantic(store, nullptr);
+    CanvasFiles c(root);
+    Vault vault(store, root, [](int64_t) {}, [](int64_t) {});
+    vault.on_moved = [&](const std::string& a, const std::string& b) { c.follow(a, b); };
+    Service svc(store, semantic, vault);
+    const int64_t cell = svc.create_note("Zelle", "Text", "Bio")["id"];
+
+    // a file as Obsidian writes it, with fields nobody knows
+    const std::string board =
+        "{\n\t\"nodes\":[\n\t\t{\"id\":\"a\",\"type\":\"file\",\"file\":\"Bio/Zelle.md\",\"x\":0,\"y\":-10.5,\"width\":400,\"height\":300,\"zebra\":{\"b\":1,\"a\":[2]}},\n"
+        "\t\t{\"id\":\"b\",\"type\":\"text\",\"text\":\"Größe der <b>Zelle</b>\",\"x\":1,\"y\":1,\"width\":1,\"height\":1},\n"
+        "\t\t{\"id\":\"c\",\"type\":\"hologram\",\"x\":\"odd\"}\n\t],\n\t\"edges\":[\n\t\t{\"id\":\"e\",\"fromNode\":\"a\",\"toNode\":\"b\",\"label\":\"zeigt\"}\n\t],\n\t\"metadata\":{\"version\":\"1.0-1.0\"}\n}";
+    std::ofstream(root / "Bio" / "Tafel.canvas", std::ios::binary) << board;
+    CHECK(c.list().size() == 1 && c.list()[0]["path"] == "Bio/Tafel.canvas" && c.list()[0]["title"] == "Tafel");
+    json r = c.read("Bio/Tafel.canvas");
+    CHECK(r["readable"] == true && r["text"] == board);
+    // saving the same thing keeps the file byte by byte
+    const std::string hash = c.write("Bio/Tafel.canvas", board, r["hash"], false)["hash"];
+    CHECK(r["hash"] == hash && text_of("Bio/Tafel.canvas") == board);
+    CHECK(c.search("größe ZELLE").size() == 1 && c.search("zeigt")[0]["snippet"].get<std::string>().find("<b>zeigt</b>") != std::string::npos);
+    CHECK(c.search("tafel").size() == 1 && c.search("nirgends").empty() && c.search("  ").empty());
+
+    // the card follows its note: renamed here, moved here, folder renamed, moved in another app
+    svc.update_note(cell, "Kern", "Text");
+    CHECK(text_of("Bio/Tafel.canvas").find("\"file\":\"Bio/Kern.md\"") != std::string::npos);
+    CHECK(text_of("Bio/Tafel.canvas").find("\"zebra\":{\"b\":1,\"a\":[2]}") != std::string::npos && text_of("Bio/Tafel.canvas").find("-10.5") != std::string::npos);
+    svc.move_note(cell, "Neu");
+    CHECK(text_of("Bio/Tafel.canvas").find("\"Neu/Kern.md\"") != std::string::npos);
+    svc.rename_folder("Neu", "Alt");
+    CHECK(text_of("Bio/Tafel.canvas").find("\"Alt/Kern.md\"") != std::string::npos);
+    vault.scan();
+    fs::rename(root / "Alt" / "Kern.md", root / "Kern.md");
+    vault.scan();
+    CHECK(text_of("Bio/Tafel.canvas").find("\"file\":\"Kern.md\"") != std::string::npos);
+
+    // changed outside meanwhile: never overwritten silently
+    CHECK(canvas_status([&] { c.write("Bio/Tafel.canvas", "{}", hash, false); }) == 409);
+    const std::string outside = text_of("Bio/Tafel.canvas");
+    c.write("Bio/Tafel.canvas", R"({"nodes":[{"id":"n"}]})", hash, true);
+    CHECK(text_of("Bio/Tafel (conflict).canvas") == outside && text_of("Bio/Tafel.canvas").find("\"n\"") != std::string::npos);
+    c.remove("Bio/Tafel (conflict).canvas");
+
+    // most of a canvas disappears in small steps: the full one is in the trash
+    json big = {{"nodes", json::array()}};
+    for (int i = 0; i < 8; i++) big["nodes"].push_back({{"id", std::to_string(i)}});
+    std::string h = c.create("", "Groß/Tafel", big.dump())["hash"];
+    CHECK(fs::exists(root / fs::path(u8"Groß-Tafel.canvas")));
+    const std::string big_path = c.search("Groß")[0]["path"];
+    while (big["nodes"].size() > 1) {
+      big["nodes"].erase(big["nodes"].size() - 1);
+      h = c.write(big_path, big.dump(), h, false)["hash"];
+    }
+    json trash = c.trash();
+    CHECK(trash.size() == 2);
+    for (const auto& t : trash) {
+      CHECK(t["kind"] == "canvas" && CanvasFiles::is_trash_key(t["key"]));
+      CHECK(c.restore(t["key"]));
+    }
+    CHECK(c.trash().empty() && c.list().size() == 4);
+    size_t most = 0;
+    for (const auto& f : c.list()) most = std::max(most, json::parse(c.read(f["path"])["text"].get<std::string>())["nodes"].size());
+    CHECK(most == 8);
+
+    // names: moving, taken names, nothing outside the vault
+    CHECK(c.move("Bio/Tafel.canvas", "Physik", "Tafel")["path"] == "Physik/Tafel.canvas");
+    CHECK(c.create("Physik", "Tafel", "")["path"] == "Physik/Tafel 2.canvas");
+    CHECK(c.move("Physik/Tafel 2.canvas", "Physik", "Tafel")["path"] == "Physik/Tafel 2.canvas" || fs::exists(root / "Physik" / "Tafel.canvas"));
+    CHECK(c.create("../../x", "../y", "")["path"].get<std::string>().find("..") == std::string::npos);
+    std::ofstream(root / "bild.png") << "png";
+    std::string type;
+    CHECK(c.media("bild.png", type) == root / "bild.png" && type == "image/png");
+    std::ofstream(dir / "outside.canvas") << "{}";
+    std::error_code ec;
+    fs::create_symlink(dir / "outside.png", root / "link.png", ec);
+    fs::create_symlink(dir / "outside.canvas", root / "link.canvas", ec);
+    fs::create_directory_symlink(dir, root / "links", ec);
+    for (const char* p : {"../outside.png", "link.png", "links/outside.png", "/etc/passwd", "Kern.md", ".trash/x.png", "Bio/../bild.png", "Bio//bild.png", "", "bild.png/", "a\\b.png"})
+      CHECK(canvas_status([&] { c.media(p, type); }) == 404);
+    for (const char* p : {"../outside.canvas", "link.canvas", "links/outside.canvas", "Kern.md", "", ".canvas", ".trash/x.canvas"}) {
+      CHECK(canvas_status([&] { c.read(p); }) == 404);
+      CHECK(canvas_status([&] { c.write(p, "{}", "", true); }) == 404);
+      CHECK(canvas_status([&] { c.remove(p); }) == 404);
+      CHECK(canvas_status([&] { c.move(p, "", "x"); }) == 404);
+    }
+    CHECK(!c.restore(".trash/../../outside.canvas") && !c.purge(".trash/../Physik/Tafel.canvas"));
+
+    // files that are no canvas are shown as such and stay as they are
+    for (const std::string bad : {std::string("[1]"), std::string("{\"nodes\":5}"), std::string("not json"), std::string("{\"a\":\"\xff\"}"), std::string(5000, '[')}) {
+      std::ofstream(root / "bad.canvas", std::ios::binary) << bad;
+      CHECK(c.read("bad.canvas")["readable"] == false);
+      CHECK(canvas_status([&] { c.create("", "x", bad); }) == 400);
+      c.follow("Kern.md", "Kern2.md");
+      CHECK(text_of("bad.canvas") == bad);
+    }
+    std::ofstream(root / "empty.canvas").flush();
+    CHECK(c.read("empty.canvas")["readable"] == true);
+  }
+  fs::remove_all(dir);
+}
+
+// Notes published under a link: nothing else may be reachable without signing in.
+static void test_shares() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-shares-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir / "public" / "p");
+  std::ofstream(dir / "public" / "index.html") << "<html>";
+  std::ofstream(dir / "public" / "p" / "file.html") << "secret";
+  fs::create_directories(dir / "vault" / "attachments");
+  std::ofstream(dir / "vault" / "attachments" / "x.png") << "secret";
+  std::ofstream(dir / "vault" / "Other.md") << "secret text of another note";
+  const char* J = "application/json";
+  auto run = [&](const std::string& password, bool desktop, const std::function<void(httplib::Client&)>& f) {
+    ServerOptions o;
+    o.port = 0;
+    o.lan_port = 0;
+    o.default_vault = dir / "vault";
+    o.settings_file = dir / (password.empty() ? "open" : "closed") / "settings.json";
+    o.static_dir = (dir / "public").string();
+    o.password = password;
+    o.desktop = desktop;
+    SynapseServer server(o);
+    std::thread t([&] { server.run(); });
+    httplib::Client c("127.0.0.1", server.wait_until_ready());
+    c.set_keep_alive(true);
+    f(c);
+    server.stop();
+    t.join();
+  };
+  const std::string page = "<!doctype html><title>Mine</title>the published text";
+  std::string kept;  // the link that has to work after a restart
+  auto body = [&](json more) {
+    json b = {{"note_id", 1}, {"title", "Mine"}, {"html", page}, {"version", 5}};
+    b.update(more);
+    return b.dump();
+  };
+
+  run("long password", false, [&](httplib::Client& visitor) {
+    auto in = visitor.Post("/api/auth/login", R"({"password":"long password","name":"me"})", J);
+    const std::string cookie = in->get_header_value("Set-Cookie");
+    const httplib::Headers me{{"Cookie", cookie.substr(0, cookie.find(';'))}};
+    const int64_t note = json::parse(visitor.Post("/api/notes", me, R"({"title":"Mine","content":"private draft"})", J)->body)["id"];
+    auto publish = [&](json more) {
+      more["note_id"] = note;
+      return visitor.Post("/api/shares", me, body(more), J);
+    };
+    // off until switched on
+    CHECK(json::parse(visitor.Get("/api/shares", me)->body)["enabled"] == false);
+    CHECK(publish(json::object())->status == 409);
+    CHECK(visitor.Put("/api/shares", me, R"({"enabled":true})", J)->status == 200);
+    CHECK(visitor.Put("/api/shares", me, R"({"enabled":1})", J)->status == 400);
+
+    // managing links needs a login, and more than the key of a program
+    const std::string key = json::parse(visitor.Post("/api/access/keys", me, R"({"name":"mcp"})", J)->body)["token"];
+    const httplib::Headers program{{"Authorization", "Bearer " + key}};
+    CHECK(visitor.Get("/api/notes", program)->status == 200);
+    for (const auto& h : {httplib::Headers{}, program}) {
+      const int want = h.empty() ? 401 : 403;
+      CHECK(visitor.Get("/api/shares", h)->status == want);
+      CHECK(visitor.Post("/api/shares", h, body({{"note_id", note}}), J)->status == want);
+      CHECK(visitor.Put("/api/shares/1", h, "{}", J)->status == want);
+      CHECK(visitor.Delete("/api/shares/1", h)->status == want);
+      CHECK(visitor.Post("/api/save-file", h, "{}", J)->status == want);
+    }
+    CHECK(visitor.Post("/api/save-file", me, "{}", J)->status == 409);
+
+    for (const json& bad : {json{{"title", 5}}, json{{"html", "<p>no page"}}, json{{"version", "x"}}, json{{"password", "short"}}, json{{"password", 5}}, json{{"expires_at", 5}}, json{{"expires_at", "x"}}})
+      CHECK(publish(bad)->status == 400);
+    CHECK(visitor.Post("/api/shares", me, body({{"note_id", 999}}), J)->status == 404);
+    CHECK(json::parse(visitor.Get("/api/shares", me)->body)["pages"].empty());
+
+    auto made = publish(json::object());
+    CHECK(made->status == 201);
+    const json share = json::parse(made->body);
+    const std::string path = share["path"], id = std::to_string(share["id"].get<int64_t>());
+    CHECK(path.size() == 3 + 48 && share["note_id"] == note && share["password"] == false && share["version"] == 5);
+
+    auto seen = visitor.Get(path);
+    CHECK(seen->status == 200 && seen->body == page);
+    const std::string csp = seen->get_header_value("Content-Security-Policy");
+    CHECK(csp.find("default-src 'none'") == 0 && csp.find("script-src") == std::string::npos && csp.find("; sandbox") != std::string::npos && csp.find("allow-scripts") == std::string::npos && csp.find("allow-same-origin") == std::string::npos);
+    CHECK(seen->get_header_value("X-Robots-Tag").find("noindex") == 0 && seen->get_header_value("Referrer-Policy") == "no-referrer");
+    CHECK(seen->get_header_value("Cache-Control") == "no-store" && seen->get_header_value("X-Content-Type-Options") == "nosniff" && seen->get_header_value("X-Frame-Options") == "DENY");
+    CHECK(!seen->has_header("Set-Cookie") && !seen->has_header("Access-Control-Allow-Origin"));
+    CHECK(visitor.Head(path)->status == 200 && visitor.Head(path)->body.empty());
+    CHECK(visitor.Get(path, httplib::Headers{{"Host", "notes.example.com"}, {"Origin", "https://evil.example"}})->status == 200);
+
+    // nothing else through that door, whatever is behind the link
+    const std::string missing = visitor.Get("/p/" + std::string(48, '0'))->body;
+    for (const std::string& p : {std::string("/p"), std::string("/p/"), std::string("/p/file.html"), path + "/", path + "/x.png", path + "0", path.substr(0, 50), path + "/../../api/notes", path + "/..%2f..%2fapi%2fnotes",
+                                 std::string("/p/../api/notes"), std::string("/p/%2e%2e/api/notes"), std::string("/p/../uploads/x.png"), std::string("/p/..%2fuploads%2fx.png"), std::string("/p/api/notes"), "/p/" + std::string(48, 'G'),
+                                 path + "%00", path + "%0a", "/p/" + id, std::string("/p/%ff%fe"), "/p/" + std::string(5000, 'a')}) {
+      auto r = visitor.Get(p);
+      CHECK(r && r->status == 404 && r->body == missing);
+    }
+    for (const std::string& p : {std::string("/P/") + path.substr(3), "//p/" + path.substr(3), "/x" + path, std::string("/pp")}) CHECK(visitor.Get(p)->status == 401);
+    // knowing a link does not count as being signed in anywhere
+    const std::string token = path.substr(3);
+    for (const char* p : {"/api/notes", "/api/notes/1", "/uploads/x.png", "/api/tree", "/api/settings", "/api/canvas/file?path=x.png", "/api/search?q=secret", "/mcp"})
+      for (const auto& h : {httplib::Headers{{"Authorization", "Bearer " + token}}, httplib::Headers{{"Cookie", "synapse_session=" + token}}, httplib::Headers{{"Referer", "http://127.0.0.1" + path}}})
+        CHECK(visitor.Get(p, h)->status == 401);
+    for (const std::string& p : {path, std::string("/p/x"), path + "/api/notes"}) {
+      CHECK(visitor.Put(p, "{}", J)->status == 404);
+      CHECK(visitor.Delete(p)->status == 404);
+      CHECK(visitor.Options(p)->status == 404 && !visitor.Options(p)->has_header("Access-Control-Allow-Methods"));
+    }
+    const char* F = "application/x-www-form-urlencoded";
+    CHECK(visitor.Post(path, std::string(5000, 'a'), F)->status == 413);
+    CHECK(visitor.Post(path, "{}", J)->status == 413);
+    CHECK(visitor.Post("/p/x", "password=x", F)->status == 404);
+
+    // later changes to the note stay private; publishing again keeps the link
+    visitor.Put("/api/notes/" + std::to_string(note), me, R"({"title":"Mine","content":"secret draft"})", J);
+    CHECK(visitor.Get(path)->body == page);
+    auto again = publish({{"html", page + " two"}, {"version", 6}});
+    CHECK(json::parse(again->body)["path"] == path && visitor.Get(path)->body == page + " two");
+
+    // password
+    CHECK(json::parse(visitor.Put("/api/shares/" + id, me, R"({"password":"sesame"})", J)->body)["password"] == true);
+    auto prompt = visitor.Get(path);
+    CHECK(prompt->status == 200 && prompt->body.find("published") == std::string::npos && prompt->body.find("Mine") == std::string::npos && prompt->body.find("type=\"password\"") != std::string::npos);
+    CHECK(prompt->get_header_value("Content-Security-Policy").find("form-action 'self'") != std::string::npos);
+    CHECK(visitor.Get(path, httplib::Headers{{"Accept-Language", "de-DE"}})->body.find("Passwort") != std::string::npos);
+    CHECK(visitor.Post(path, "password=wrong", F)->status == 403);
+    CHECK(visitor.Post(path, "", F)->status != 200);
+    CHECK(visitor.Get(path + "?password=sesame")->body.find("published") == std::string::npos);  // would end up in logs
+    auto opened = visitor.Post(path, httplib::Headers{{"Origin", "null"}}, "password=sesame", F);
+    CHECK(opened->status == 200 && opened->body == page + " two" && !opened->has_header("Set-Cookie"));
+    for (int i = 0; i < 5; i++) visitor.Post(path, "password=wrong", F);
+    CHECK(visitor.Post(path, "password=sesame", F)->status == 429);
+    CHECK(json::parse(visitor.Get("/api/shares", me)->body).dump().find("pbkdf2") == std::string::npos);
+    CHECK(visitor.Put("/api/shares/" + id, me, R"({"password":null})", J)->status == 200 && visitor.Get(path)->status == 200);
+
+    // end date
+    const int64_t soon = now_ms() + 400;
+    CHECK(visitor.Put("/api/shares/" + id, me, json{{"expires_at", soon}}.dump(), J)->status == 200 && visitor.Get(path)->status == 200);
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    CHECK(visitor.Get(path)->body == missing && visitor.Post(path, "password=x", F)->status == 404);
+    CHECK(json::parse(visitor.Get("/api/shares", me)->body)["pages"][0]["expired"] == true);
+    CHECK(visitor.Put("/api/shares/" + id, me, R"({"expires_at":null})", J)->status == 200 && visitor.Get(path)->status == 200);
+
+    // all links off at once, note in the trash, link removed
+    visitor.Put("/api/shares", me, R"({"enabled":false})", J);
+    CHECK(visitor.Get(path)->body == missing);
+    visitor.Put("/api/shares", me, R"({"enabled":true})", J);
+    CHECK(visitor.Get(path)->status == 200);
+    visitor.Delete("/api/notes/" + std::to_string(note), me);
+    CHECK(visitor.Get(path)->body == missing);
+    CHECK(json::parse(visitor.Get("/api/shares", me)->body)["pages"][0]["note_id"].is_null());
+    CHECK(visitor.Delete("/api/shares/" + id, me)->status == 204 && visitor.Get(path)->body == missing);
+    CHECK(visitor.Delete("/api/shares/" + id, me)->status == 404 && visitor.Put("/api/shares/" + id, me, "{}", J)->status == 404);
+
+    const int64_t second = json::parse(visitor.Post("/api/notes", me, R"({"title":"Second","content":"x"})", J)->body)["id"];
+    kept = json::parse(visitor.Post("/api/shares", me, body({{"note_id", second}}), J)->body)["path"];
+    CHECK(visitor.Get(kept)->status == 200);
+    // paired devices come through another port, which has no published pages
+    const int lan = json::parse(visitor.Put("/api/access", me, R"({"lan":true})", J)->body)["lan"]["port"];
+    httplib::Client phone("127.0.0.1", lan);
+    CHECK(phone.Get(kept)->status == 401 && phone.Post(kept, "password=x", F)->status == 401);
+    visitor.Put("/api/access", me, R"({"lan":false})", J);
+
+    // somebody hammering the address is slowed down, whoever is signed in is not
+    int slowed = 0;
+    for (int i = 0; i < 400; i++) slowed += visitor.Get("/p/x")->status == 429;
+    CHECK(slowed > 50 && visitor.Get("/api/notes", me)->status == 200);
+  });
+  run("long password", false, [&](httplib::Client& c) { CHECK(c.Get(kept)->status == 200); });
+  // without a password, and in the desktop app, there are no links; what was published is not reachable
+  for (const bool desktop : {false, true})
+    run("", desktop, [&](httplib::Client& c) {
+      const json view = json::parse(c.Get("/api/shares")->body);
+      CHECK(view["missing"] == (desktop ? "desktop" : "password") && view["enabled"] == false && view["pages"].empty());
+      CHECK(c.Get(kept)->status == 404);
+      CHECK(c.Put("/api/shares", R"({"enabled":true})", J)->status == 409);
+      CHECK(c.Post("/api/shares", body(json::object()), J)->status == 409);
+    });
+  fs::remove_all(dir);
+}
+
 static void test_pdf() {
   // archive with a stored, a fixed and a dynamic Huffman entry, made with Python's zipfile
   const std::string hex =
@@ -1523,6 +1824,8 @@ static void test_pdf() {
 
 int main() {
   test_pdf();
+  test_canvas();
+  test_shares();
   test_headers();
   test_hostile_input();
   test_templates();

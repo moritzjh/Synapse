@@ -17,6 +17,13 @@ export interface FolderMeta {
   icon: string
 }
 
+/** A .canvas file of the vault, see canvas/. */
+export interface CanvasSummary {
+  path: string
+  title: string
+  updated_at: number
+}
+
 export interface Tree {
   folders: string[]
   /** Colour / emoji per folder path, only for customised folders. */
@@ -24,6 +31,7 @@ export interface Tree {
   notes: NoteSummary[]
   /** Notes in these folders are templates. */
   template_folders?: string[]
+  canvases?: CanvasSummary[]
 }
 
 export interface Note extends NoteSummary {

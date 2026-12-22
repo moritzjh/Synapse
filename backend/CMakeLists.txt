@@ -104,6 +104,10 @@ add_library(synapse_core STATIC
   src/ocr.cpp
   src/scans.cpp
   src/pdf_notes.cpp
+  src/canvas_files.cpp
+  src/shares.cpp
+  src/public_page.cpp
+  src/save_file.cpp
   src/secrets.cpp
   src/ai.cpp
   src/server.cpp

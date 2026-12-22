@@ -53,9 +53,9 @@ export default function Trash({ onChanged, onOpenNote }: { onChanged: () => void
       const r = await trashApi.restore(items.map((e) => e.key))
       setViewing(null)
       if (r.failed) setError(r.failed === 1 ? t('1 Notiz konnte nicht wiederhergestellt werden.') : t('{n} Notizen konnten nicht wiederhergestellt werden.', { n: r.failed }))
-      if (r.restored.length)
+      if (r.restored.length + r.canvases)
         setMessage({
-          text: items.length === 1 ? t('„{title}“ ist wieder da.', { title: titleOf(items[0].title) }) : t('{n} Notizen sind wieder da.', { n: r.restored.length }),
+          text: items.length === 1 ? t('„{title}“ ist wieder da.', { title: titleOf(items[0].title) }) : t('{n} Notizen sind wieder da.', { n: r.restored.length + r.canvases }),
           open: r.restored.length === 1 ? r.restored[0] : undefined,
         })
       onChanged()
@@ -85,8 +85,8 @@ export default function Trash({ onChanged, onOpenNote }: { onChanged: () => void
 
   const row = (e: TrashEntry, inFolder: boolean) => (
     <li key={e.key}>
-      <button className="trash-name" onClick={() => view(e)}>
-        <Icon name="note" />
+      <button className="trash-name" disabled={e.kind === 'canvas'} onClick={() => view(e)}>
+        <Icon name={e.kind === 'canvas' ? 'canvas' : 'note'} />
         <span>{titleOf(e.title)}</span>
         <small>{inFolder ? '' : [e.folder, `${dayOf(e.at)}, ${timeOf(e.at)}`].filter(Boolean).join(' · ')}</small>
       </button>
