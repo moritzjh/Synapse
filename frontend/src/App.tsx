@@ -22,12 +22,18 @@ import AskPage from './ask/AskPage'
 import { PdfLinks } from './ask/PdfViewer'
 import { readNewPdfs } from './ask/pdfText'
 import type { Jump } from './ask/jump'
+import { refreshBrain, useBrain } from './brain/api'
+import BrainPage from './brain/BrainPage'
+import Capture, { openCapture } from './brain/Capture'
+import InboxPage from './brain/InboxPage'
 import { useMedia } from './useMedia'
 import { t } from './i18n'
 
 export type View =
   | { kind: 'note'; id: number; history?: boolean; jump?: Jump }
   | { kind: 'ask' }
+  | { kind: 'brain' }
+  | { kind: 'inbox' }
   | { kind: 'graph'; focus?: number }
   | { kind: 'review'; exam?: number; scope?: StudyScope }
   | { kind: 'folder'; path: string }
@@ -63,6 +69,7 @@ export default function App() {
     cardApi.stats().then((s) => setDue(s.due + s.new)).catch(() => {})
     semanticApi.status().then(setStatus).catch(() => {})
     examApi.list().then(setExams).catch(() => {})
+    void refreshBrain()
   }, [])
 
   const refresh = useCallback(async () => {
@@ -135,6 +142,7 @@ export default function App() {
   useEffect(() => {
     if (openId) rememberNote(openId)
   }, [openId])
+  const brain = useBrain()
   const commands = useMemo((): Command[] => [
     { id: 'new', title: t('Neue Notiz'), icon: 'plus', keywords: 'new note notiz create anlegen', run: () => createNoteRef.current() },
     { id: 'today', title: t('Tagesnotiz von heute'), icon: 'journal', keywords: 'today daily heute tagebuch journal', run: () => openDailyRef.current() },
@@ -142,9 +150,14 @@ export default function App() {
     { id: 'exams', title: t('Prüfungen'), icon: 'calendar', keywords: 'exams test probeprüfung mock klausur', run: () => setView({ kind: 'exams' }) },
     { id: 'graph', title: t('Graph'), icon: 'graph', keywords: 'graph map karte netz', run: () => setView({ kind: 'graph' }) },
     { id: 'ask', title: t('Fragen'), icon: 'chat', keywords: 'ask fragen quellen sources pdf ki ai', run: () => setView({ kind: 'ask' }) },
+    ...(brain.on ? [
+      { id: 'capture', title: t('Gedanke festhalten'), icon: 'inbox' as const, keywords: 'capture inbox eingang gedanke idee idea link', run: openCapture },
+      { id: 'brain', title: t('Zweites Gehirn'), icon: 'layers' as const, keywords: 'second brain projekte projects bereiche areas archiv archive übersicht overview', run: () => setView({ kind: 'brain' }) },
+      { id: 'inbox', title: t('Eingang sortieren'), icon: 'inbox' as const, keywords: 'inbox process eingang sortieren', run: () => setView({ kind: 'inbox' }) },
+    ] : []),
     { id: 'import', title: t('Importieren'), icon: 'import', keywords: 'import anki notion obsidian pdf', run: () => setImporting(true) },
     { id: 'settings', title: t('Einstellungen'), icon: 'gear', keywords: 'settings options sprache language', run: () => setView({ kind: 'settings' }) },
-  ], [])
+  ], [brain.on])
 
   const folderName = (path: string) => path.split('/').pop() || t('Notizen')
   const heading =
@@ -155,6 +168,8 @@ export default function App() {
     : view.kind === 'exams' ? t('Prüfungen')
     : view.kind === 'test' ? t('Probeprüfung')
     : view.kind === 'ask' ? t('Fragen')
+    : view.kind === 'brain' ? t('Zweites Gehirn')
+    : view.kind === 'inbox' ? t('Eingang')
     : view.kind === 'settings' ? t('Einstellungen')
     : view.kind === 'trash' ? t('Papierkorb')
     : 'Synapse'
@@ -203,6 +218,11 @@ export default function App() {
             <button className="icon-btn" aria-label={t('Schnellsuche')} onClick={() => setSwitching(true)}>
               <Icon name="search" />
             </button>
+            {brain.on && (
+              <button className="icon-btn" aria-label={t('Gedanke festhalten')} onClick={openCapture}>
+                <Icon name="inbox" />
+              </button>
+            )}
             <button className="icon-btn" aria-label={t('Neue Notiz')} onClick={() => createNote()}>
               <Icon name="plus" />
             </button>
@@ -243,6 +263,10 @@ export default function App() {
             onSettings={() => setView({ kind: 'settings' })}
             onChanged={refresh}
           />
+        ) : view.kind === 'brain' ? (
+          <BrainPage onOpenFolder={openFolder} onInbox={() => setView({ kind: 'inbox' })} onSettings={() => setView({ kind: 'settings' })} onChanged={refresh} />
+        ) : view.kind === 'inbox' ? (
+          <InboxPage onOpenNote={openNote} onBack={() => setView({ kind: 'brain' })} onChanged={refresh} />
         ) : view.kind === 'confuse' ? (
           <Confuse
             exam={view.exam}
@@ -281,6 +305,7 @@ export default function App() {
         )}
       </main>
       <PdfLinks />
+      <Capture onOpenNote={openNote} onSaved={refresh} />
     </div>
   )
 }

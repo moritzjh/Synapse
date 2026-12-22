@@ -182,7 +182,7 @@ bool is_public(const httplib::Request& req) {
   const std::string& p = req.path;
   if (req.method == "OPTIONS" || p.rfind("/api/auth/", 0) == 0) return true;
   if (req.method != "GET" && req.method != "HEAD") return false;
-  if (p == "/" || p == "/index.html" || p == "/manifest.webmanifest" || p == "/favicon.ico" || p.rfind("/assets/", 0) == 0) return true;
+  if (p == "/" || p == "/index.html" || p == "/manifest.webmanifest" || p == "/manifest-share.webmanifest" || p == "/favicon.ico" || p.rfind("/assets/", 0) == 0) return true;
   return p == "/apple-touch-icon.png" || p == "/icon-192.png" || p == "/icon-512.png" || p == "/icon-maskable.png";
 }
 

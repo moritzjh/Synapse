@@ -170,9 +170,14 @@ json Brain::overview() {
   const auto cats = categories(data);
   std::map<std::string, std::pair<int, int64_t>> count;  // notes in a folder, last change
   const std::string inbox = string_of(homes, "inbox");
-  for (const auto& n : store_.list()) {
+  const auto notes = store_.list();
+  std::set<std::string> pages;
+  for (const auto& n : notes)
+    if (n.path.size() > 3) pages.insert(n.path.substr(0, n.path.size() - 3));
+  for (const auto& n : notes) {
     const std::string folder = parent_of(n.path);
-    if (folder == inbox || inside(folder, inbox))
+    // a subpage moves along with its page
+    if (folder == inbox || (inside(folder, inbox) && !pages.count(folder)))
       out["inbox"].push_back({{"id", n.id}, {"title", n.title}, {"path", n.path}, {"created_at", n.created_at}, {"updated_at", n.updated_at}});
     for (const char* kind : kHomes)
       if (is_category(kind) && !folder.empty() && folder == string_of(homes, kind)) out["loose"][kind] = out["loose"][kind].get<int>() + 1;

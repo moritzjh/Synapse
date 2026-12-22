@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import ModelSection from './ModelSection'
 import DevicesSection from './DevicesSection'
 import { getSession, logout } from '../auth'
+import BrainSection from '../brain/BrainSection'
 import NotesSection, { type NoteFolders } from './NotesSection'
 import type { Tree } from '../api'
 import { Icon } from './Icons'
@@ -70,6 +71,7 @@ export default function Settings({ tree, onChanged, onImport }: { tree: Tree; on
         {!data.remote && <AiSection data={data} onSaved={setData} />}
         <StudySection data={data} onSaved={setData} />
         <NotesSection data={data.notes} tree={tree} onChanged={onChanged} onSave={async (notes) => { const next = await save({ notes }); setData(next); onChanged(); return next.notes }} />
+        <BrainSection tree={tree} onChanged={onChanged} />
         {!data.remote && <ModelSection />}
         <section className="set-section">
           <h2>{t('Sprache')}</h2>

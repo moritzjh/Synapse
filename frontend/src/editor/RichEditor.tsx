@@ -23,6 +23,7 @@ import { BlockHandle, TARGETS, applyTarget, type Target } from './BlockHandle'
 import type { Doc } from './doc'
 import { AiCardFill, type CardToFill } from './aiCard'
 import { SourceHit } from '../ask/jump'
+import { useBrain } from '../brain/api'
 import { t } from '../i18n'
 
 // translated placeholders for empty list items and quotes (see index.css)
@@ -158,6 +159,7 @@ export default function RichEditor(props: Props) {
 
 /** Appears above selected text – the only formatting chrome in the UI. */
 function FormatMenu({ editor, ai }: { editor: Editor; ai: EditorAi | null }) {
+  const brain = useBrain()
   const [typeOpen, setTypeOpen] = useState(false)
   const [asking, setAsking] = useState(false) // the "Change…" instruction field is open
   const [instruction, setInstruction] = useState('')
@@ -243,6 +245,7 @@ function FormatMenu({ editor, ai }: { editor: Editor; ai: EditorAi | null }) {
         <Btn on={s.strike} title={t('Durchgestrichen')} run={() => c().toggleStrike().run()}><s>S</s></Btn>
         <Btn on={s.code} title="Code" run={() => c().toggleCode().run()}>{'<>'}</Btn>
         <Btn on={s.highlight} title={t('Markieren')} run={() => c().toggleHighlight().run()}><span className="hl">M</span></Btn>
+        {brain.on && <Btn on={s.highlight && s.bold} title={t('Als eine der wichtigsten Stellen markieren')} run={() => (s.highlight && s.bold ? c().unsetBold().run() : c().setHighlight().setBold().run())}><span className="hl">★</span></Btn>}
         <Btn title="Link" run={link}>↗</Btn>
         <span className="sep" />
         <span className="bubble-type">

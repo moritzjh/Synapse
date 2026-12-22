@@ -44,7 +44,7 @@ export function Dialog({ label, onClose, children }: { label: string; onClose: (
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close.current()
       if (e.key !== 'Tab' || !box.current) return
-      const all = [...box.current.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input, summary')].filter((x) => x.offsetParent)
+      const all = [...box.current.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input, textarea, select, summary')].filter((x) => x.offsetParent)
       const edge = e.shiftKey ? all[0] : all[all.length - 1]
       if (all.length && (document.activeElement === edge || (e.shiftKey && document.activeElement === box.current))) {
         e.preventDefault()

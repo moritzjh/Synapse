@@ -58,6 +58,7 @@ export const CALLOUTS = {
 type CalloutKind = keyof typeof CALLOUTS
 
 function CalloutView({ node, updateAttributes, editor }: ReactNodeViewProps) {
+  const isSummary = node.attrs.kind === 'summary' // written by brain/Distill, not one of the kinds to pick
   const kind = (node.attrs.kind in CALLOUTS ? node.attrs.kind : 'note') as CalloutKind
   const kinds = Object.keys(CALLOUTS) as CalloutKind[]
   return (
@@ -65,10 +66,10 @@ function CalloutView({ node, updateAttributes, editor }: ReactNodeViewProps) {
       <button
         className="callout-icon"
         contentEditable={false}
-        title={t('{label} – klicken zum Wechseln', { label: CALLOUTS[kind].label })}
-        onClick={() => editor.isEditable && updateAttributes({ kind: kinds[(kinds.indexOf(kind) + 1) % kinds.length] })}
+        title={isSummary ? t('Kurzfassung') : t('{label} – klicken zum Wechseln', { label: CALLOUTS[kind].label })}
+        onClick={() => !isSummary && editor.isEditable && updateAttributes({ kind: kinds[(kinds.indexOf(kind) + 1) % kinds.length] })}
       >
-        {CALLOUTS[kind].icon}
+        {isSummary ? '≡' : CALLOUTS[kind].icon}
       </button>
       <NodeViewContent className="callout-body" />
     </NodeViewWrapper>

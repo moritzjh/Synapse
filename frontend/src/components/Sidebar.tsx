@@ -7,6 +7,8 @@ import { Icon } from './Icons'
 import { escapeSnippet, PALETTE_KEY, useSearch } from './search'
 import { ancestors, baseOf, buildTree, parentOf, type TreeNode } from './tree'
 import { lang, setLang, t } from '../i18n'
+import { useBrain } from '../brain/api'
+import { CAPTURE_KEY, openCapture } from '../brain/Capture'
 
 interface Props {
   /** Shown as a drawer: never collapsed to the icon rail. */
@@ -48,6 +50,7 @@ function loadExpanded(): Set<string> {
 }
 
 export default function Sidebar({ phone, hidden, tree, view, due, status, onNavigate, onCreateNote, onDeleteNote, onStudy, onImport, onToday, onSwitch, onChanged }: Props) {
+  const brain = useBrain()
   const [query, setQuery] = useState('')
   const hits = useSearch(query)
   const [expanded, setExpanded] = useState<Set<string>>(loadExpanded)
@@ -269,7 +272,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
     )
   }
 
-  const nav = (kind: 'graph' | 'review' | 'exams' | 'ask' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'chat' | 'gear', label: string, badge?: number) => (
+  const nav = (kind: 'graph' | 'review' | 'exams' | 'ask' | 'brain' | 'wiki' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'chat' | 'layers' | 'book' | 'gear', label: string, badge?: number) => (
     <button className={`nav-item ${view.kind === kind ? 'active' : ''}`} onClick={() => onNavigate({ kind } as View)}>
       <Icon name={icon} />
       {label}
@@ -281,7 +284,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
   const indexing = status?.semantic.enabled && status.semantic.pending > 0
 
   if (collapsed && !phone) {
-    const railItem = (kind: 'graph' | 'review' | 'exams' | 'ask' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'chat' | 'gear', label: string, badge?: number) => (
+    const railItem = (kind: 'graph' | 'review' | 'exams' | 'ask' | 'brain' | 'wiki' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'chat' | 'layers' | 'book' | 'gear', label: string, badge?: number) => (
       <button className={`rail-item ${view.kind === kind ? 'active' : ''}`} title={label} onClick={() => onNavigate({ kind } as View)}>
         <Icon name={icon} />
         {!!badge && <span className="rail-badge">{badge > 99 ? '99+' : badge}</span>}
@@ -302,6 +305,13 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
         {railItem('exams', 'calendar', t('Prüfungen'))}
         {railItem('ask', 'chat', t('Fragen'))}
         {railItem('graph', 'graph', t('Graph'))}
+        {brain.on && railItem('brain', 'layers', t('Zweites Gehirn'), brain.inbox.length)}
+        {brain.wiki && railItem('wiki', 'book', t('KI-Wiki'))}
+        {brain.on && (
+          <button className="rail-item" title={`${t('Gedanke festhalten')} (${CAPTURE_KEY})`} onClick={openCapture}>
+            <Icon name="inbox" />
+          </button>
+        )}
         <button className="rail-item" title={t('Neue Notiz')} onClick={() => onCreateNote()}>
           <Icon name="plus" />
         </button>
@@ -337,6 +347,14 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
         {nav('exams', 'calendar', t('Prüfungen'))}
         {nav('ask', 'chat', t('Fragen'))}
         {nav('graph', 'graph', t('Graph'))}
+        {brain.on && nav('brain', 'layers', t('Zweites Gehirn'), brain.inbox.length)}
+        {brain.wiki && nav('wiki', 'book', t('KI-Wiki'))}
+        {brain.on && (
+          <button className="nav-item" title={CAPTURE_KEY} onClick={openCapture}>
+            <Icon name="inbox" />
+            {t('Gedanke festhalten')}
+          </button>
+        )}
       </nav>
 
       <div className={`side-section ${dropTarget === '' ? 'drop' : ''}`} {...dropProps('')}>
