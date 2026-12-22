@@ -28,6 +28,7 @@ Only the latest release gets security fixes. The app shows when there is a new o
 | Uploaded files | Only images and PDFs can be uploaded. SVG, HTML and unknown files in the vault are offered as a download and never run as a page |
 | Broken or manipulated files | Limits for size and nesting; the parsers are tested with random input (fuzzing) and memory checks on every change |
 | Visitors of a shared page | Links are off until you switch them on, and only exist on a server with a password. A link has a long random address and shows a saved copy of exactly one note, with its own images. It runs no scripts, sets no cookies, tells search engines to stay away unless you allow them, and slows down password guessing |
+| Old copies on a phone | The copy for studying without a connection is deleted when you sign out, when the device was removed or the password changed (at its next contact with Synapse), and with a button in the settings. The part that starts the app offline keeps only the app itself, never notes or answers of the server |
 | AI providers | Keys stay on the server and are never sent to the browser. Text only goes to the provider you set up |
 | Manipulated updates | Updates come from the GitHub releases of this project, and the SHA-256 checksum has to match |
 
@@ -39,6 +40,13 @@ Only the latest release gets security fixes. The app shows when there is a new o
   shared with others, or on a server, set a password.
 - **The network at home.** With a phone or browser as the other device, `http://` is not encrypted; somebody in the same network could read along.
   Use it only in networks you trust, otherwise Tailscale or a reverse proxy with HTTPS (see the [README](README.md#phone-and-other-devices)).
+- **A phone or tablet that keeps a copy.** For studying without a connection, its browser stores your notes (up to 3000 notes and 20 MB), the
+  cards of the next 7 days and up to 50 MB of images, not encrypted by Synapse. Phones and tablets do this unless you turn it off
+  (Settings → Study without a connection), other computers only if you turn it on, and never the computer Synapse runs on. Whoever can unlock
+  the device can read the copy, so use a screen lock. A lost phone that you remove deletes its copy only when it reaches Synapse
+  again; as long as it stays offline, the copy stays.
+  Ratings and thoughts that were not sent yet survive being signed out by the server, because they exist nowhere else. Ratings contain no
+  text of a card. The sign-in page only shows how many are waiting, and offers to delete them. If you sign out yourself with something still waiting, you are asked first.
 - **A device you sync with.** It gets all your notes and may change them. Its data is checked like that of a stranger, more than a
   quarter of deleted notes needs your consent, and earlier versions help to undo changes. But remove a lost device on the others at once.
 - **Shared pages.** Whoever has the link (and its password, if you set one) can read the page, save it and pass it on. Switching

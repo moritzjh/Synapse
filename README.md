@@ -74,6 +74,13 @@ Open **http://localhost:8080**. The first start comes with a few demo notes so y
 - **Own server:** set a password (Settings → Devices, or `SYNAPSE_PASSWORD`) **before** you change `127.0.0.1:8080:8080`
   to `8080:8080` or put it behind a domain. Outside your home network use HTTPS (reverse proxy or Tailscale).
 
+**Without a connection:** a phone or tablet keeps a copy of the cards of the next 7 days (with images and formulas) and of your notes.
+On the train you can study, read and capture thoughts; your ratings and thoughts are sent once Synapse can be reached again, and every
+rating counts once, with the time you gave it. Editing notes, search and everything with AI wait for the connection. To *open* Synapse
+without a connection, the phone has to reach it at an `https://` address (Tailscale as described [below](#sync-between-computers), or your own server) and have
+opened it there once; add it to the home screen. Over plain `http://` it goes on working only as long as you leave it open. Turn it off,
+or delete the copy, under **Settings → Study without a connection**.
+
 Traffic between a phone's browser and your computer is not encrypted inside your own network, so only turn this on in networks you trust.
 
 ### Sync between computers
@@ -311,7 +318,7 @@ To change the page, save it again and upload the new files the same way.
 ✅ built in · ⚠️ partly / via plugins · ❌ no. This is our best understanding; corrections are welcome via issue or PR.
 
 Synapse is younger and smaller than all of these. Your phone uses the notes of your computer or server
-and needs a connection to it, there is no app in the stores and no collaboration yet (see the [roadmap](#roadmap)). If you need those today, the apps above are great.
+and can only study, read and capture without a connection to it, there is no app in the stores and no collaboration yet (see the [roadmap](#roadmap)). If you need those today, the apps above are great.
 
 ## AI assistants (MCP)
 
