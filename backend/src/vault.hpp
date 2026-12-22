@@ -28,6 +28,8 @@
 class Vault {
  public:
   using Callback = std::function<void(int64_t note_id)>;
+  // Told when a note ("A/B.md") or a folder ("A") has a new path. Runs with the vault locked; set it before start().
+  std::function<void(const std::string& from, const std::string& to)> on_moved;
 
   Vault(NoteStore& store, std::filesystem::path root, Callback on_changed, Callback on_removed);
   ~Vault();

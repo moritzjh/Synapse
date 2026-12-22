@@ -14,19 +14,28 @@
 
 #include "access.hpp"
 #include "ask.hpp"
+#include "brain.hpp"
+#include "canvas_files.hpp"
 #include "headers.hpp"
 #include "markdown.hpp"
 #include "mcp.hpp"
 #include "models.hpp"
 #include "note_store.hpp"
+#include "passages.hpp"
+#include "pdf_notes.hpp"
+#include "scans.hpp"
+#include "public_page.hpp"
+#include "save_file.hpp"
 #include "semantic_index.hpp"
 #include "service.hpp"
 #include "ai.hpp"
 #include "secrets.hpp"
 #include "settings.hpp"
+#include "shares.hpp"
 #include "sync.hpp"
 #include "vault.hpp"
 #include "version.hpp"
+#include "wiki.hpp"
 
 using json = nlohmann::json;
 namespace fs = std::filesystem;
@@ -183,7 +192,7 @@ bool is_public(const httplib::Request& req) {
   // device sync proves who is calling with keys of its own; a login does not count there (sync.hpp)
   if (p.rfind("/api/sync/", 0) == 0) return true;
   if (req.method != "GET" && req.method != "HEAD") return false;
-  if (p == "/" || p == "/index.html" || p == "/manifest.webmanifest" || p == "/favicon.ico" || p.rfind("/assets/", 0) == 0) return true;
+  if (p == "/" || p == "/index.html" || p == "/manifest.webmanifest" || p == "/manifest-share.webmanifest" || p == "/favicon.ico" || p.rfind("/assets/", 0) == 0) return true;
   return p == "/apple-touch-icon.png" || p == "/icon-192.png" || p == "/icon-512.png" || p == "/icon-maskable.png";
 }
 
@@ -193,6 +202,10 @@ bool only_local(const httplib::Request& req) {
   const std::string& p = req.path;
   if (p.rfind("/api/peers", 0) == 0) return true;  // which devices sync, and with whom
   if (p.rfind("/api/access", 0) == 0 || p.rfind("/api/fs/", 0) == 0 || p.rfind("/mcp", 0) == 0) return true;
+  // a device may have a page read, but not download, remove or switch the text recognition
+  if (p.rfind("/api/ocr", 0) == 0 && p != "/api/ocr/page" && req.method != "GET") return true;
+  // what is made public, and files outside the vault
+  if (p.rfind("/api/shares", 0) == 0 || p.rfind("/api/save-file", 0) == 0) return true;
   return p.rfind("/api/semantic/models", 0) == 0 && req.method != "GET";
 }
 
@@ -322,10 +335,26 @@ bool SynapseServer::serve_once(bool& restart) {
     if (std::string id = initial["semantic"].value("model", ""); !id.empty() && !models.dir_of(id).empty()) active_model = id;
   std::mutex model_mu;  // guards active_model
   SemanticIndex semantic(store, load_embedder(models.dir_of(active_model)));
-  PassageIndex passages(store, semantic, paths::str(paths::from(db_path).replace_extension(".sources.db")), vault_dir / "attachments");
+  Scans scans(store, paths::str(paths::from(db_path).replace_extension(".ocr.db")), vault_dir / "attachments", config_dir / "models" / "ocr");
+  PassageIndex passages(store, semantic, paths::str(paths::from(db_path).replace_extension(".sources.db")), vault_dir / "attachments",
+                        [&](const std::string& src) { return scans.image_text(src); });
+  scans.on_text = [&](const std::string& name, int page, const std::string& text) {
+    if (page > 0) passages.set_page_text(name, page, text);
+    else
+      for (int64_t id : store.containing(name)) passages.note_changed(id);
+  };
+  {
+    // PDFs read by an earlier version: which of their pages are scans was not kept
+    std::vector<std::string> again;
+    for (const auto& p : passages.pdfs())
+      if (p.empty_pages > 0 && !scans.knows(p.name)) again.push_back(p.name);
+    passages.read_again(again);
+  }
   semantic.set_listener([&](int64_t id) { passages.note_changed(id); }, [&](int64_t id) { passages.note_removed(id); });
   Vault vault(
       store, vault_dir, [&](int64_t id) { semantic.note_changed(id); }, [&](int64_t id) { semantic.note_removed(id); });
+  CanvasFiles canvases(vault_dir);
+  vault.on_moved = [&](const std::string& from, const std::string& to) { canvases.follow(from, to); };
   vault.start();
   Service svc(store, semantic, vault);
   svc.set_study_options(study_from(initial));
@@ -337,8 +366,37 @@ bool SynapseServer::serve_once(bool& restart) {
   }
   svc.on_note_options = [&](const Service::NoteOptions& o) { settings.update({{"notes", notes_json(o)}}); };
   McpServer mcp(svc);
-  Ask ask(store, passages, semantic, paths::str(paths::from(db_path).replace_extension(".chats.db")));
+  Ask ask(store, passages, semantic, paths::str(paths::from(db_path).replace_extension(".chats.db")), &scans);
+  PdfNotes pdf_notes(
+      store, svc,
+      [&](const std::string& name) {
+        std::error_code ec;
+        const auto link = parse_file_link(file_url(name));  // a plain file name, nothing that leads elsewhere
+        return link && fold_case(name).ends_with(".pdf") && fs::is_regular_file(vault_dir / "attachments" / paths::from(name), ec);
+      },
+      [&](const std::string& name) {
+        for (const auto& p : passages.pdfs())
+          if (p.name == name) return p.title;
+        return name;
+      });
   ask.add_tools(mcp);
+  Brain brain(store, vault, svc, paths::str(paths::from(db_path).replace_extension(".brain.db")));
+  Wiki wiki(store, passages, svc, ask, paths::str(paths::from(db_path).replace_extension(".wiki.db")));
+  svc.on_folder_moved = [&](const std::string& from, const std::string& to) {
+    brain.follow_folder(from, to);
+    wiki.follow_folder(from, to);
+  };
+
+  // Access from other devices: with a password (own server) or, for a Synapse that only listens
+  // on this computer, through a second port that nothing gets past without a paired device.
+  Access access(config_dir / "access.json", opts_.desktop ? "" : opts_.password);
+  const bool lan_available = opts_.host == "127.0.0.1" || opts_.host == "localhost" || opts_.host == "::1";
+  const bool password_available = !opts_.desktop;
+  std::atomic<int> lan_port{0};  // 0 = off
+  std::atomic<bool> login_required{password_available && (access.has_password() || access.damaged())};
+  const std::string own_token = password_available ? local_token(config_dir, true) : "";
+  // Published pages: only on a server with a password, never through the port for paired devices.
+  Shares shares(paths::str(paths::from(db_path).replace_extension(".shares.db")), [&](int64_t id) { return store.uid(id); }, [&](const std::string& uid) { return store.id_of(uid); });
 
   // Keeping this copy and another one up to date
   std::mutex study_mu;
@@ -358,16 +416,13 @@ bool SynapseServer::serve_once(bool& restart) {
     const json now = settings.get().value("study", json::object());
     return json{{"new_cards_per_day", o.new_cards_per_day}, {"desired_retention", o.desired_retention}, {"at", now.is_object() ? now.value("at", json(0)) : json(0)}};
   };
+  sync_opts.uid_changed = [&](const std::string& from, const std::string& to) {
+    shares.follow_uid(from, to);
+    wiki.follow_uid(from, to);
+  };
   Sync sync(svc, store, sync_opts);
 
-  // Access from other devices: with a password (own server) or, for a Synapse that only listens
-  // on this computer, through a second port that nothing gets past without a paired device.
-  Access access(config_dir / "access.json", opts_.desktop ? "" : opts_.password);
-  const bool lan_available = opts_.host == "127.0.0.1" || opts_.host == "localhost" || opts_.host == "::1";
-  const bool password_available = !opts_.desktop;
-  std::atomic<int> lan_port{0};  // 0 = off
-  std::atomic<bool> login_required{password_available && (access.has_password() || access.damaged())};
-  const std::string own_token = password_available ? local_token(config_dir, true) : "";
+  PublicPages pages(shares, [&] { return password_available && login_required && !access.damaged(); });
   auto is_remote = [&](const httplib::Request& req) { return lan_port > 0 && req.local_port == lan_port; };
   auto current_device = [&](const httplib::Request& req) {
     auto d = access.check(token_of(req));
@@ -400,6 +455,8 @@ bool SynapseServer::serve_once(bool& restart) {
       res.set_header("Connection", "close");  // the body was not read
       return httplib::Server::HandlerResponse::Handled;
     };
+    // Visitors of published pages. They get an answer here and never reach a file or another route.
+    if (!remote && PublicPages::owns(req.path)) return pages.answer(req, res) ? httplib::Server::HandlerResponse::Handled : httplib::Server::HandlerResponse::Unhandled;
     const bool login = remote || login_required;
     // Nobody is known yet at these addresses: do not let strangers fill the memory.
     if (req.path.rfind("/api/auth/", 0) == 0 && (req.has_header("Transfer-Encoding") || req.get_header_value_u64("Content-Length") > 16 * 1024))
@@ -832,6 +889,79 @@ bool SynapseServer::serve_once(bool& restart) {
     res.status = 204;
   });
 
+  // ---- second brain and AI wiki ----
+  // Paired devices may use both: they only create, move and delete notes and folders of the vault, which
+  // those devices may do anyway, and deleted pages go to the trash.
+  srv.Get("/api/brain", [&](Req, Res res) { send_json(res, brain.overview()); });
+  srv.Put("/api/brain", [&](Req req, Res res) { send_json(res, brain.set_options(parse_body(req))); });
+  srv.Post("/api/brain/capture", [&](Req req, Res res) { send_json(res, brain.capture(parse_body(req)), 201); });
+  srv.Get(R"(/api/brain/suggest/(\d+))", [&](Req req, Res res) { send_json(res, brain.suggest(path_id(req))); });
+  srv.Post("/api/brain/projects", [&](Req req, Res res) { send_json(res, brain.create_project(parse_body(req)), 201); });
+  srv.Put("/api/brain/projects", [&](Req req, Res res) { send_json(res, brain.update_project(parse_body(req))); });
+  srv.Post("/api/brain/archive", [&](Req req, Res res) { send_json(res, brain.archive(parse_body(req))); });
+  srv.Post("/api/brain/reopen", [&](Req req, Res res) { send_json(res, brain.reopen(parse_body(req))); });
+
+  srv.Get("/api/wikis", [&](Req, Res res) { send_json(res, wiki.list()); });
+  srv.Post("/api/wikis", [&](Req req, Res res) { send_json(res, wiki.create(parse_body(req)), 201); });
+  srv.Get(R"(/api/wikis/(\d+))", [&](Req req, Res res) { send_json(res, wiki.get(path_id(req))); });
+  srv.Put(R"(/api/wikis/(\d+))", [&](Req req, Res res) { send_json(res, wiki.update(path_id(req), parse_body(req))); });
+  srv.Delete(R"(/api/wikis/(\d+))", [&](Req req, Res res) {
+    wiki.remove(path_id(req));
+    res.status = 204;
+  });
+  srv.Get(R"(/api/wikis/(\d+)/sources)", [&](Req req, Res res) { send_json(res, wiki.sources(path_id(req))); });
+  srv.Post(R"(/api/wikis/(\d+)/text)", [&](Req req, Res res) { send_json(res, wiki.source_text(path_id(req), parse_body(req))); });
+  srv.Put(R"(/api/wikis/(\d+)/run)", [&](Req req, Res res) { send_json(res, wiki.save_run(path_id(req), parse_body(req))); });
+  srv.Post(R"(/api/wikis/(\d+)/pages)", [&](Req req, Res res) { send_json(res, wiki.apply(path_id(req), parse_body(req))); });
+  srv.Post(R"(/api/wikis/(\d+)/pages/drop)", [&](Req req, Res res) { send_json(res, wiki.drop_page(path_id(req), parse_body(req))); });
+
+  // ---- highlights in PDFs, kept in an ordinary note: paired devices may use them like notes ----
+  srv.Get("/api/pdf/highlights", [&](Req req, Res res) { send_json(res, pdf_notes.list(req.get_param_value("pdf"))); });
+  srv.Post("/api/pdf/highlights", [&](Req req, Res res) { send_json(res, pdf_notes.add(parse_body(req)), 201); });
+  srv.Put("/api/pdf/highlights", [&](Req req, Res res) { send_json(res, pdf_notes.change(parse_body(req))); });
+  srv.Post("/api/pdf/highlights/remove", [&](Req req, Res res) { send_json(res, pdf_notes.remove(parse_body(req))); });
+  srv.Post("/api/pdf/insert", [&](Req req, Res res) { send_json(res, pdf_notes.insert(parse_body(req))); });
+
+  // ---- text recognition for scans (see scans.hpp and only_local) ----
+  auto ocr_view = [&](Req req) {
+    json s = scans.status();
+    const json saved = settings.get().value("ocr", json::object());
+    s["auto"] = !saved.is_object() || !saved.contains("auto") || saved["auto"] != false;
+    s["manage"] = !limited(req);
+    return s;
+  };
+  auto page_param = [](Req req) {
+    const std::string p = req.get_param_value("page");
+    return p.empty() ? 0 : std::stoi(p);
+  };
+  srv.Get("/api/ocr", [&](Req req, Res res) { send_json(res, ocr_view(req)); });
+  srv.Put("/api/ocr", [&](Req req, Res res) {
+    json body = parse_body(req);
+    if (!body.contains("auto") || !body["auto"].is_boolean()) throw ServiceError(400, "auto must be true or false");
+    settings.update({{"ocr", {{"auto", body["auto"]}}}});
+    send_json(res, ocr_view(req));
+  });
+  srv.Delete("/api/ocr", [&](Req req, Res res) {
+    scans.remove();
+    send_json(res, ocr_view(req));
+  });
+  srv.Post("/api/ocr/download", [&](Req req, Res res) {
+    scans.download();
+    send_json(res, ocr_view(req));
+  });
+  srv.Post("/api/ocr/cancel", [&](Req req, Res res) {
+    scans.cancel_download();
+    send_json(res, ocr_view(req));
+  });
+  srv.Get("/api/ocr/pending", [&](Req, Res res) { send_json(res, scans.pending()); });
+  srv.Get("/api/ocr/page", [&](Req req, Res res) { send_json(res, scans.page(req.get_param_value("name"), page_param(req))); });
+  // body: one byte per pixel; ?w=&h= its size. An empty body = nothing to read here
+  srv.Post("/api/ocr/page", [&](Req req, Res res) {
+    const std::string name = req.get_param_value("name"), w = req.get_param_value("w"), h = req.get_param_value("h");
+    if (req.body.empty()) return send_json(res, scans.skip(name, page_param(req)));
+    send_json(res, scans.read(name, page_param(req), req.body, std::stoi(w), std::stoi(h), [&] { return req.is_connection_closed(); }));
+  });
+
   // Folder browser for picking a vault (only where the vault can be switched).
   srv.Get("/api/fs/dirs", [&](Req req, Res res) {
     if (locked) throw ServiceError(409, "the vault is fixed by the server configuration");
@@ -860,9 +990,72 @@ bool SynapseServer::serve_once(bool& restart) {
   srv.Post("/api/markdown", [&](Req req, Res res) {
     json body = parse_body(req);
     if (!body.contains("markdown") || !body["markdown"].is_string()) throw ServiceError(400, "markdown must be a string");
-    send_json(res, {{"doc", markdown_to_doc(body["markdown"].get<std::string>())}});
+    json out = {{"doc", markdown_to_doc(body["markdown"].get<std::string>())}};
+    if (body.value("normalize", false)) out["markdown"] = doc_to_markdown(out["doc"]);  // as it will be saved
+    send_json(res, out);
   });
 
+
+  // ---- published pages: only for whoever runs the server, see only_local() ----
+  main_srv.Post(PublicPages::kRoute, [&](Req req, Res res) { pages.check_password(req, res); });
+  auto shares_view = [&] {
+    const char* missing = !password_available ? "desktop" : !login_required ? "password" : "";
+    return json{{"missing", missing}, {"enabled", *missing == 0 && shares.enabled()}, {"pages", *missing == 0 ? shares.list() : json::array()}};
+  };
+  auto need_password = [&] {
+    if (!password_available || !login_required) throw ServiceError(409, "only possible on a server with a password");
+  };
+  srv.Get("/api/shares", [&](Req, Res res) { send_json(res, shares_view()); });
+  srv.Put("/api/shares", [&](Req req, Res res) {
+    json body = parse_body(req);
+    if (!body.contains("enabled") || !body["enabled"].is_boolean()) throw ServiceError(400, "enabled must be true or false");
+    need_password();
+    shares.set_enabled(body["enabled"]);
+    send_json(res, shares_view());
+  });
+  srv.Post("/api/shares", [&](Req req, Res res) {
+    need_password();
+    send_json(res, shares.publish(parse_body(req)), 201);
+  });
+  srv.Put(R"(/api/shares/(\d+))", [&](Req req, Res res) { send_json(res, shares.update(path_id(req), parse_body(req))); });
+  srv.Delete(R"(/api/shares/(\d+))", [&](Req req, Res res) {
+    shares.remove(path_id(req));
+    res.status = 204;
+  });
+  // desktop app: the web view of the system may not be able to save a file itself
+  srv.Post("/api/save-file", [&](Req req, Res res) {
+    if (!opts_.desktop) throw ServiceError(409, "only in the desktop app");
+    if (!req.form.has_file("file")) throw ServiceError(400, "multipart field 'file' missing");
+    const auto f = req.form.get_file("file");
+    send_json(res, {{"path", paths::str(save_download(f.filename, f.content))}}, 201);
+  });
+
+  // ---- canvases: files of the vault like notes, so paired devices may use them ----
+  srv.Get("/api/canvas", [&](Req req, Res res) { send_json(res, canvases.read(req.get_param_value("path"))); });
+  srv.Post("/api/canvas", [&](Req req, Res res) {
+    json b = parse_body(req);
+    send_json(res, canvases.create(str(b, "folder"), str(b, "title"), str(b, "text")), 201);
+  });
+  srv.Put("/api/canvas", [&](Req req, Res res) {
+    json b = parse_body(req);
+    send_json(res, canvases.write(str(b, "path"), str(b, "text"), str(b, "base"), b.contains("copy") && b["copy"] == true));
+  });
+  srv.Put("/api/canvas/move", [&](Req req, Res res) {
+    json b = parse_body(req);
+    send_json(res, canvases.move(str(b, "path"), str(b, "folder"), str(b, "title")));
+  });
+  srv.Delete("/api/canvas", [&](Req req, Res res) {
+    canvases.remove(req.get_param_value("path"));
+    res.status = 204;
+  });
+  srv.Get("/api/canvas/search", [&](Req req, Res res) { send_json(res, canvases.search(req.get_param_value("q"))); });
+  srv.Get("/api/canvas/file", [&](Req req, Res res) {
+    std::string type;
+    const fs::path file = canvases.media(req.get_param_value("path"), type);
+    // shown inside a card or the PDF viewer; opened directly it is a download, never a page
+    res.set_header("Content-Disposition", "attachment");
+    res.set_file_content(paths::str(file), type);
+  });
 
   // ---- notes ----
   srv.Get("/api/notes", [&](Req, Res res) { send_json(res, svc.list_notes()); });
@@ -898,7 +1091,11 @@ bool SynapseServer::serve_once(bool& restart) {
   });
 
   // ---- folders ----
-  srv.Get("/api/tree", [&](Req, Res res) { send_json(res, svc.tree()); });
+  srv.Get("/api/tree", [&](Req, Res res) {
+    json tree = svc.tree();
+    tree["canvases"] = canvases.list();
+    send_json(res, tree);
+  });
   srv.Post("/api/folders", [&](Req req, Res res) {
     send_json(res, {{"path", svc.create_folder(parse_body(req).value("path", ""))}}, 201);
   });
@@ -943,12 +1140,44 @@ bool SynapseServer::serve_once(bool& restart) {
     svc.keep_version(path_id(req), str(parse_body(req), "reason"));
     res.status = 204;
   });
-  srv.Get("/api/trash", [&](Req, Res res) { send_json(res, svc.trash()); });
+  // Canvases are only files; the notes have a history in the database besides.
+  auto trash = [&] {
+    json all = svc.trash();
+    for (auto& c : canvases.trash()) all.push_back(c);
+    std::stable_sort(all.begin(), all.end(), [](const json& a, const json& b) { return a["at"].get<int64_t>() > b["at"].get<int64_t>(); });
+    return all;
+  };
+  auto canvas_keys = [](json& keys) {  // takes them out of the list
+    std::vector<std::string> own;
+    json notes = json::array();
+    if (!keys.is_array() || keys.size() > 1000) return own;
+    for (const auto& k : keys)
+      if (k.is_string() && CanvasFiles::is_trash_key(k.get<std::string>())) own.push_back(k);
+      else notes.push_back(k);
+    keys = notes;
+    return own;
+  };
+  srv.Get("/api/trash", [&](Req, Res res) { send_json(res, trash()); });
   srv.Get("/api/trash/item", [&](Req req, Res res) { send_json(res, svc.trash_item(req.get_param_value("key"))); });
-  srv.Post("/api/trash/restore", [&](Req req, Res res) { send_json(res, svc.restore_trash(parse_body(req).value("keys", json()))); });
+  srv.Post("/api/trash/restore", [&](Req req, Res res) {
+    json keys = parse_body(req).value("keys", json());
+    const auto own = canvas_keys(keys);
+    json done = own.empty() || !keys.empty() ? svc.restore_trash(keys) : json{{"restored", json::array()}, {"failed", 0}};
+    int back = 0;
+    for (const auto& k : own) back += canvases.restore(k);
+    done["canvases"] = back;
+    done["failed"] = done["failed"].get<int>() + static_cast<int>(own.size()) - back;
+    send_json(res, done);
+  });
   srv.Post("/api/trash/purge", [&](Req req, Res res) {
     if (limited(req)) throw ServiceError(403, "only possible on the computer itself");
-    send_json(res, {{"removed", svc.purge_trash(parse_body(req).value("keys", json()))}});
+    json keys = parse_body(req).value("keys", json());
+    if (keys == "all")
+      for (const auto& c : canvases.trash()) canvases.purge(c["key"]);
+    const auto own = canvas_keys(keys);
+    int removed = own.empty() || !keys.empty() ? svc.purge_trash(keys) : 0;
+    for (const auto& k : own) removed += canvases.purge(k);
+    send_json(res, {{"removed", removed}});
   });
   srv.Delete(R"(/api/notes/(\d+))", [&](Req req, Res res) {
     svc.delete_note(path_id(req));

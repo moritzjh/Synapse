@@ -260,6 +260,7 @@ void Vault::move_prefix(const std::string& from, const std::string& to) {
     e.path = to + "/" + e.path.substr(prefix.size());
     store_.set_vault_entry(e);
   }
+  if (on_moved) on_moved(from, to);
 }
 
 void Vault::export_locked(const Note& note, const std::optional<VaultEntry>& entry,
@@ -286,6 +287,7 @@ void Vault::export_locked(const Note& note, const std::optional<VaultEntry>& ent
   if (entry && entry->path != rel) {
     std::error_code ec;
     fs::remove(root_ / entry->path, ec);
+    if (on_moved) on_moved(entry->path, rel);
     // Subpages travel with their note: "Old.md" + "Old/" → "New.md" + "New/".
     fs::path old_sub = fs::path(entry->path).replace_extension();
     fs::path new_sub = fs::path(rel).replace_extension();
@@ -524,6 +526,7 @@ void Vault::scan() {
         }
       }
       import_file(rel, *text, mtime, target);
+      if (auto old = target ? by_id.find(*target) : by_id.end(); on_moved && old != by_id.end()) on_moved(old->second.path, rel);
     } catch (const std::exception& e) {
       if (failed_.insert(rel).second) std::cerr << "vault: cannot import " << rel << ": " << e.what() << "\n";
     }

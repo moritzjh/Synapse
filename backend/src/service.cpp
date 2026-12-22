@@ -323,6 +323,7 @@ void Service::rename_folder(const std::string& from, const std::string& to) {
     store_.move_folder_meta(Vault::clean_folder(from), Vault::clean_folder(to));
     store_.log_folder("move", Vault::clean_folder(from), Vault::clean_folder(to));
     follow_folder(Vault::clean_folder(from), Vault::clean_folder(to));
+    if (on_folder_moved) on_folder_moved(Vault::clean_folder(from), Vault::clean_folder(to));
   } catch (const std::exception& e) {
     throw ServiceError(400, e.what());
   }

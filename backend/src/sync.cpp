@@ -111,6 +111,7 @@ Sync::Sync(Service& svc, NoteStore& store, Options o)
         return SyncStore(store, id_of(own_key(file, o.config_dir).open));
       }()),
       apply_(svc, store_), opt_(std::move(o)), file_(opt_.config_dir / "sync.json"), own_(own_key(file_, opt_.config_dir)) {
+  apply_.on_uid_changed = opt_.uid_changed;
   const std::string vault = store_.vault();
   const json known = file_.get().value("vaults", json::object()).value(vault, json::object());
   // Fewer changes than partners have seen already: a backup was put back. A new epoch tells them to compare everything.

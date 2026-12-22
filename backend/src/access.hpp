@@ -60,6 +60,10 @@ class Access {
   nlohmann::json devices(const std::string& current);
   bool remove(const std::string& id);
 
+  // For other passwords than the one of the server (shared pages). Slow on purpose.
+  static std::string password_hash(const std::string& password);
+  static bool password_matches(const std::string& hash, const std::string& password);
+
  private:
   std::string add(const std::string& name, const char* kind);
   void throttle();  // throws while too many wrong attempts were made

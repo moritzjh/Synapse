@@ -13,6 +13,8 @@ interface Props {
   onChange: (s: Scope) => void
   onAddPdf: (files: File[]) => Promise<void>
   onClose: () => void
+  /** what the sources are picked for, a search if not given */
+  heading?: string
 }
 
 const MAX_SHOWN = 200 // a list to pick from, not the whole vault; the search field finds the rest
@@ -31,13 +33,13 @@ export function scopeLabel(scope: Scope, tree: Tree, pdfs: PdfSource[]): string 
 function pdfState(p: PdfSource, reading: Record<string, string>): string {
   if (reading[p.name]) return reading[p.name]
   if (p.status === 'new') return t('Text wird noch gelesen')
-  if (p.status === 'empty') return t('Eingescannt, enthält keinen Text – kann nicht durchsucht werden')
+  if (p.status === 'empty') return t('Eingescannt. Die Texterkennung in den Einstellungen macht es durchsuchbar')
   if (p.status === 'unreadable') return t('Lässt sich nicht lesen (beschädigt oder mit Passwort)')
   const pages = p.pages === 1 ? t('1 Seite') : t('{n} Seiten', { n: p.pages })
   return p.empty_pages ? `${pages}, ${t('davon {n} ohne Text', { n: p.empty_pages })}` : pages
 }
 
-export default function SourcePicker({ tree, pdfs, scope, reading, onChange, onAddPdf, onClose }: Props) {
+export default function SourcePicker({ tree, pdfs, scope, reading, onChange, onAddPdf, onClose, heading = t('Worin soll gesucht werden?') }: Props) {
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
@@ -78,9 +80,9 @@ export default function SourcePicker({ tree, pdfs, scope, reading, onChange, onA
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal ask-picker" role="dialog" aria-modal="true" aria-label={t('Worin soll gesucht werden?')}>
+      <div className="modal ask-picker" role="dialog" aria-modal="true" aria-label={heading}>
         <header>
-          <h2>{t('Worin soll gesucht werden?')}</h2>
+          <h2>{heading}</h2>
           <button className="icon-btn" onClick={onClose} aria-label={t('Schließen')}><Icon name="x" /></button>
         </header>
         <div className="ask-picker-top">

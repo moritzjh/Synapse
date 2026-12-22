@@ -20,6 +20,7 @@
 #include "server.hpp"
 #include "service.hpp"
 #include "sha256.hpp"
+#include "shares.hpp"
 #include "sync_apply.hpp"
 #include "sync_merge.hpp"
 #include "sync_net.hpp"
@@ -296,6 +297,18 @@ void test_sync_input() {
   CHECK(net::clean_url("HTTPS://notes.example.com/synapse/") == "https://notes.example.com/synapse");
   CHECK(net::clean_url("laptop:8080") == "http://laptop:8080");
   for (const char* u : {"", "  ", "file:///etc/passwd", "http://user:pw@host", "http://a b", "http://x/?q", "http://", "a\nb"}) CHECK(refuses([&] { net::clean_url(u); }));
+}
+
+// A published page belongs to its note, also if the note gets the id of the partner.
+void test_uid_follows() {
+  std::string uid = "old";
+  Shares shares(":memory:", [&](int64_t) { return uid; }, [&](const std::string& u) { return u == uid ? 1 : 0; });
+  shares.set_enabled(true);
+  shares.publish({{"note_id", 1}, {"title", "T"}, {"html", "<!doctype html><title>T</title>"}, {"version", 1}});
+  uid = "new";
+  CHECK(shares.list()[0]["note_id"].is_null());
+  shares.follow_uid("old", "new");
+  CHECK(shares.list()[0]["note_id"] == 1);
 }
 
 // ---- two real servers -------------------------------------------------------------------------------------
@@ -1042,6 +1055,7 @@ int test_sync(bool thorough, const char* old_schema) {
   test_noise_attacks();
   test_merge();
   test_sync_input();
+  test_uid_follows();
   test_two_devices(root);
   test_in_the_middle(root);
   test_old_and_copied(root, old_schema);

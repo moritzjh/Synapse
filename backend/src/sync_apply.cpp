@@ -244,6 +244,7 @@ void SyncApply::take_note(Partner& p, const std::string& key, json theirs, int64
           if (t.value.is_object() && !store_.base(p.id, "note:" + twin) && doc_to_markdown(parsed(t.value)) == doc_to_markdown(parsed(theirs)) &&
               p.ask({{"op", "known"}, {"uids", {twin}}})["known"].empty()) {
             store_.change_uid(twin, uid);
+            if (on_uid_changed) on_uid_changed(twin, uid);
             continue;
           }
         }

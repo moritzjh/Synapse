@@ -167,7 +167,7 @@ function Changes({ before, after }: { before: Doc; after: Doc }) {
   )
 }
 
-function DiffRow({ row }: { row: Row }) {
+export function DiffRow({ row }: { row: Row }) {
   const [open, setOpen] = useState(false)
   if (row.kind === 'skip') {
     if (open) return <>{row.lines.filter((l) => l.trim()).map((l, i) => <p key={i} className="hist-line">{l}</p>)}</>

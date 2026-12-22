@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
+import OcrSection from '../ocr/OcrSection'
 import ModelSection from './ModelSection'
 import DevicesSection from './DevicesSection'
 import SyncSection from '../sync/SyncSection'
+import SharesSection from '../publish/SharesSection'
 import { getSession, logout } from '../auth'
+import BrainSection from '../brain/BrainSection'
 import NotesSection, { type NoteFolders } from './NotesSection'
 import type { Tree } from '../api'
 import { Icon } from './Icons'
@@ -69,10 +72,13 @@ export default function Settings({ tree, onChanged, onImport, onOpenNote }: { tr
         {data.remote ? <RemoteSection /> : <VaultSection data={data} />}
         {manage && <DevicesSection />}
         {manage && <SyncSection onOpenNote={onOpenNote} />}
+        {manage && <SharesSection notes={tree.notes} />}
         {!data.remote && <AiSection data={data} onSaved={setData} />}
         <StudySection data={data} onSaved={setData} />
         <NotesSection data={data.notes} tree={tree} onChanged={onChanged} onSave={async (notes) => { const next = await save({ notes }); setData(next); onChanged(); return next.notes }} />
+        <BrainSection tree={tree} onChanged={onChanged} />
         {!data.remote && <ModelSection />}
+        {!data.remote && <OcrSection />}
         <section className="set-section">
           <h2>{t('Sprache')}</h2>
           <div className="seg">

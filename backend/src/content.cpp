@@ -2,6 +2,8 @@
 
 #include <sstream>
 
+#include "passages.hpp"
+
 using json = nlohmann::json;
 
 namespace {
@@ -202,9 +204,73 @@ void handle_block(const std::string& raw, const std::vector<std::string>& childr
   if (!make(">>", false)) make("::", true);
 }
 
+// The first link to a page of a PDF in the vault: {url, label}, null if there is none.
+json pdf_link(const json& node) {
+  if (node.value("type", "") == "text" && node.contains("marks") && node["marks"].is_array())
+    for (const auto& m : node["marks"]) {
+      if (!m.is_object() || m.value("type", "") != "link" || !m.contains("attrs") || !m["attrs"].is_object()) continue;
+      const json href = m["attrs"].value("href", json());
+      if (!href.is_string() || href.get_ref<const std::string&>().size() > 2000) continue;
+      const auto link = parse_file_link(href.get<std::string>());
+      if (link && fold_case(link->name).ends_with(".pdf") && link->fragment.rfind("page=", 0) == 0)
+        return {{"url", file_url(link->name) + "#" + link->fragment}, {"label", node.value("text", "")}};
+    }
+  if (node.contains("content") && node["content"].is_array())
+    for (const auto& c : node["content"])
+      if (json l = pdf_link(c); !l.is_null()) return l;
+  return nullptr;
+}
+
+// Remembers where in a PDF cards come from: a quote with a link stands above its cards (perhaps with
+// one comment in between), a line "Quelle: link" stands below or above them.
+class Sources {
+ public:
+  void block(const json& n, std::vector<CardDraft>& cards, size_t before) {
+    const std::string type = n.value("type", "");
+    const json link = type == "blockquote" || type == "paragraph" || is_list(n) ? pdf_link(n) : json();
+    if (cards.size() > before) {
+      const json& from = !link.is_null() ? link : above_;
+      for (size_t i = before; i < cards.size(); ++i)
+        if (!from.is_null()) cards[i].data["source"] = from;
+      if (run_ == none) run_ = before;
+      comment_allowed_ = false;
+      return;
+    }
+    const std::string text = type == "paragraph" ? trim(inline_text(n)) : "";
+    if (type == "paragraph" && text.empty()) return;
+    if (is_list(n) && run_ != none) return;  // the answers of the card above
+    if (type == "blockquote" && !link.is_null()) {
+      above_ = link, run_ = none, comment_allowed_ = true;
+    } else if (!link.is_null() && text.size() <= link["label"].get_ref<const std::string&>().size() + 12) {
+      if (run_ != none) {
+        for (size_t i = run_; i < cards.size(); ++i)
+          if (!cards[i].data.contains("source")) cards[i].data["source"] = link;
+        above_ = nullptr;
+      } else {
+        above_ = link;
+      }
+      run_ = none, comment_allowed_ = false;
+    } else if (comment_allowed_ && type == "paragraph") {
+      comment_allowed_ = false;
+    } else {
+      above_ = nullptr, run_ = none, comment_allowed_ = false;
+    }
+  }
+
+ private:
+  static constexpr size_t none = static_cast<size_t>(-1);
+  json above_;
+  size_t run_ = none;  // first of the cards directly above
+  bool comment_allowed_ = false;
+};
+
 void walk(const json& nodes, std::vector<CardDraft>& out) {
   if (!nodes.is_array()) return;
+  Sources sources;
+  size_t before = out.size();
   for (size_t i = 0; i < nodes.size(); ++i) {
+    if (i > 0) sources.block(nodes[i - 1], out, before);
+    before = out.size();
     const json& n = nodes[i];
     if (is_textblock(n)) {
       std::vector<std::string> children;
@@ -235,6 +301,7 @@ void walk(const json& nodes, std::vector<CardDraft>& out) {
       walk(n["content"], out);
     }
   }
+  if (!nodes.empty()) sources.block(nodes.back(), out, before);
 }
 
 json text_to_doc(const std::string& text) {

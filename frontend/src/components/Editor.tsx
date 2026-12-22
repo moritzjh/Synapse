@@ -17,6 +17,8 @@ import type { EditorAi } from '../editor/RichEditor'
 import History from '../history/History'
 import { historyApi } from '../history/api'
 import { updateEditor } from '../sync/updateEditor'
+import Distill, { type Level } from '../brain/Distill'
+import PublishDialog from '../publish/PublishDialog'
 
 interface Props {
   noteId: number
@@ -62,6 +64,8 @@ export default function NotePage(props: Props) {
   const [aiWorking, setAiWorking] = useState(false) // writing a card answer or rewriting a selection
   const [aiError, setAiError] = useState<string | null>(null)
   const [history, setHistory] = useState<{ current: Doc } | null>(null) // earlier versions are shown
+  const [level, setLevel] = useState<Level>('all') // only marked passages or the summary are shown
+  const [publishing, setPublishing] = useState(false)
   const [undo, setUndo] = useState(0) // version from before the last restore
   const editorInstance = useRef<TiptapEditor | null>(null)
   const [editorObj, setEditorObj] = useState<TiptapEditor | null>(null)
@@ -365,6 +369,9 @@ export default function NotePage(props: Props) {
         <button className="icon-btn" title={t('Verlauf')} onClick={openHistory}>
           <Icon name="history" />
         </button>
+        <button className="icon-btn" title={t('Veröffentlichen')} onClick={() => flush().then(() => setPublishing(true))}>
+          <Icon name="share" />
+        </button>
         <button className={`icon-btn ${source !== null ? 'on' : ''}`} title={t('Markdown-Quelltext')} onClick={toggleSource}>
           <Icon name="code" />
         </button>
@@ -380,6 +387,7 @@ export default function NotePage(props: Props) {
           <Icon name="trash" />
         </button>
       </div>
+      {publishing && <PublishDialog noteId={noteId} notes={notes} onClose={() => setPublishing(false)} />}
       {history && (
         <History
           noteId={noteId}
@@ -448,6 +456,18 @@ export default function NotePage(props: Props) {
         )}
 
         {passageGone && <p className="ask-gone">{t('Die zitierte Stelle steht so nicht mehr in dieser Notiz.')}</p>}
+        {source === null && !inTemplates && (text.trim() !== '' || level !== 'all') && (
+          <Distill
+            level={level}
+            onLevel={setLevel}
+            doc={() => latestDoc.current}
+            editor={editorObj}
+            onJump={(p) => {
+              setLevel('all')
+              setTimeout(() => editorObj && !editorObj.isDestroyed && showPassage(editorObj, { text: p.block, anchor: p.block.slice(0, 60), heading: p.heading }), 60)
+            }}
+          />
+        )}
         {source !== null ? (
           <textarea
             className="source-editor"
@@ -459,7 +479,7 @@ export default function NotePage(props: Props) {
             }}
           />
         ) : (
-          <RichEditor
+          <div className={level === 'all' ? undefined : 'distill-hidden'}><RichEditor
             key={version}
             initial={doc}
             getNotes={() => notesRef.current}
@@ -488,7 +508,7 @@ export default function NotePage(props: Props) {
               setText(docText(d))
               schedule({ title, doc: d })
             }}
-          />
+          /></div>
         )}
 
         {source === null && (links.length > 0 || backlinks.length > 0 || similar.length > 0 || cards.length > 0) && (

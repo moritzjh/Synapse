@@ -47,29 +47,6 @@ const json& list_field(const json& j, const char* key, size_t max) {
   return j[key];
 }
 
-// Only the fields we know, so a saved chat cannot carry anything else.
-json clean_scope(const json& scope) {
-  if (scope.is_null()) return nullptr;
-  if (!scope.is_object()) bad("scope must be an object");
-  json out = json::object();
-  for (const char* key : {"folders", "pdfs"}) {
-    if (!scope.contains(key)) continue;
-    out[key] = json::array();
-    for (const auto& s : list_field(scope, key, kMaxScope)) {
-      if (!s.is_string() || s.get_ref<const std::string&>().size() > 2000) bad(std::string(key) + " must be names");
-      out[key].push_back(s);
-    }
-  }
-  if (scope.contains("notes")) {
-    out["notes"] = json::array();
-    for (const auto& n : list_field(scope, "notes", kMaxScope)) {
-      if (!n.is_number_integer()) bad("notes must be note ids");
-      out["notes"].push_back(n);
-    }
-  }
-  return out;
-}
-
 json clean_passage(const json& p) {
   if (!p.is_object()) bad("each passage must be an object");
   json out = {{"kind", text_field(p, "kind", 10) == "pdf" ? "pdf" : "note"}};
@@ -102,16 +79,6 @@ json clean_message(const json& m) {
   return out;
 }
 
-std::string url_of(const std::string& pdf) {
-  static const char* hex = "0123456789ABCDEF";
-  std::string out = "/uploads/";
-  for (unsigned char c : pdf) {
-    if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') out += static_cast<char>(c);
-    else out += {'%', hex[c >> 4], hex[c & 15]};
-  }
-  return out;
-}
-
 std::string folder_of(const std::string& path) {
   const size_t slash = path.rfind('/');
   return slash == std::string::npos ? "" : path.substr(0, slash);
@@ -119,8 +86,8 @@ std::string folder_of(const std::string& path) {
 
 }  // namespace
 
-Ask::Ask(NoteStore& store, PassageIndex& passages, SemanticIndex& semantic, const std::string& chats_db)
-    : store_(store), passages_(passages), semantic_(semantic) {
+Ask::Ask(NoteStore& store, PassageIndex& passages, SemanticIndex& semantic, const std::string& chats_db, Scans* scans)
+    : store_(store), passages_(passages), semantic_(semantic), scans_(scans) {
   auto open = [&] {
     db_ = std::make_unique<Db>(chats_db);
     db_->exec(R"sql(
@@ -144,6 +111,29 @@ Ask::Ask(NoteStore& store, PassageIndex& passages, SemanticIndex& semantic, cons
     for (const char* end : {"-wal", "-shm"}) std::filesystem::remove(paths::from(chats_db + end), ec);
     open();
   }
+}
+
+// Only the fields we know, so a saved chat cannot carry anything else.
+json Ask::clean_scope(const json& scope) {
+  if (scope.is_null()) return nullptr;
+  if (!scope.is_object()) bad("scope must be an object");
+  json out = json::object();
+  for (const char* key : {"folders", "pdfs"}) {
+    if (!scope.contains(key)) continue;
+    out[key] = json::array();
+    for (const auto& s : list_field(scope, key, kMaxScope)) {
+      if (!s.is_string() || s.get_ref<const std::string&>().size() > 2000) bad(std::string(key) + " must be names");
+      out[key].push_back(s);
+    }
+  }
+  if (scope.contains("notes")) {
+    out["notes"] = json::array();
+    for (const auto& n : list_field(scope, "notes", kMaxScope)) {
+      if (!n.is_number_integer()) bad("notes must be note ids");
+      out["notes"].push_back(n);
+    }
+  }
+  return out;
 }
 
 std::optional<PassageIndex::Scope> Ask::resolve(const json& raw) {
@@ -190,7 +180,7 @@ json Ask::search(const json& body) {
     } else {
       p["pdf"] = h.pdf;
       p["page"] = h.passage.page;
-      p["url"] = url_of(h.pdf) + "#page=" + std::to_string(h.passage.page);
+      p["url"] = file_url(h.pdf) + "#page=" + std::to_string(h.passage.page);
     }
     list.push_back(std::move(p));
   }
@@ -202,7 +192,7 @@ json Ask::sources() {
   json pdfs = json::array();
   for (const auto& p : passages_.pdfs())
     pdfs.push_back({{"name", p.name}, {"title", p.title}, {"version", p.version}, {"status", p.status}, {"pages", p.pages},
-                    {"empty_pages", p.empty_pages}, {"notes", p.notes}, {"url", url_of(p.name)}});
+                    {"empty_pages", p.empty_pages}, {"notes", p.notes}, {"url", file_url(p.name)}});
   const auto pending = passages_.pending();
   return {{"pdfs", pdfs}, {"semantic", semantic_.enabled()}, {"pending", pending.notes + pending.passages}};
 }
@@ -216,8 +206,18 @@ json Ask::set_pdf_text(const json& body) {
     if (pages.back().size() > kMaxPageText) bad("a page is too long");
     std::erase(pages.back(), '\0');
   }
+  // scanned pages: with the text that was recognised before, the others are noted down for that
+  std::vector<int> without_text;
+  if (scans_)
+    for (size_t i = 0; i < pages.size(); ++i) {
+      if (PassageIndex::has_text(pages[i])) continue;
+      const int page = static_cast<int>(i) + 1;
+      without_text.push_back(page);
+      if (std::string text = scans_->page_text(name, page); !text.empty()) pages[i] = std::move(text);
+    }
   // `name` is only compared with the files that are there, it never becomes a path
   if (!passages_.set_pdf_text(name, version, text_field(body, "title", 500), pages)) throw ServiceError(404, "PDF not found");
+  if (scans_) scans_->set_pages_without_text(name, without_text);
   return sources();
 }
 

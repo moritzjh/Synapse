@@ -21,6 +21,9 @@ class SyncApply {
 
   SyncApply(Service& svc, SyncStore& store) : svc_(svc), store_(store) {}
 
+  // Two notes became one (the same file on both devices): what else refers to `from` has to follow.
+  std::function<void(const std::string& from, const std::string& to)> on_uid_changed;
+
   // Checks something received as if it came from a stranger and brings it into its normal form.
   // Throws std::invalid_argument.
   static nlohmann::json clean(const std::string& key, const nlohmann::json& value);

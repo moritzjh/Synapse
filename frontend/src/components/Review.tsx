@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, cardApi, titleOf, type Card, type Exam, type ReviewStats } from '../api'
+import { openPdf, pdfTarget } from '../ask/PdfViewer'
 import { chat, useAi } from '../ai/client'
 import Markdown from '../ai/Markdown'
 import { explainCard } from '../ai/prompts'
@@ -213,6 +214,7 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
               </header>
 
               <CardBody card={card} revealed={revealed} allRevealed={allRevealed} reveal={reveal} />
+              {allRevealed && card.data.source && <CardSource source={card.data.source} />}
               {allRevealed && card.kind !== 'occlusion' && <CardExplain key={card.id} card={card} onOpenNote={onOpenNote} />}
             </article>
           </div>
@@ -392,6 +394,17 @@ function answerText(card: Card): { front: string; back: string } {
   }
   if (card.kind === 'list') return { front: card.front, back: (card.data.items ?? []).map((i) => `- ${i}`).join('\n') }
   return { front: card.front, back: card.data.back ?? '' }
+}
+
+/** Opens the PDF at the place the card is about. */
+function CardSource({ source }: { source: { url: string; label: string } }) {
+  const target = pdfTarget(source.url, source.label)
+  if (!target) return null
+  return (
+    <div className="fc-source">
+      <button className="link-btn" onClick={() => openPdf(target)}><Icon name="text" /> {t('Quelle')}: {source.label.trim() || 'PDF'}</button>
+    </div>
+  )
 }
 
 /** "Explain" after the answer is shown – only with an AI set up. */

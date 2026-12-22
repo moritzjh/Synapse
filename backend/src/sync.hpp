@@ -33,6 +33,7 @@ class Sync {
     // Study settings with the time they were set: gets those of the partner ({value, at}, null = only asking),
     // keeps the later ones and returns them.
     std::function<nlohmann::json(const nlohmann::json&)> study;
+    std::function<void(const std::string& from, const std::string& to)> uid_changed;  // see SyncApply
   };
   Sync(Service& svc, NoteStore& store, Options o);
   ~Sync();

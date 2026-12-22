@@ -5,9 +5,15 @@ import { FolderGlyph, FolderPicker } from './FolderIcon'
 import type { View } from '../App'
 import { Icon } from './Icons'
 import { escapeSnippet, PALETTE_KEY, useSearch } from './search'
+import { canvasApi } from '../canvas/api'
+import { canvasTitle } from '../canvas/names'
+import { useCanvasSearch } from '../canvas/search'
 import { ancestors, baseOf, buildTree, parentOf, type TreeNode } from './tree'
 import { lang, setLang, t } from '../i18n'
 import { useSyncAttention } from '../sync/api'
+import { useBrain } from '../brain/api'
+import { CAPTURE_KEY, openCapture } from '../brain/Capture'
+import OcrProgress from '../ocr/OcrProgress'
 
 interface Props {
   /** Shown as a drawer: never collapsed to the icon rail. */
@@ -21,6 +27,8 @@ interface Props {
   onNavigate: (v: View) => void
   onCreateNote: (where?: { folder?: string; parentId?: number }) => void
   onDeleteNote: (id: number) => void
+  onCreateCanvas: (folder?: string) => void
+  onDeleteCanvas: (path: string) => void
   onStudy: (path: string, name: string) => void
   onImport: () => void
   onToday: () => void
@@ -48,9 +56,11 @@ function loadExpanded(): Set<string> {
   }
 }
 
-export default function Sidebar({ phone, hidden, tree, view, due, status, onNavigate, onCreateNote, onDeleteNote, onStudy, onImport, onToday, onSwitch, onChanged }: Props) {
+export default function Sidebar({ phone, hidden, tree, view, due, status, onNavigate, onCreateNote, onDeleteNote, onCreateCanvas, onDeleteCanvas, onStudy, onImport, onToday, onSwitch, onChanged }: Props) {
+  const brain = useBrain()
   const [query, setQuery] = useState('')
   const hits = useSearch(query)
+  const canvasHits = useCanvasSearch(query)
   const [expanded, setExpanded] = useState<Set<string>>(loadExpanded)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ node: TreeNode; x: number; y: number } | null>(null)
@@ -61,6 +71,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
   const selected = view.kind === 'note' ? view.id : null
   const todayOpen = selected !== null && tree.notes.find((n) => n.id === selected)?.title === isoDay()
   const selectedFolder = view.kind === 'folder' ? view.path : null
+  const selectedCanvas = view.kind === 'canvas' ? view.path : null
 
   useEffect(() => {
     try {
@@ -92,11 +103,11 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
 
   // Reveal the open note or folder in the tree.
   useEffect(() => {
-    const key = selectedFolder ?? tree.notes.find((n) => n.id === selected)?.path?.replace(/\.md$/, '')
+    const key = selectedFolder ?? selectedCanvas ?? tree.notes.find((n) => n.id === selected)?.path?.replace(/\.md$/, '')
     if (!key) return
     const need = ancestors(key)
     setExpanded((e) => (need.every((k) => e.has(k)) ? e : new Set([...e, ...need])))
-  }, [selected, selectedFolder, tree.notes])
+  }, [selected, selectedFolder, selectedCanvas, tree.notes])
 
   useEffect(() => {
     if (!menu) return
@@ -121,11 +132,26 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
     onChanged()
   }
 
+  /** Moves a folder; a canvas that is open in it stays open. */
+  const moveFolder = async (from: string, to: string) => {
+    const { path } = await api.renameFolder(from, to)
+    if (selectedCanvas?.startsWith(from + '/')) onNavigate({ kind: 'canvas', path: path + selectedCanvas.slice(from.length) })
+  }
+  const moveCanvas = async (path: string, folder: string, title: string) => {
+    const to = (await canvasApi.move(path, folder, title)).path
+    if (selectedCanvas === path) onNavigate({ kind: 'canvas', path: to })
+    onChanged()
+  }
+
   const renameFolder = async (key: string, name: string) => {
     setRenaming(null)
+    if (key.endsWith('.canvas') && tree.canvases?.some((c) => c.path === key)) {
+      if (name.trim() && name.trim() !== canvasTitle(key)) await moveCanvas(key, parentOf(key), name.trim())
+      return
+    }
     if (!name.trim() || name.trim() === baseOf(key)) return
     const parent = parentOf(key)
-    await api.renameFolder(key, parent ? `${parent}/${name.trim()}` : name.trim())
+    await moveFolder(key, parent ? `${parent}/${name.trim()}` : name.trim())
     onChanged()
   }
 
@@ -146,13 +172,15 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
     setDropTarget(null)
     const data = e.dataTransfer.getData('application/x-synapse')
     if (!data) return
-    const item = JSON.parse(data) as { kind: 'note'; id: number } | { kind: 'folder'; key: string }
+    const item = JSON.parse(data) as { kind: 'note'; id: number } | { kind: 'canvas'; path: string } | { kind: 'folder'; key: string }
     if (item.kind === 'note') {
       await api.moveNote(item.id, targetFolder)
+    } else if (item.kind === 'canvas') {
+      if (parentOf(item.path) !== targetFolder) await moveCanvas(item.path, targetFolder, canvasTitle(item.path))
     } else {
       if (targetFolder === item.key || targetFolder.startsWith(item.key + '/')) return
       if (parentOf(item.key) === targetFolder) return
-      await api.renameFolder(item.key, targetFolder ? `${targetFolder}/${baseOf(item.key)}` : baseOf(item.key))
+      await moveFolder(item.key, targetFolder ? `${targetFolder}/${baseOf(item.key)}` : baseOf(item.key))
     }
     if (targetFolder) setExpanded((x) => new Set([...x, targetFolder]))
     onChanged()
@@ -176,7 +204,8 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
     const open = expanded.has(node.key)
     const hasChildren = node.children.length > 0
     const isNote = node.kind === 'note'
-    const active = isNote ? node.note!.id === selected : node.key === selectedFolder
+    const isCanvas = node.kind === 'canvas'
+    const active = isCanvas ? node.key === selectedCanvas : isNote ? node.note!.id === selected : node.key === selectedFolder
     return (
       <li key={`${node.kind}:${node.key}`}>
         <div
@@ -186,14 +215,14 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
           onDragStart={(e) => {
             e.dataTransfer.setData(
               'application/x-synapse',
-              JSON.stringify(isNote ? { kind: 'note', id: node.note!.id } : { kind: 'folder', key: node.key }),
+              JSON.stringify(isCanvas ? { kind: 'canvas', path: node.key } : isNote ? { kind: 'note', id: node.note!.id } : { kind: 'folder', key: node.key }),
             )
             e.dataTransfer.effectAllowed = 'move'
           }}
-          {...dropProps(node.key)}
+          {...dropProps(isCanvas ? parentOf(node.key) : node.key)}
           role="treeitem"
           aria-selected={active}
-          aria-expanded={hasChildren || !isNote ? open : undefined}
+          aria-expanded={hasChildren || node.kind === 'folder' ? open : undefined}
           tabIndex={0}
           onKeyDown={(e) => {
             if (e.target !== e.currentTarget) return // keys typed in the rename field or on inner buttons
@@ -205,6 +234,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
           }}
           onClick={() => {
             if (isNote) return onNavigate({ kind: 'note', id: node.note!.id })
+            if (isCanvas) return onNavigate({ kind: 'canvas', path: node.key })
             onNavigate({ kind: 'folder', path: node.key })
             setExpanded((x) => new Set([...x, node.key]))
           }}
@@ -214,7 +244,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
           }}
         >
           <button
-            className={`twisty ${open ? 'open' : ''} ${hasChildren || !isNote ? '' : 'leaf'}`}
+            className={`twisty ${open ? 'open' : ''} ${hasChildren || node.kind === 'folder' ? '' : 'leaf'}`}
             onClick={(e) => {
               e.stopPropagation()
               toggle(node.key)
@@ -225,7 +255,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
             <Icon name="chevron" />
           </button>
           <span className="tree-icon">
-            {isNote ? <Icon name="note" /> : <FolderGlyph meta={tree.folder_meta?.[node.key]} />}
+            {isCanvas ? <Icon name="canvas" /> : isNote ? <Icon name="note" /> : <FolderGlyph meta={tree.folder_meta?.[node.key]} />}
           </span>
           {renaming === node.key ? (
             <input
@@ -243,14 +273,14 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
             <span className={`tree-name ${isNote && !node.note!.title.trim() ? 'untitled' : ''}`}>{node.name}</span>
           )}
           <span className="tree-actions" onClick={(e) => e.stopPropagation()}>
-            <button
+            {!isCanvas && <button
               className="icon-btn"
               title={isNote ? t('Karten dieser Notiz lernen') : t('Karten dieses Ordners lernen')}
               onClick={() => onStudy(isNote ? node.note!.path : node.key, node.name)}
             >
               <Icon name="cards" />
-            </button>
-            <button
+            </button>}
+            {!isCanvas && <button
               className="icon-btn"
               title={isNote ? t('Unterseite anlegen') : t('Notiz in diesem Ordner')}
               onClick={() => {
@@ -259,7 +289,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
               }}
             >
               <Icon name="plus" />
-            </button>
+            </button>}
             <button className="icon-btn" title={t('Mehr')} onClick={(e) => setMenu({ node, x: e.clientX, y: e.clientY })}>
               <Icon name="more" />
             </button>
@@ -272,7 +302,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
 
   const syncHint = t('Synchronisieren braucht deine Aufmerksamkeit')
   const syncDot = useSyncAttention() && <span className="nav-dot" role="img" title={syncHint} aria-label={syncHint} />
-  const nav = (kind: 'graph' | 'review' | 'exams' | 'ask' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'chat' | 'gear', label: string, badge?: number) => (
+  const nav = (kind: 'graph' | 'review' | 'exams' | 'ask' | 'brain' | 'wiki' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'chat' | 'layers' | 'book' | 'gear', label: string, badge?: number) => (
     <button className={`nav-item ${view.kind === kind ? 'active' : ''}`} onClick={() => onNavigate({ kind } as View)}>
       <Icon name={icon} />
       {label}
@@ -284,7 +314,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
   const indexing = status?.semantic.enabled && status.semantic.pending > 0
 
   if (collapsed && !phone) {
-    const railItem = (kind: 'graph' | 'review' | 'exams' | 'ask' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'chat' | 'gear', label: string, badge?: number) => (
+    const railItem = (kind: 'graph' | 'review' | 'exams' | 'ask' | 'brain' | 'wiki' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'chat' | 'layers' | 'book' | 'gear', label: string, badge?: number) => (
       <button className={`rail-item ${view.kind === kind ? 'active' : ''}`} title={label} onClick={() => onNavigate({ kind } as View)}>
         <Icon name={icon} />
         {kind === 'settings' && syncDot}
@@ -306,6 +336,13 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
         {railItem('exams', 'calendar', t('Prüfungen'))}
         {railItem('ask', 'chat', t('Fragen'))}
         {railItem('graph', 'graph', t('Graph'))}
+        {brain.on && railItem('brain', 'layers', t('Zweites Gehirn'), brain.inbox.length)}
+        {brain.wiki && railItem('wiki', 'book', t('KI-Wiki'))}
+        {brain.on && (
+          <button className="rail-item" title={`${t('Gedanke festhalten')} (${CAPTURE_KEY})`} onClick={openCapture}>
+            <Icon name="inbox" />
+          </button>
+        )}
         <button className="rail-item" title={t('Neue Notiz')} onClick={() => onCreateNote()}>
           <Icon name="plus" />
         </button>
@@ -341,6 +378,14 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
         {nav('exams', 'calendar', t('Prüfungen'))}
         {nav('ask', 'chat', t('Fragen'))}
         {nav('graph', 'graph', t('Graph'))}
+        {brain.on && nav('brain', 'layers', t('Zweites Gehirn'), brain.inbox.length)}
+        {brain.wiki && nav('wiki', 'book', t('KI-Wiki'))}
+        {brain.on && (
+          <button className="nav-item" title={CAPTURE_KEY} onClick={openCapture}>
+            <Icon name="inbox" />
+            {t('Gedanke festhalten')}
+          </button>
+        )}
       </nav>
 
       <div className={`side-section ${dropTarget === '' ? 'drop' : ''}`} {...dropProps('')}>
@@ -349,6 +394,9 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
           <span className="side-section-actions">
             <button className="icon-btn" title={t('Importieren (Anki, Notion, Obsidian, RemNote, PDF)')} onClick={onImport}>
               <Icon name="import" />
+            </button>
+            <button className="icon-btn" title={t('Neue Leinwand')} onClick={() => onCreateCanvas()}>
+              <Icon name="canvas" />
             </button>
             <button className="icon-btn" title={t('Neuer Ordner')} onClick={() => newFolder('')}>
               <Icon name="folder" />
@@ -371,7 +419,15 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
               </button>
             </li>
           ))}
-          {hits.length === 0 && <li className="muted" style={{ padding: '4px 10px' }}>{t('Nichts gefunden')}</li>}
+          {canvasHits.map((c) => (
+            <li key={c.path} className={c.path === selectedCanvas ? 'selected' : ''}>
+              <button onClick={() => onNavigate({ kind: 'canvas', path: c.path })} title={c.title}>
+                <Icon name="canvas" /> {c.title}
+                {c.snippet && <span className="snippet" dangerouslySetInnerHTML={{ __html: escapeSnippet(c.snippet) }} />}
+              </button>
+            </li>
+          ))}
+          {hits.length + canvasHits.length === 0 && <li className="muted" style={{ padding: '4px 10px' }}>{t('Nichts gefunden')}</li>}
         </ul>
       ) : (
         <ul className="tree" role="tree" {...dropProps('')}>
@@ -381,9 +437,17 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
 
       {menu && (
         <div className="context-menu" style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
-          {menu.node.kind === 'folder' ? (
+          {menu.node.kind === 'canvas' ? (
+            <>
+              <button onClick={() => { setMenu(null); setRenaming(menu.node.key) }}>{t('Umbenennen')}</button>
+              {parentOf(menu.node.key) && <button onClick={() => { setMenu(null); void moveCanvas(menu.node.key, '', menu.node.name) }}>{t('Nach oben verschieben')}</button>}
+              <hr />
+              <button className="danger" onClick={() => { setMenu(null); onDeleteCanvas(menu.node.key) }}>{t('Löschen')}</button>
+            </>
+          ) : menu.node.kind === 'folder' ? (
             <>
               <button onClick={() => { setMenu(null); onCreateNote({ folder: menu.node.key }) }}>{t('Neue Notiz')}</button>
+              <button onClick={() => { setMenu(null); onCreateCanvas(menu.node.key) }}>{t('Neue Leinwand')}</button>
               <button onClick={() => { setMenu(null); newFolder(menu.node.key) }}>{t('Neuer Unterordner')}</button>
               <button onClick={() => { setMenu(null); setRenaming(menu.node.key) }}>{t('Umbenennen')}</button>
               <button onClick={() => { setMenu(null); setPicker({ key: menu.node.key, x: menu.x, y: menu.y }) }}>{t('Farbe & Symbol')}</button>
@@ -424,6 +488,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
       )}
 
       <div className="side-footer">
+        <OcrProgress active={!phone} />
         {indexing && (
           <div className="side-status" title={status?.semantic.model}>
             <span className="side-status-dot" />

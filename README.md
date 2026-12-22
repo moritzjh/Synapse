@@ -86,7 +86,7 @@ exchanged when both can reach each other, without a cloud in between.
 2. On the other: enter that address (or `https://…` of your server).
 3. Both show a number. If it is the same, confirm it on both, then bring the notes together. A backup is made first.
 
-Notes, attachments, folders, exams and learning progress are synced; conversations in "Ask" are not. If you changed a note on both devices,
+Notes, attachments, folders, exams and learning progress are synced; canvases and conversations in "Ask" are not yet. If you changed a note on both devices,
 the changes are merged. If it was the same paragraph, both versions stay and the note shows a box where you choose. The connection is always
 encrypted from end to end, also over plain `http://` ([how it works](docs/SYNC_DESIGN.md)). With nginx in front of the server, allow
 large requests: `client_max_body_size 30m`.
@@ -191,7 +191,7 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 - **Notion** (export as "Markdown & CSV", the zip as is): pages, subpages, images, links become wikilinks, databases become tables
 - **Obsidian** vault folders, including `![[image]]` embeds, and any **Markdown** files
 - **RemNote** Markdown exports: `<>`, `::`, `;;` and `>>>` become Synapse cards
-- **PDF** (lecture slides, scripts): text with headings and lists becomes a note, the original PDF is attached. Scanned PDFs need OCR first
+- **PDF** (lecture slides, scripts): text with headings and lists becomes a note, the original PDF is attached. Scanned PDFs cannot become a note this way; add them on the page **Ask** and turn on text recognition to search and highlight them
 - **Anki** decks (`.apkg` / `.colpkg`, old and new format): cloze, reversed cards, images and MathJax are kept
 
 **Optional AI with your own key**, right where you work instead of in a separate chat:
@@ -208,7 +208,13 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 - Ask a question about everything, a folder, or just the notes and PDFs you pick. Synapse finds the passages that fit and opens them at the right place: in the note, or on the page of the PDF. This works without any AI, on your computer
 - With your own AI key you get a written answer that uses only these passages, with numbered citations to click. It says so when your material does not contain the answer, and you can ask follow-up questions
 - Only your question, the conversation and the passages found for it go to the provider you chose, never the whole vault. You see them before the first question is sent
-- Save an answer as a note or turn it into flashcards; both keep the links to the sources. Scanned PDFs contain no text and are marked as such
+- Save an answer as a note or turn it into flashcards; both keep the links to the sources
+
+**Read PDFs, highlight, make cards**
+- Click a link to a PDF in a note (or a source on the page **Ask**) to read it: contents, search, zoom, and it opens again where you stopped
+- Select text and pick one of four colors, with a comment if you like. From a highlight you make a flashcard (question and answer, or cloze; with your own AI key you get a suggestion to edit) or insert it into a note as a quote. The link opens the PDF at exactly that place, and cards show their source while you study
+- Your highlights are an ordinary note next to your others ("Script – Highlights"), readable in Obsidian or any editor. The PDF file itself is never changed. Highlights another PDF program has saved in the file can be taken over
+- **Text recognition for scans and pictures** (Settings → Text in scans and pictures, optional 27 MB download): scanned pages and pictures in your notes become searchable, scanned pages can be highlighted like any other. It runs on your computer, page by page in the background, and can be paused. It reads printed text, not handwriting. On our [test pages](scripts/ocr-eval) (German and English, tilted, noisy, 120 to 300 dpi) 0.2 % of the characters were wrong; faint, noisy scans at low resolution are worse
 
 <p align="center"><img src="docs/screenshots/ai-demo.gif" alt="The AI writes a card answer, explains a selected passage, adds flashcards to the note live and explains a card while studying" width="860"></p>
 
@@ -220,6 +226,48 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 - Every note in the `Templates` folder is a template: insert it with `/`, pick it in a new note, or use it for all daily notes.
   `{{date}}`, `{{time}}` and `{{title}}` are filled in, also with a format as in Obsidian (`{{date:dddd, D MMMM}}`). Cards inside
   templates are never studied. A few examples can be added in the settings
+
+**Second brain** (optional, Settings → Ways of working)
+- Capture a thought or link in seconds with `Alt+N` (`⌃⌥N` on a Mac), the quick switcher or a button on the phone. It lands in an
+  inbox, which you sort one by one with the keyboard: project, area, resource, archive or trash. Synapse suggests a place
+  from notes with similar content, without any AI key
+- Projects have a goal and, if you like, an end date. One page shows active projects, the inbox and your areas; a finished
+  project moves to the archive in one step. Folders you already have can be assigned instead of moved
+- Condense a note step by step: mark the best passages (`==like this==`, as in Obsidian), then the best of those, then write a
+  short summary at the top, and show only the level you need
+
+**AI wiki** (optional, needs an AI)
+- Pick notes, folders and PDFs, and your AI proposes a wiki from them: pages about topics that link to each other, an index,
+  open questions and contradictions, with a link to the source after every statement
+- Before anything is sent you see which sources and how much text go to which provider, and about how many requests it takes.
+  You can stop at any time and continue later
+- Nothing is written until you accept it, page by page or all at once. When sources change, only the pages concerned are
+  offered again, and what you wrote on a page yourself stays. Other AI tools can read the wiki [over MCP](#ai-assistants-mcp)
+
+**Canvas**
+- A free surface to arrange notes, text, images, PDFs, web links and groups, and to connect them with labelled arrows. Mouse,
+  touch and keyboard, zoom, undo, and it stays quick with hundreds of cards
+- Saved in the open [JSON Canvas](https://jsoncanvas.org) format (`.canvas` files in the vault), so Obsidian opens it too and
+  the other way round. When you rename or move a note, its card follows
+
+**Publish a note**
+- **As a file:** one HTML file with images, formulas, diagrams and flashcards that fold out. It opens in any browser, on a
+  phone and without internet
+- **As a website:** the note and the linked notes you pick, as a ZIP file for any web host
+- **As a link** on your own server with a password: others can read this one page without signing in, and nothing else. With a
+  password and an end date if you like. Off until you switch it on; all links are listed under Settings → Shared pages
+- Before anything leaves, Synapse shows what others will be able to read and what not
+
+<details>
+<summary>Put a website on GitHub Pages for free</summary>
+
+1. Open the note, click **Publish** → **Website** → **Save ZIP** and unpack the file.
+2. Create a new **public** repository on [github.com/new](https://github.com/new). Everybody can read what is in it.
+3. Click **uploading an existing file** and drag the unpacked files (not the ZIP file or the folder) into the window, then **Commit changes**.
+4. Under **Settings → Pages** choose the branch `main` and **Save**. After a minute or two the address of your page appears there.
+
+To change the page, save it again and upload the new files the same way.
+</details>
 
 **Quick switcher**
 - `Ctrl+K` (`⌘K` on a Mac, the magnifying glass on a phone) jumps to any note: type a few letters of the title, or words from the
@@ -345,8 +393,8 @@ and embeddings are verified against the Hugging Face reference implementation.
 - [ ] Sync between devices, directly from one to the other without a server, or through your own server
 - [ ] Offline use on the phone
 - [x] Templates and daily notes, quick switcher, version history and trash, calendar and board views
-- [ ] Publishing a note as a page, canvas
-- [ ] PDF highlights → cards, OCR for scanned PDFs
+- [x] Publishing a note as a page, canvas
+- [x] PDF highlights → cards, OCR for scanned PDFs
 - [x] Ask your notes and PDFs: answers with numbered sources that open the passage (NotebookLM-style)
 - [ ] Second brain mode: inbox, projects / areas / resources / archive, step-by-step summaries
 - [ ] AI wiki mode: the AI keeps a linked wiki up to date from your sources, for you and for other AI tools via MCP
@@ -370,3 +418,4 @@ Docker image with that version and creates a draft release; publishing it makes 
 [MIT](LICENSE). Bundled third-party code: [cpp-httplib](https://github.com/yhirose/cpp-httplib) (MIT),
 [nlohmann/json](https://github.com/nlohmann/json) (MIT), [hnswlib](https://github.com/nmslib/hnswlib) (Apache-2.0),
 [md4c](https://github.com/mity/md4c) (MIT), [Monocypher](https://monocypher.org) (BSD-2-Clause). ONNX Runtime (MIT) and the embedding model (MIT) are downloaded at build time.
+The optional text recognition uses the PP-OCRv6 models of [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) (Apache-2.0), downloaded on request.

@@ -8,6 +8,7 @@
 #include "mcp.hpp"
 #include "note_store.hpp"
 #include "passage_index.hpp"
+#include "scans.hpp"
 #include "semantic_index.hpp"
 
 // "Ask your notes and PDFs": the JSON side of the passage search, and the saved conversations.
@@ -15,7 +16,7 @@
 // the page got here. Everything in a request is checked; errors are ServiceError.
 class Ask {
  public:
-  Ask(NoteStore& store, PassageIndex& passages, SemanticIndex& semantic, const std::string& chats_db);
+  Ask(NoteStore& store, PassageIndex& passages, SemanticIndex& semantic, const std::string& chats_db, Scans* scans = nullptr);
 
   // {question, context?, scope?: {folders?: [..], notes?: [id], pdfs?: [name]}, limit?, mode?}
   // → {passages: [{kind, note_id | pdf, title, folder, heading, page, anchor, text}], semantic, pending}
@@ -33,12 +34,16 @@ class Ask {
 
   void add_tools(McpServer& mcp);
 
- private:
+  // Only the fields a scope may have; null = everything.
+  static nlohmann::json clean_scope(const nlohmann::json& scope);
   std::optional<PassageIndex::Scope> resolve(const nlohmann::json& scope);
+
+ private:
 
   NoteStore& store_;
   PassageIndex& passages_;
   SemanticIndex& semantic_;
+  Scans* scans_;
   std::mutex mu_;
   std::unique_ptr<Db> db_;  // conversations: the user's own, unlike the index kept apart from it
 };

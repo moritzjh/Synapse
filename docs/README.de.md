@@ -44,6 +44,14 @@ Obsidian. Ähnliche Inhalte werden von einem **lokalen KI-Modell** automatisch v
   nicht existierende Ziele sind gestrichelt
 - **Markdown-Quelltext** (`</>` oben rechts): die rohe `.md`-Datei direkt bearbeiten
 
+**Leinwand**
+- Notizen, Text, Bilder, PDFs, Weblinks und Gruppen frei anordnen und mit beschrifteten Pfeilen verbinden
+- Offenes Format [JSON Canvas](https://jsoncanvas.org) (`.canvas`-Dateien im Vault), auch in Obsidian zu öffnen
+
+**Notiz veröffentlichen** (Knopf über der Notiz)
+- Als einzelne HTML-Datei, als kleine Website (ZIP, z. B. für GitHub Pages) oder auf dem eigenen Server mit Passwort
+  als Link, auf Wunsch mit eigenem Passwort und Enddatum. Vorher siehst du, was andere lesen können und was nicht
+
 **Verknüpfung**
 - `[[Notiz]]`-Links + Backlinks, Volltextsuche (FTS5, BM25)
 - Jede Notiz wird lokal eingebettet (Embedding); per HNSW-Index werden ähnliche Notizen gefunden und als

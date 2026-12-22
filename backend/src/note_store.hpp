@@ -157,6 +157,9 @@ class NoteStore {
   // Keeps the text for the trash. `trash` is where the file went, `batch` the folder deleted with it.
   bool remove(int64_t id, const std::string& trash = "", const std::string& batch = "");
 
+  // Notes whose stored content contains this text, for finding out where a file is used.
+  std::vector<int64_t> containing(const std::string& text);
+
   // --- history and trash, see history.hpp ---
   std::vector<Version> versions(int64_t id);
   std::optional<std::pair<Version, std::string>> version(int64_t id, int64_t version);  // with its content
@@ -170,6 +173,7 @@ class NoteStore {
   std::string uid_of_returning(int64_t note_id, const std::string& title);
   void purge(const std::string& uid);
   std::string uid(int64_t id);
+  int64_t id_of(const std::string& uid);  // 0 = there is no such note (any more)
   void log_folder(const std::string& op, const std::string& from, const std::string& to);
   std::vector<Change> changes(int64_t since, int limit = 1000);
   // For tests: thinning out as if it was `now`, and the size limit.

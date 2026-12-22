@@ -27,6 +27,7 @@ Only the latest release gets security fixes. The app shows when there is a new o
 | Notes, imports and AI answers with hidden code | HTML is never taken over, dangerous links are removed, diagrams and formulas run in their safe modes. On top a strict Content-Security-Policy forbids scripts that are not part of Synapse, inline scripts and `eval` |
 | Uploaded files | Only images and PDFs can be uploaded. SVG, HTML and unknown files in the vault are offered as a download and never run as a page |
 | Broken or manipulated files | Limits for size and nesting; the parsers are tested with random input (fuzzing) and memory checks on every change |
+| Visitors of a shared page | Links are off until you switch them on, and only exist on a server with a password. A link has a long random address and shows a saved copy of exactly one note, with its own images. It runs no scripts, sets no cookies, tells search engines to stay away unless you allow them, and slows down password guessing |
 | AI providers | Keys stay on the server and are never sent to the browser. Text only goes to the provider you set up |
 | Manipulated updates | Updates come from the GitHub releases of this project, and the SHA-256 checksum has to match |
 
@@ -40,7 +41,9 @@ Only the latest release gets security fixes. The app shows when there is a new o
   Use it only in networks you trust, otherwise Tailscale or a reverse proxy with HTTPS (see the [README](README.md#phone-and-other-devices)).
 - **A device you sync with.** It gets all your notes and may change them. Its data is checked like that of a stranger, more than a
   quarter of deleted notes needs your consent, and earlier versions help to undo changes. But remove a lost device on the others at once.
-- **Images from websites.** A note can show an image from the internet. Its server then sees your IP address and when you
+- **Shared pages.** Whoever has the link (and its password, if you set one) can read the page, save it and pass it on. Switching
+  the link off does not bring copies back. Without HTTPS others in the network can read along.
+- **Images from websites.** A note or a canvas can show an image from the internet. Its server then sees your IP address and when you
   opened the note.
 - **What an AI does with your text.** An AI or MCP client that you connect can read and change notes. A manipulated note can
   try to give it instructions. Earlier versions of notes and the trash help to undo changes.

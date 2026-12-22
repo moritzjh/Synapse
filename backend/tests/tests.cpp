@@ -15,6 +15,8 @@
 
 #include "access.hpp"
 #include "ask.hpp"
+#include "brain.hpp"
+#include "canvas_files.hpp"
 #include "content.hpp"
 #include "server.hpp"
 #include "explain.hpp"
@@ -22,9 +24,13 @@
 #include "markdown.hpp"
 #include "mock_exam.hpp"
 #include "note_templates.hpp"
+#include "pdf_notes.hpp"
+#include "scans.hpp"
+#include "unzip.hpp"
 #include "service.hpp"
 #include "sha256.hpp"
 #include "secrets.hpp"
+#include "wiki.hpp"
 #include "wikilinks.hpp"
 #include "test_sync.hpp"
 
@@ -715,6 +721,11 @@ static void test_access() {
     CHECK(phone.Post("/api/access/pair", me, "{}", J)->status == 403);
     CHECK(phone.Get("/api/fs/dirs", me)->status == 403);
     CHECK(phone.Post("/mcp", me, "{}", J)->status == 403);
+    // text recognition: reading a page yes, downloading, switching and removing it no
+    CHECK(phone.Post("/api/ocr/download", me, "{}", J)->status == 403 && phone.Post("/api/ocr/cancel", me, "{}", J)->status == 403);
+    CHECK(phone.Put("/api/ocr", me, R"({"auto":false})", J)->status == 403 && phone.Delete("/api/ocr", me)->status == 403);
+    CHECK(json::parse(phone.Get("/api/ocr", me)->body)["manage"] == false && phone.Post("/api/ocr/page?name=x.pdf&page=1", me, "", J)->status == 404);
+    CHECK(phone.Get("/api/ocr")->status == 401 && phone.Get("/api/pdf/highlights?pdf=x.pdf")->status == 401 && phone.Get("/api/pdf/highlights?pdf=x.pdf", me)->status == 404);
     CHECK(json::parse(phone.Get("/api/auth/session", me)->body)["manage"] == false);
     // neither the token nor anything that opens the door is stored
     std::stringstream file;
@@ -1222,10 +1233,36 @@ static void test_passages() {
   CHECK(split_note(json::object()).empty() && split_note(markdown_to_doc("")).empty() && split_page("", 1).empty());
   auto pdfs = linked_pdfs(markdown_to_doc("[Skript](/uploads/a%20b.pdf#page=2) [x](https://example.com/c.pdf) [y](/uploads/../d.pdf)"));
   CHECK(pdfs.size() == 1 && pdfs[0].first == "a b.pdf" && pdfs[0].second == "Skript");
+  pdfs = linked_pdfs(markdown_to_doc("[Seite 2](attachments/a.pdf#page=2&selection=1,2,3,4)"));
+  CHECK(pdfs.size() == 1 && pdfs[0].first == "a.pdf" && pdfs[0].second.empty());
   auto terms = query_terms("Was ist die „Hülle“ des Kerns – und warum?");
   CHECK(terms.size() == 2 && terms[0] == "hülle" && terms[1] == "kerns");
   CHECK(query_terms("\" OR * NEAR(").size() <= 2 && !query_terms("Was ist das?").empty() && query_terms("?!").empty());
   CHECK(term_stem("kerns") == "kern" && term_stem("dna") == "dna");
+}
+
+static void test_highlights() {
+  auto inlines = [](const std::string& md) { return markdown_to_doc(md)["content"][0]["content"]; };
+  auto has = [](const json& n, const char* mark) {
+    for (const auto& m : n.value("marks", json::array())) if (m["type"] == mark) return true;
+    return false;
+  };
+  // reaches over other marks, as in Obsidian
+  auto c = inlines("vor ==eins **zwei** drei== nach");
+  CHECK(c.size() == 5 && !has(c[0], "highlight") && has(c[1], "highlight") && has(c[2], "highlight") && has(c[2], "bold") && has(c[3], "highlight") && !has(c[4], "highlight"));
+  for (const char* md : {"vor ==eins **zwei** drei== nach\n", "==**alles**==\n", "==a==b==c==\n", "==zwei  \nZeilen==\n", "==ein [Link](https://a.de) darin==\n", "a \\== b \\==\n",
+                         "x\\==y\\==z\n", "==Mark== und $x==y$ und `a==b==c`\n", "- ==Punkt **eins**==\n- zwei\n", "> [!summary]\n> Kurz ==gesagt==.\n"})
+    CHECK(doc_to_markdown(markdown_to_doc(md)) == md);
+  // not a highlight: comparisons, a single mark, nothing in between, the character used inside
+  for (const char* md : {"wenn a == b und c == d", "nur ==eins", "====", "a ==== b"}) {
+    c = inlines(md);
+    CHECK(c.size() == 1 && c[0]["text"] == md && !c[0].contains("marks"));
+  }
+  CHECK(inlines("a\x01""b\x01")[0]["text"] == "ab");
+  CHECK(!has(inlines("`a==b==c`")[0], "highlight"));
+  // the older way of writing it still reads the same
+  c = inlines("**==x==**");
+  CHECK(c.size() == 1 && has(c[0], "bold") && has(c[0], "highlight"));
 }
 
 static void test_ask() {
@@ -1339,12 +1376,650 @@ static void test_ask() {
   fs::remove_all(dir);
 }
 
+static void test_brain_and_wiki() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-brain-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  auto status_of = [](auto&& f) {
+    try {
+      f();
+    } catch (const ServiceError& e) {
+      return e.status;
+    }
+    return 200;
+  };
+  std::ofstream(dir / "t.brain.db") << "this is not a database, the app must start anyway";
+  int64_t wiki_id = 0;
+  for (int run = 0; run < 2; run++) {
+    NoteStore store((dir / "t.db").string());
+    SemanticIndex semantic(store, nullptr);
+    PassageIndex index(store, semantic, (dir / "t.sources.db").string(), dir / "vault" / "attachments");
+    Vault vault(store, dir / "vault", [](int64_t) {}, [](int64_t) {});
+    Service svc(store, semantic, vault);
+    Ask ask(store, index, semantic, (dir / "t.chats.db").string());
+    Brain brain(store, vault, svc, (dir / "t.brain.db").string());
+    Wiki wiki(store, index, svc, ask, (dir / "t.wiki.db").string());
+    svc.on_folder_moved = [&](const std::string& a, const std::string& b) { brain.follow_folder(a, b), wiki.follow_folder(a, b); };
+    auto find = [](const json& list, const std::string& path) {
+      for (const auto& i : list) if (i["path"] == path) return i;
+      return json();
+    };
+    if (run == 1) {
+      // still there after a restart
+      CHECK(brain.overview()["on"] == true && !find(brain.overview()["projects"], "Projekte/Referat").is_null());
+      CHECK(wiki.get(wiki_id)["pages"].size() == 1 && wiki.get(wiki_id)["run"]["done"] == 3);
+      wiki.remove(wiki_id);
+      CHECK(wiki.list().empty() && svc.find_note("Zellkern") != 0);  // the pages stay
+      continue;
+    }
+
+    // ---- off: nothing to see, nothing written
+    CHECK(fs::exists(dir / "t.brain.db.damaged"));
+    CHECK(brain.overview() == json({{"on", false}, {"wiki", false}}));
+    CHECK(status_of([&] { brain.capture({{"text", "x"}}); }) == 409);
+    CHECK(status_of([&] { brain.create_project({{"name", "x"}}); }) == 409);
+    svc.create_note_markdown("Alt", "x", "02 - Areas/Sport");
+    json o = brain.set_options({{"on", true}, {"lang", "de"}});
+    CHECK(o["homes"]["areas"] == "02 - Areas" && o["homes"]["inbox"] == "Eingang" && o["areas"].size() == 1);  // existing folders are recognised
+    CHECK(vault.folders().size() == 2);                                                                      // and none is created
+    for (json bad : {json{{"on", 1}}, json{{"homes", 1}}, json{{"homes", {{"inbox", 1}}}}, json{{"homes", {{"inbox", "Projekte"}}}}, json{{"homes", {{"inbox", "../"}}}},
+                     json{{"homes", {{"archive", "Eingang/Archiv"}}}}, json{{"folders", {{"a", "inbox"}}}}, json{{"folders", {{"..", "areas"}}}}, json{{"folders", json::array({1})}}})
+      CHECK(status_of([&] { brain.set_options(bad); }) == 400);
+
+    // ---- capture
+    auto text_of = [&](const json& r) { return svc.note_markdown(r["id"].get<int64_t>()); };
+    json c = brain.capture({{"text", "  Kaffee kaufen  "}});
+    CHECK(c["title"] == "Kaffee kaufen" && text_of(c).empty() && fs::exists(dir / "vault" / "Eingang" / "Kaffee kaufen.md"));
+    c = brain.capture({{"text", "Idee\n\nsiehe https://a.de/b_(c). Und <b>mehr</b>"}});
+    CHECK(c["title"] == "Idee" && text_of(c) == "siehe [https://a.de/b\\_(c)](https://a.de/b_(c)). Und \\<b>mehr\\</b>\n");
+    c = brain.capture({{"text", "https://www.example.com/seite?x=1"}});
+    CHECK(c["title"] == "example.com" && text_of(c).find("](https://www.example.com/seite?x=1)") != std::string::npos);
+    c = brain.capture({{"text", "javascript:alert(1) data:text/html,x"}, {"title", "Titel"}});
+    CHECK(c["title"] == "Titel" && text_of(c).find("](") == std::string::npos);
+    std::string words;
+    for (int i = 0; i < 100; ++i) words += "Wörter ";
+    c = brain.capture({{"text", words}});
+    CHECK(c["title"].get<std::string>().size() < 90 && text_of(c).size() > 700);  // nothing of a long thought is lost
+    CHECK(status_of([&] { brain.capture({{"text", " \n "}}); }) == 400 && status_of([&] { brain.capture({{"text", 5}}); }) == 400);
+    CHECK(brain.overview()["inbox"].size() == 5 && brain.overview()["inbox"][0]["title"] == "Kaffee kaufen");
+
+    // ---- projects
+    CHECK(brain.create_project({{"name", "Referat"}, {"goal", "Note 1"}, {"due", "2028-02-29"}})["path"] == "Projekte/Referat");
+    CHECK(status_of([&] { brain.create_project({{"name", "Referat"}}); }) == 409);
+    for (json bad : {json{{"name", ""}}, json{{"name", "a/b"}}, json{{"name", ".."}}, json{{"name", "x"}, {"due", "2027-02-29"}}, json{{"name", "x"}, {"due", "morgen"}}, json{{"name", "x"}, {"goal", 1}}})
+      CHECK(status_of([&] { brain.create_project(bad); }) == 400);
+    svc.create_note_markdown("Gliederung", "x", "Projekte/Referat/Entwurf");
+    svc.create_note_markdown("Lose", "x", "Projekte");
+    json p = find(brain.overview()["projects"], "Projekte/Referat");
+    CHECK(p["goal"] == "Note 1" && p["due"] == "2028-02-29" && p["notes"] == 1 && brain.overview()["loose"]["projects"] == 1);
+    svc.create_note_markdown("Buch", "x", "Uni/Bio");
+    brain.set_options({{"folders", {{"Uni/Bio", "projects"}}}});
+    CHECK(brain.overview()["projects"].size() == 2);
+    brain.update_project({{"path", "Uni/Bio"}, {"goal", "Schein"}});
+    // finishing moves the folder in one step, and back to where it was
+    CHECK(brain.archive({{"path", "Uni/Bio"}})["path"] == "Archiv/Bio");
+    CHECK(fs::exists(dir / "vault" / "Archiv" / "Bio" / "Buch.md"));
+    p = find(brain.overview()["archive"], "Archiv/Bio");
+    CHECK(p["goal"] == "Schein" && p["from"] == "Uni/Bio" && brain.overview()["projects"].size() == 1);
+    CHECK(brain.reopen({{"path", "Archiv/Bio"}})["path"] == "Uni/Bio");
+    p = find(brain.overview()["projects"], "Uni/Bio");
+    CHECK(p["goal"] == "Schein" && p["notes"] == 1 && brain.overview()["archive"].empty());
+    // two with the same name do not get in each other's way
+    svc.create_folder("Archiv/Referat");
+    CHECK(brain.archive({{"path", "Projekte/Referat"}})["path"] == "Archiv/Referat 2");
+    CHECK(brain.reopen({{"path", "Archiv/Referat 2"}})["path"] == "Projekte/Referat");
+    CHECK(status_of([&] { brain.archive({{"path", "Eingang"}}); }) == 404 && status_of([&] { brain.archive({{"path", "../x"}}); }) == 404);
+    // folders renamed in the sidebar keep their meaning
+    svc.rename_folder("Uni", "Studium");
+    CHECK(find(brain.overview()["projects"], "Studium/Bio")["goal"] == "Schein");
+    svc.rename_folder("Eingang", "Neu");
+    CHECK(brain.overview()["inbox"].size() == 5 && brain.overview()["homes"]["inbox"] == "Neu");
+    CHECK(brain.suggest(svc.find_note("Idee")).empty());  // no model
+    CHECK(status_of([&] { brain.suggest(9999); }) == 404);
+
+    // ---- wiki
+    const int64_t cell = svc.create_note_markdown("Zelle", "# Kern\n\nDer Zellkern speichert die DNA.", "Bio")["id"];
+    svc.create_note_markdown("Leer", "", "Bio");
+    CHECK(status_of([&] { wiki.create({{"title", "W"}, {"folder", "/"}}); }) == 400 && status_of([&] { wiki.create({{"title", "a|b"}, {"folder", "W"}}); }) == 400);
+    json w = wiki.create({{"title", "Bio-Wiki"}, {"folder", "Bio/Wiki"}, {"scope", {{"folders", {"Bio"}}, {"x", 1}}}});
+    wiki_id = w["id"];
+    CHECK(!w["scope"].contains("x") && status_of([&] { wiki.create({{"title", "W"}, {"folder", "Bio/Wiki"}}); }) == 409);
+    json src = wiki.sources(wiki_id);
+    CHECK(src.size() == 1 && src[0]["note_id"] == cell && src[0]["chars"] == 31);
+    json t = wiki.source_text(wiki_id, {{"key", src[0]["key"]}});
+    CHECK(t["hash"] == src[0]["hash"] && t["passages"].size() == 1 && t["passages"][0]["heading"] == "Kern");
+    CHECK(status_of([&] { wiki.source_text(wiki_id, {{"key", "note:../../etc/passwd"}}); }) == 404);
+    svc.update_note_markdown(cell, "Zelle", "# Kern\n\nAnders.");
+    CHECK(wiki.sources(wiki_id)[0]["hash"] != src[0]["hash"]);
+    // a page is written into the folder of the wiki, and is not one of its own sources
+    json a = wiki.apply(wiki_id, {{"key", "k"}, {"title", "Zellkern"}, {"markdown", "* Speichert DNA ([[Zelle#Kern|Zelle]])"}});
+    const int64_t page = a["note_id"];
+    CHECK(fs::exists(dir / "vault" / "Bio" / "Wiki" / "Zellkern.md") && wiki.sources(wiki_id).size() == 1);
+    json g = wiki.get(wiki_id)["pages"][0];
+    CHECK(g["edited"] == false && g["note_id"] == page);
+    // edited by hand: seen, and not overwritten by a proposal that does not know it
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    svc.update_note_markdown(page, "Zellkern", "Meins");
+    json next = {{"key", "k"}, {"title", "Zellkern"}, {"markdown", "Neu"}, {"seen", g["updated_at"]}};
+    CHECK(status_of([&] { wiki.apply(wiki_id, next); }) == 409 && svc.note_markdown(page) == "Meins\n");
+    g = wiki.get(wiki_id)["pages"][0];
+    CHECK(g["edited"] == true);
+    svc.move_note(page, "Bio");  // moved by the user: still the same page
+    next["seen"] = g["updated_at"];
+    CHECK(wiki.apply(wiki_id, next)["note_id"] == page && svc.note_markdown(page) == "Neu\n");
+    bool kept = false;
+    for (const auto& v : store.versions(page)) kept = kept || (v.reason == "ai" && v.title == "Zellkern");
+    CHECK(kept);
+    for (json bad : {json{{"key", "x"}, {"title", "../a"}, {"markdown", " "}}, json{{"key", "x"}, {"title", "[[a]]"}, {"markdown", "x"}}, json{{"key", ""}, {"title", "a"}, {"markdown", "x"}},
+                     json{{"key", "x"}, {"title", "a"}, {"markdown", 1}}})
+      CHECK(status_of([&] { wiki.apply(wiki_id, bad); }) == 400);
+    CHECK(status_of([&] { wiki.apply(99, next); }) == 404);
+    // a title is never a path
+    wiki.apply(wiki_id, {{"key", "e"}, {"title", "../../evil"}, {"markdown", "x"}});
+    CHECK(!fs::exists(dir / "evil.md") && fs::exists(dir / "vault" / "Bio" / "Wiki" / "-..-evil.md"));
+    g = wiki.get(wiki_id)["pages"][1];
+    CHECK(status_of([&] { wiki.drop_page(wiki_id, {{"key", "e"}, {"seen", 1}}); }) == 409);
+    wiki.drop_page(wiki_id, {{"key", "e"}, {"seen", g["updated_at"]}});
+    CHECK(svc.trash().size() == 1 && wiki.get(wiki_id)["pages"].size() == 1);
+    // unfinished work; a second window cannot write over it
+    CHECK(wiki.save_run(wiki_id, {{"rev", 0}, {"run", {{"done", 2}}}})["rev"] == 1);
+    CHECK(status_of([&] { wiki.save_run(wiki_id, {{"rev", 0}, {"run", {{"done", 9}}}}); }) == 409);
+    CHECK(status_of([&] { wiki.save_run(wiki_id, {{"rev", 1}, {"run", nullptr}, {"state", 5}}); }) == 400);
+    CHECK(wiki.save_run(wiki_id, {{"rev", 1}, {"run", {{"done", 3}}}, {"state", {{"v", 1}}}})["rev"] == 2 && wiki.get(wiki_id)["state"]["v"] == 1);
+    svc.rename_folder("Bio", "Biologie");
+    CHECK(wiki.get(wiki_id)["folder"] == "Biologie/Wiki" && wiki.sources(wiki_id).size() == 1);
+  }
+  fs::remove_all(dir);
+}
+
+static int canvas_status(const std::function<void()>& f) {
+  try {
+    f();
+    return 200;
+  } catch (const ServiceError& e) {
+    return e.status;
+  }
+}
+
+static void test_canvas() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-canvas-" + std::to_string(getpid())), root = dir / "vault";
+  fs::remove_all(dir);
+  fs::create_directories(root / "Bio");
+  std::ofstream(dir / "outside.png") << "secret";
+  auto text_of = [&](const std::string& p) {
+    std::ifstream in(root / p, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
+  {
+    NoteStore store((dir / "t.db").string());
+    SemanticIndex semantic(store, nullptr);
+    CanvasFiles c(root);
+    Vault vault(store, root, [](int64_t) {}, [](int64_t) {});
+    vault.on_moved = [&](const std::string& a, const std::string& b) { c.follow(a, b); };
+    Service svc(store, semantic, vault);
+    const int64_t cell = svc.create_note("Zelle", "Text", "Bio")["id"];
+
+    // a file as Obsidian writes it, with fields nobody knows
+    const std::string board =
+        "{\n\t\"nodes\":[\n\t\t{\"id\":\"a\",\"type\":\"file\",\"file\":\"Bio/Zelle.md\",\"x\":0,\"y\":-10.5,\"width\":400,\"height\":300,\"zebra\":{\"b\":1,\"a\":[2]}},\n"
+        "\t\t{\"id\":\"b\",\"type\":\"text\",\"text\":\"Größe der <b>Zelle</b>\",\"x\":1,\"y\":1,\"width\":1,\"height\":1},\n"
+        "\t\t{\"id\":\"c\",\"type\":\"hologram\",\"x\":\"odd\"}\n\t],\n\t\"edges\":[\n\t\t{\"id\":\"e\",\"fromNode\":\"a\",\"toNode\":\"b\",\"label\":\"zeigt\"}\n\t],\n\t\"metadata\":{\"version\":\"1.0-1.0\"}\n}";
+    std::ofstream(root / "Bio" / "Tafel.canvas", std::ios::binary) << board;
+    CHECK(c.list().size() == 1 && c.list()[0]["path"] == "Bio/Tafel.canvas" && c.list()[0]["title"] == "Tafel");
+    json r = c.read("Bio/Tafel.canvas");
+    CHECK(r["readable"] == true && r["text"] == board);
+    // saving the same thing keeps the file byte by byte
+    const std::string hash = c.write("Bio/Tafel.canvas", board, r["hash"], false)["hash"];
+    CHECK(r["hash"] == hash && text_of("Bio/Tafel.canvas") == board);
+    CHECK(c.search("größe ZELLE").size() == 1 && c.search("zeigt")[0]["snippet"].get<std::string>().find("<b>zeigt</b>") != std::string::npos);
+    CHECK(c.search("tafel").size() == 1 && c.search("nirgends").empty() && c.search("  ").empty());
+
+    // the card follows its note: renamed here, moved here, folder renamed, moved in another app
+    svc.update_note(cell, "Kern", "Text");
+    CHECK(text_of("Bio/Tafel.canvas").find("\"file\":\"Bio/Kern.md\"") != std::string::npos);
+    CHECK(text_of("Bio/Tafel.canvas").find("\"zebra\":{\"b\":1,\"a\":[2]}") != std::string::npos && text_of("Bio/Tafel.canvas").find("-10.5") != std::string::npos);
+    svc.move_note(cell, "Neu");
+    CHECK(text_of("Bio/Tafel.canvas").find("\"Neu/Kern.md\"") != std::string::npos);
+    svc.rename_folder("Neu", "Alt");
+    CHECK(text_of("Bio/Tafel.canvas").find("\"Alt/Kern.md\"") != std::string::npos);
+    vault.scan();
+    fs::rename(root / "Alt" / "Kern.md", root / "Kern.md");
+    vault.scan();
+    CHECK(text_of("Bio/Tafel.canvas").find("\"file\":\"Kern.md\"") != std::string::npos);
+
+    // changed outside meanwhile: never overwritten silently
+    CHECK(canvas_status([&] { c.write("Bio/Tafel.canvas", "{}", hash, false); }) == 409);
+    const std::string outside = text_of("Bio/Tafel.canvas");
+    c.write("Bio/Tafel.canvas", R"({"nodes":[{"id":"n"}]})", hash, true);
+    CHECK(text_of("Bio/Tafel (conflict).canvas") == outside && text_of("Bio/Tafel.canvas").find("\"n\"") != std::string::npos);
+    c.remove("Bio/Tafel (conflict).canvas");
+
+    // most of a canvas disappears in small steps: the full one is in the trash
+    json big = {{"nodes", json::array()}};
+    for (int i = 0; i < 8; i++) big["nodes"].push_back({{"id", std::to_string(i)}});
+    std::string h = c.create("", "Groß/Tafel", big.dump())["hash"];
+    CHECK(fs::exists(root / fs::path(u8"Groß-Tafel.canvas")));
+    const std::string big_path = c.search("Groß")[0]["path"];
+    while (big["nodes"].size() > 1) {
+      big["nodes"].erase(big["nodes"].size() - 1);
+      h = c.write(big_path, big.dump(), h, false)["hash"];
+    }
+    json trash = c.trash();
+    CHECK(trash.size() == 2);
+    for (const auto& t : trash) {
+      CHECK(t["kind"] == "canvas" && CanvasFiles::is_trash_key(t["key"]));
+      CHECK(c.restore(t["key"]));
+    }
+    CHECK(c.trash().empty() && c.list().size() == 4);
+    size_t most = 0;
+    for (const auto& f : c.list()) most = std::max(most, json::parse(c.read(f["path"])["text"].get<std::string>())["nodes"].size());
+    CHECK(most == 8);
+
+    // names: moving, taken names, nothing outside the vault
+    CHECK(c.move("Bio/Tafel.canvas", "Physik", "Tafel")["path"] == "Physik/Tafel.canvas");
+    CHECK(c.create("Physik", "Tafel", "")["path"] == "Physik/Tafel 2.canvas");
+    CHECK(c.move("Physik/Tafel 2.canvas", "Physik", "Tafel")["path"] == "Physik/Tafel 2.canvas" || fs::exists(root / "Physik" / "Tafel.canvas"));
+    CHECK(c.create("../../x", "../y", "")["path"].get<std::string>().find("..") == std::string::npos);
+    std::ofstream(root / "bild.png") << "png";
+    std::string type;
+    CHECK(c.media("bild.png", type) == root / "bild.png" && type == "image/png");
+    std::ofstream(dir / "outside.canvas") << "{}";
+    std::error_code ec;
+    fs::create_symlink(dir / "outside.png", root / "link.png", ec);
+    fs::create_symlink(dir / "outside.canvas", root / "link.canvas", ec);
+    fs::create_directory_symlink(dir, root / "links", ec);
+    for (const char* p : {"../outside.png", "link.png", "links/outside.png", "/etc/passwd", "Kern.md", ".trash/x.png", "Bio/../bild.png", "Bio//bild.png", "", "bild.png/", "a\\b.png"})
+      CHECK(canvas_status([&] { c.media(p, type); }) == 404);
+    for (const char* p : {"../outside.canvas", "link.canvas", "links/outside.canvas", "Kern.md", "", ".canvas", ".trash/x.canvas"}) {
+      CHECK(canvas_status([&] { c.read(p); }) == 404);
+      CHECK(canvas_status([&] { c.write(p, "{}", "", true); }) == 404);
+      CHECK(canvas_status([&] { c.remove(p); }) == 404);
+      CHECK(canvas_status([&] { c.move(p, "", "x"); }) == 404);
+    }
+    CHECK(!c.restore(".trash/../../outside.canvas") && !c.purge(".trash/../Physik/Tafel.canvas"));
+
+    // files that are no canvas are shown as such and stay as they are
+    for (const std::string bad : {std::string("[1]"), std::string("{\"nodes\":5}"), std::string("not json"), std::string("{\"a\":\"\xff\"}"), std::string(5000, '[')}) {
+      std::ofstream(root / "bad.canvas", std::ios::binary) << bad;
+      CHECK(c.read("bad.canvas")["readable"] == false);
+      CHECK(canvas_status([&] { c.create("", "x", bad); }) == 400);
+      c.follow("Kern.md", "Kern2.md");
+      CHECK(text_of("bad.canvas") == bad);
+    }
+    std::ofstream(root / "empty.canvas").flush();
+    CHECK(c.read("empty.canvas")["readable"] == true);
+  }
+  fs::remove_all(dir);
+}
+
+// Notes published under a link: nothing else may be reachable without signing in.
+static void test_shares() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-shares-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir / "public" / "p");
+  std::ofstream(dir / "public" / "index.html") << "<html>";
+  std::ofstream(dir / "public" / "p" / "file.html") << "secret";
+  fs::create_directories(dir / "vault" / "attachments");
+  std::ofstream(dir / "vault" / "attachments" / "x.png") << "secret";
+  std::ofstream(dir / "vault" / "Other.md") << "secret text of another note";
+  const char* J = "application/json";
+  auto run = [&](const std::string& password, bool desktop, const std::function<void(httplib::Client&)>& f) {
+    ServerOptions o;
+    o.port = 0;
+    o.lan_port = 0;
+    o.default_vault = dir / "vault";
+    o.settings_file = dir / (password.empty() ? "open" : "closed") / "settings.json";
+    o.static_dir = (dir / "public").string();
+    o.password = password;
+    o.desktop = desktop;
+    SynapseServer server(o);
+    std::thread t([&] { server.run(); });
+    httplib::Client c("127.0.0.1", server.wait_until_ready());
+    c.set_keep_alive(true);
+    f(c);
+    server.stop();
+    t.join();
+  };
+  const std::string page = "<!doctype html><title>Mine</title>the published text";
+  std::string kept;  // the link that has to work after a restart
+  auto body = [&](json more) {
+    json b = {{"note_id", 1}, {"title", "Mine"}, {"html", page}, {"version", 5}};
+    b.update(more);
+    return b.dump();
+  };
+
+  run("long password", false, [&](httplib::Client& visitor) {
+    auto in = visitor.Post("/api/auth/login", R"({"password":"long password","name":"me"})", J);
+    const std::string cookie = in->get_header_value("Set-Cookie");
+    const httplib::Headers me{{"Cookie", cookie.substr(0, cookie.find(';'))}};
+    const int64_t note = json::parse(visitor.Post("/api/notes", me, R"({"title":"Mine","content":"private draft"})", J)->body)["id"];
+    auto publish = [&](json more) {
+      more["note_id"] = note;
+      return visitor.Post("/api/shares", me, body(more), J);
+    };
+    // off until switched on
+    CHECK(json::parse(visitor.Get("/api/shares", me)->body)["enabled"] == false);
+    CHECK(publish(json::object())->status == 409);
+    CHECK(visitor.Put("/api/shares", me, R"({"enabled":true})", J)->status == 200);
+    CHECK(visitor.Put("/api/shares", me, R"({"enabled":1})", J)->status == 400);
+
+    // managing links needs a login, and more than the key of a program
+    const std::string key = json::parse(visitor.Post("/api/access/keys", me, R"({"name":"mcp"})", J)->body)["token"];
+    const httplib::Headers program{{"Authorization", "Bearer " + key}};
+    CHECK(visitor.Get("/api/notes", program)->status == 200);
+    for (const auto& h : {httplib::Headers{}, program}) {
+      const int want = h.empty() ? 401 : 403;
+      CHECK(visitor.Get("/api/shares", h)->status == want);
+      CHECK(visitor.Post("/api/shares", h, body({{"note_id", note}}), J)->status == want);
+      CHECK(visitor.Put("/api/shares/1", h, "{}", J)->status == want);
+      CHECK(visitor.Delete("/api/shares/1", h)->status == want);
+      CHECK(visitor.Post("/api/save-file", h, "{}", J)->status == want);
+    }
+    CHECK(visitor.Post("/api/save-file", me, "{}", J)->status == 409);
+
+    for (const json& bad : {json{{"title", 5}}, json{{"html", "<p>no page"}}, json{{"version", "x"}}, json{{"password", "short"}}, json{{"password", 5}}, json{{"expires_at", 5}}, json{{"expires_at", "x"}}})
+      CHECK(publish(bad)->status == 400);
+    CHECK(visitor.Post("/api/shares", me, body({{"note_id", 999}}), J)->status == 404);
+    CHECK(json::parse(visitor.Get("/api/shares", me)->body)["pages"].empty());
+
+    auto made = publish(json::object());
+    CHECK(made->status == 201);
+    const json share = json::parse(made->body);
+    const std::string path = share["path"], id = std::to_string(share["id"].get<int64_t>());
+    CHECK(path.size() == 3 + 48 && share["note_id"] == note && share["password"] == false && share["version"] == 5);
+
+    auto seen = visitor.Get(path);
+    CHECK(seen->status == 200 && seen->body == page);
+    const std::string csp = seen->get_header_value("Content-Security-Policy");
+    CHECK(csp.find("default-src 'none'") == 0 && csp.find("script-src") == std::string::npos && csp.find("; sandbox") != std::string::npos && csp.find("allow-scripts") == std::string::npos && csp.find("allow-same-origin") == std::string::npos);
+    CHECK(seen->get_header_value("X-Robots-Tag").find("noindex") == 0 && seen->get_header_value("Referrer-Policy") == "no-referrer");
+    CHECK(seen->get_header_value("Cache-Control") == "no-store" && seen->get_header_value("X-Content-Type-Options") == "nosniff" && seen->get_header_value("X-Frame-Options") == "DENY");
+    CHECK(!seen->has_header("Set-Cookie") && !seen->has_header("Access-Control-Allow-Origin"));
+    CHECK(visitor.Head(path)->status == 200 && visitor.Head(path)->body.empty());
+    CHECK(visitor.Get(path, httplib::Headers{{"Host", "notes.example.com"}, {"Origin", "https://evil.example"}})->status == 200);
+
+    // nothing else through that door, whatever is behind the link
+    const std::string missing = visitor.Get("/p/" + std::string(48, '0'))->body;
+    for (const std::string& p : {std::string("/p"), std::string("/p/"), std::string("/p/file.html"), path + "/", path + "/x.png", path + "0", path.substr(0, 50), path + "/../../api/notes", path + "/..%2f..%2fapi%2fnotes",
+                                 std::string("/p/../api/notes"), std::string("/p/%2e%2e/api/notes"), std::string("/p/../uploads/x.png"), std::string("/p/..%2fuploads%2fx.png"), std::string("/p/api/notes"), "/p/" + std::string(48, 'G'),
+                                 path + "%00", path + "%0a", "/p/" + id, std::string("/p/%ff%fe"), "/p/" + std::string(5000, 'a')}) {
+      auto r = visitor.Get(p);
+      CHECK(r && r->status == 404 && r->body == missing);
+    }
+    for (const std::string& p : {std::string("/P/") + path.substr(3), "//p/" + path.substr(3), "/x" + path, std::string("/pp")}) CHECK(visitor.Get(p)->status == 401);
+    // knowing a link does not count as being signed in anywhere
+    const std::string token = path.substr(3);
+    for (const char* p : {"/api/notes", "/api/notes/1", "/uploads/x.png", "/api/tree", "/api/settings", "/api/canvas/file?path=x.png", "/api/search?q=secret", "/mcp"})
+      for (const auto& h : {httplib::Headers{{"Authorization", "Bearer " + token}}, httplib::Headers{{"Cookie", "synapse_session=" + token}}, httplib::Headers{{"Referer", "http://127.0.0.1" + path}}})
+        CHECK(visitor.Get(p, h)->status == 401);
+    for (const std::string& p : {path, std::string("/p/x"), path + "/api/notes"}) {
+      CHECK(visitor.Put(p, "{}", J)->status == 404);
+      CHECK(visitor.Delete(p)->status == 404);
+      CHECK(visitor.Options(p)->status == 404 && !visitor.Options(p)->has_header("Access-Control-Allow-Methods"));
+    }
+    const char* F = "application/x-www-form-urlencoded";
+    CHECK(visitor.Post(path, std::string(5000, 'a'), F)->status == 413);
+    CHECK(visitor.Post(path, "{}", J)->status == 413);
+    CHECK(visitor.Post("/p/x", "password=x", F)->status == 404);
+
+    // later changes to the note stay private; publishing again keeps the link
+    visitor.Put("/api/notes/" + std::to_string(note), me, R"({"title":"Mine","content":"secret draft"})", J);
+    CHECK(visitor.Get(path)->body == page);
+    auto again = publish({{"html", page + " two"}, {"version", 6}});
+    CHECK(json::parse(again->body)["path"] == path && visitor.Get(path)->body == page + " two");
+
+    // password
+    CHECK(json::parse(visitor.Put("/api/shares/" + id, me, R"({"password":"sesame"})", J)->body)["password"] == true);
+    auto prompt = visitor.Get(path);
+    CHECK(prompt->status == 200 && prompt->body.find("published") == std::string::npos && prompt->body.find("Mine") == std::string::npos && prompt->body.find("type=\"password\"") != std::string::npos);
+    CHECK(prompt->get_header_value("Content-Security-Policy").find("form-action 'self'") != std::string::npos);
+    CHECK(visitor.Get(path, httplib::Headers{{"Accept-Language", "de-DE"}})->body.find("Passwort") != std::string::npos);
+    CHECK(visitor.Post(path, "password=wrong", F)->status == 403);
+    CHECK(visitor.Post(path, "", F)->status != 200);
+    CHECK(visitor.Get(path + "?password=sesame")->body.find("published") == std::string::npos);  // would end up in logs
+    auto opened = visitor.Post(path, httplib::Headers{{"Origin", "null"}}, "password=sesame", F);
+    CHECK(opened->status == 200 && opened->body == page + " two" && !opened->has_header("Set-Cookie"));
+    for (int i = 0; i < 5; i++) visitor.Post(path, "password=wrong", F);
+    CHECK(visitor.Post(path, "password=sesame", F)->status == 429);
+    CHECK(json::parse(visitor.Get("/api/shares", me)->body).dump().find("pbkdf2") == std::string::npos);
+    CHECK(visitor.Put("/api/shares/" + id, me, R"({"password":null})", J)->status == 200 && visitor.Get(path)->status == 200);
+
+    // end date
+    const int64_t soon = now_ms() + 400;
+    CHECK(visitor.Put("/api/shares/" + id, me, json{{"expires_at", soon}}.dump(), J)->status == 200 && visitor.Get(path)->status == 200);
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    CHECK(visitor.Get(path)->body == missing && visitor.Post(path, "password=x", F)->status == 404);
+    CHECK(json::parse(visitor.Get("/api/shares", me)->body)["pages"][0]["expired"] == true);
+    CHECK(visitor.Put("/api/shares/" + id, me, R"({"expires_at":null})", J)->status == 200 && visitor.Get(path)->status == 200);
+
+    // all links off at once, note in the trash, link removed
+    visitor.Put("/api/shares", me, R"({"enabled":false})", J);
+    CHECK(visitor.Get(path)->body == missing);
+    visitor.Put("/api/shares", me, R"({"enabled":true})", J);
+    CHECK(visitor.Get(path)->status == 200);
+    visitor.Delete("/api/notes/" + std::to_string(note), me);
+    CHECK(visitor.Get(path)->body == missing);
+    CHECK(json::parse(visitor.Get("/api/shares", me)->body)["pages"][0]["note_id"].is_null());
+    CHECK(visitor.Delete("/api/shares/" + id, me)->status == 204 && visitor.Get(path)->body == missing);
+    CHECK(visitor.Delete("/api/shares/" + id, me)->status == 404 && visitor.Put("/api/shares/" + id, me, "{}", J)->status == 404);
+
+    const int64_t second = json::parse(visitor.Post("/api/notes", me, R"({"title":"Second","content":"x"})", J)->body)["id"];
+    kept = json::parse(visitor.Post("/api/shares", me, body({{"note_id", second}}), J)->body)["path"];
+    CHECK(visitor.Get(kept)->status == 200);
+    // paired devices come through another port, which has no published pages
+    const int lan = json::parse(visitor.Put("/api/access", me, R"({"lan":true})", J)->body)["lan"]["port"];
+    httplib::Client phone("127.0.0.1", lan);
+    CHECK(phone.Get(kept)->status == 401 && phone.Post(kept, "password=x", F)->status == 401);
+    visitor.Put("/api/access", me, R"({"lan":false})", J);
+
+    // somebody hammering the address is slowed down, whoever is signed in is not
+    int slowed = 0;
+    for (int i = 0; i < 400; i++) slowed += visitor.Get("/p/x")->status == 429;
+    CHECK(slowed > 50 && visitor.Get("/api/notes", me)->status == 200);
+  });
+  run("long password", false, [&](httplib::Client& c) { CHECK(c.Get(kept)->status == 200); });
+  // without a password, and in the desktop app, there are no links; what was published is not reachable
+  for (const bool desktop : {false, true})
+    run("", desktop, [&](httplib::Client& c) {
+      const json view = json::parse(c.Get("/api/shares")->body);
+      CHECK(view["missing"] == (desktop ? "desktop" : "password") && view["enabled"] == false && view["pages"].empty());
+      CHECK(c.Get(kept)->status == 404);
+      CHECK(c.Put("/api/shares", R"({"enabled":true})", J)->status == 409);
+      CHECK(c.Post("/api/shares", body(json::object()), J)->status == 409);
+    });
+  fs::remove_all(dir);
+}
+
+static void test_pdf() {
+  // archive with a stored, a fixed and a dynamic Huffman entry, made with Python's zipfile
+  const std::string hex =
+      "504b0304140000000000000021508316dc8c01000000010000000b000000612f6f746865722e74787478504b030414000000080000002150342a6e5a070000000c00000009000000666978"
+      "65642e7478744b4c4a4e842100504b030414000000080000002150d2ad49f5dc000000cf0d0000080000006c6f6e672e747874ed93b911c3300c045b51097cc447ad3857a6fe6327dcf58c"
+      "983a44240aefe1804bc7e77e9efbc8eb7baeef85bdaf4769eb51b19cc4749226552a4978ceb11ea3e022949c8ee5b2136546020d310dd7251a913b8a31b81a75263d6955c0377135920a3d"
+      "a7f33a26e919cb044e1717052b75b2ddc107d049bd41aba1a56e8f2dd8740bf6774b41084ba042cfdb780e2c0592224d122795922ba5d0ef427e2b7269ae1138aedae57b0e1e8827d3b7b3"
+      "32c9c9c1e7714abfa7283ee6ad9b0c140621e45024bdfe4359a1ac5056282b9415ca0a6585b24259a1acbf2beb0b504b01021403140000000000000021508316dc8c01000000010000000b"
+      "0000000000000000000000800100000000612f6f746865722e747874504b0102140314000000080000002150342a6e5a070000000c00000009000000000000000000000080012a00000066"
+      "697865642e747874504b0102140314000000080000002150d2ad49f5dc000000cf0d00000800000000000000000000008001580000006c6f6e672e747874504b05060000000003000300a6"
+      "0000005a0100000000";
+  std::string zip;
+  for (size_t i = 0; i < hex.size(); i += 2) zip += static_cast<char>(std::stoi(hex.substr(i, 2), nullptr, 16));
+  std::string expected;
+  for (int i = 0; i < 400; ++i) expected += std::to_string(i * i % 97) + " Zelle ";
+  CHECK(unzip_entry(zip, "a/other.txt", 100) == "x" && unzip_entry(zip, "fixed.txt", 100) == "abcabcabcabc" && unzip_entry(zip, "long.txt", 10000) == expected);
+  auto fails = [](auto&& f) {
+    try {
+      f();
+    } catch (const std::exception&) {
+      return true;
+    }
+    return false;
+  };
+  CHECK(fails([&] { unzip_entry(zip, "none", 100); }) && fails([&] { unzip_entry(zip, "long.txt", 100); }) && fails([&] { unzip_entry("", "x", 1); }));
+  for (size_t i = 0; i < zip.size(); ++i) {  // damaged anywhere: an error or a wrong text, never a crash
+    std::string broken = zip;
+    broken[i] = static_cast<char>(broken[i] ^ 0x55);
+    fails([&] { unzip_entry(broken, "long.txt", 10000); });
+    fails([&] { unzip_entry(zip.substr(0, i), "fixed.txt", 10000); });
+  }
+
+  // reading order: a heading, two columns, a footer; and a table row by row
+  auto line = [](const std::string& text, float x, float y, float w) {
+    Ocr::Line l;
+    l.text = text;
+    const float box[] = {x, y, x + w, y, x + w, y + 20, x, y + 20};
+    std::copy(std::begin(box), std::end(box), l.box);
+    return l;
+  };
+  std::vector<Ocr::Line> lines = {line("R1", 520, 100, 400), line("L2 Wasser-", 50, 130, 400), line("Kopf", 50, 20, 860), line("L1", 50, 101, 400),
+                                  line("R2", 520, 131, 400), line("stoff", 50, 160, 400), line("Fuß", 50, 700, 860), line("R3", 520, 161, 400)};
+  sort_reading_order(lines);
+  CHECK(Ocr::running_text(lines) == "Kopf\nL1 L2 Wasserstoff\nR1 R2 R3\nFuß");
+  lines = {line("b", 520, 100, 40), line("c", 50, 130, 40), line("a", 50, 101, 40), line("d", 520, 131, 40)};
+  sort_reading_order(lines);
+  CHECK(Ocr::running_text(lines) == "a b c d");
+
+  // links to files
+  CHECK(parse_file_link("/uploads/a%20b.pdf#page=3")->name == "a b.pdf" && parse_file_link("attachments/x.pdf#page=3")->fragment == "page=3");
+  for (const char* bad : {"/uploads/../x.pdf", "/uploads/%2e%2e%2fx.pdf", "/uploads/a%2Fb.pdf", "/uploads/a%5Cb.pdf", "https://x/uploads/a.pdf", "/uploads/", "/uploads/.x.pdf", "/uploads/a%00.pdf"})
+    CHECK(!parse_file_link(bad));
+  CHECK(doc_to_markdown(markdown_to_doc("[x](attachments/a.pdf#page=2)")).find("](attachments/a.pdf#page=2)") != std::string::npos);
+  CHECK(markdown_to_doc("[x](attachments/a.pdf#page=2)").dump().find("/uploads/a.pdf#page=2") != std::string::npos);
+
+  // which place in a PDF a card comes from
+  auto source = [](const std::string& md, size_t card = 0) {
+    const auto cards = extract_cards(markdown_to_doc(md));
+    return card < cards.size() && cards[card].data.contains("source") ? cards[card].data["source"]["url"].get<std::string>() : std::string("-");
+  };
+  const std::string at = "[Seite 5](attachments/a.pdf#page=5&selection=1,2,3,4)", url = "/uploads/a.pdf#page=5&selection=1,2,3,4";
+  CHECK(source("> Text\n>\n> " + at + "\n\nA >> B") == url);
+  CHECK(source("> Text\n>\n> " + at + "\n\nKommentar\n\nA >> B\n\nListe >>\n\n- eins\n- zwei\n\nC >> D", 2) == url);
+  CHECK(source("> Text\n>\n> " + at + "\n\nKommentar\n\nmehr Text\n\nA >> B") == "-");
+  CHECK(source("> Text\n>\n> " + at + "\n\n# Neu\n\nA >> B") == "-");
+  CHECK(source("A >> B\n\nC >> D\n\nQuelle: " + at) == url && source("A >> B\n\nC >> D\n\nQuelle: " + at, 1) == url);
+  CHECK(source("PDF: " + at + "\n\nA >> B") == url && source("A >> B " + at) == url && source("A >> B\n\n[x](https://a.de/x.pdf#page=5)") == "-");
+
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-pdf-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir / "vault" / "attachments");
+  for (const char* f : {"a b.pdf", "scan.pdf"}) std::ofstream(dir / "vault" / "attachments" / f) << "%PDF " << f;
+  std::ofstream(dir / "vault" / "attachments" / "p.png") << "PNG";
+  std::ofstream(dir / "vault" / "secret.pdf") << "%PDF";
+  auto status_of = [](auto&& f) {
+    try {
+      f();
+    } catch (const ServiceError& e) {
+      return e.status;
+    }
+    return 200;
+  };
+  {
+    NoteStore store((dir / "t.db").string());
+    SemanticIndex semantic(store, nullptr);
+    Vault vault(store, dir / "vault", [](int64_t) {}, [](int64_t) {});
+    Service svc(store, semantic, vault);
+    const int64_t lecture = svc.create_note_markdown("Vorlesung", "[Skript](/uploads/a%20b.pdf) ![Tafel](/uploads/p.png)", "Bio")["id"];
+
+    PdfNotes notes(
+        store, svc, [&](const std::string& n) { return n == "a b.pdf"; }, [](const std::string&) { return std::string("Skript"); });
+    auto mark = [](int page, const std::string& selection, const std::string& text) {
+      return json{{"pdf", "a b.pdf"}, {"lang", "de"}, {"page", page}, {"selection", selection}, {"text", text}, {"color", "green"}};
+    };
+    auto with = [&](int page, const std::string& selection, const json& more) {
+      json j = mark(page, selection, "Text");
+      if (more.is_object()) j.update(more);
+      return j;
+    };
+    CHECK(notes.list("a b.pdf") == json({{"note_id", 0}, {"title", "Skript"}, {"items", json::array()}}));
+    json first = mark(5, "3,0,4,10", "Der {{Kern}} >> speichert\ndie DNA"), second = mark(2, "10,0,11,2", "Zelle");
+    second["comment"] = "wichtig :: ja\nzweite Zeile";
+    json r = notes.add({{"pdf", "a b.pdf"}, {"lang", "de"}, {"items", {first, second, first}}});
+    CHECK(r["items"].size() == 2 && r["items"][0]["page"] == 2 && r["items"][1]["color"] == "green");
+    CHECK(r["items"][0]["comment"].get<std::string>().find("zweite Zeile") != std::string::npos);
+    const int64_t id = r["note_id"];
+    CHECK(svc.note_cards(id).empty());  // nothing in the PDF's text becomes a card
+    CHECK(fs::exists(dir / "vault" / "Bio" / "Skript – Markierungen.md"));
+    CHECK(svc.note_markdown(id).find("[Seite 5](attachments/a%20b.pdf#page=5&selection=3,0,4,10&color=green)") != std::string::npos);
+    // the same after a round trip through the file
+    svc.update_note_markdown(id, "Umbenannt", svc.note_markdown(id));
+    CHECK(notes.list("a b.pdf") == r);
+
+    // cards below their highlight, colour, comment, and removing it
+    CHECK(notes.insert(with(5, "3,0,4,10", {{"note_id", 0}, {"cards", "Was speichert der Kern? >> DNA"}}))["note_id"] == id);
+    CHECK(notes.list("a b.pdf")["items"][1]["cards"] == 1);
+    CHECK(svc.note_cards(id)[0]["data"]["source"]["url"] == "/uploads/a%20b.pdf#page=5&selection=3,0,4,10&color=green");
+    r = notes.change(with(5, "3,0,4,10", {{"color", "blue"}, {"comment", "neu"}}));
+    CHECK(r["items"][1]["color"] == "blue" && r["items"][1]["comment"] == "neu" && r["items"][1]["cards"] == 1);
+    r = notes.change(with(5, "3,0,4,10", {{"color", "blue"}, {"comment", ""}}));
+    CHECK(r["items"][1]["comment"] == "" && r["items"][1]["cards"] == 1 && r["items"][0]["comment"] != "");
+    const int64_t card = svc.note_cards(id)[0]["id"];
+    r = notes.remove(mark(5, "3,0,4,10", ""));
+    CHECK(r["items"].size() == 1 && svc.note_cards(id).size() == 1 && svc.note_cards(id)[0]["id"] == card);
+    CHECK(svc.note_cards(id)[0]["data"].contains("source"));
+    CHECK(status_of([&] { notes.remove(mark(5, "3,0,4,10", "")); }) == 404);
+
+    // into another note
+    notes.insert(with(3, "1,0,1,5", {{"note_id", lecture}}));
+    notes.insert(with(3, "1,0,1,5", {{"note_id", lecture}, {"cards", "Ein {{Wort}}"}}));
+    const std::string md = svc.note_markdown(lecture);
+    CHECK(md.find("> Text") != std::string::npos && md.find("Quelle: [Skript, Seite 3](attachments/a%20b.pdf#page=3&selection=1,0,1,5&color=green)") != std::string::npos);
+    CHECK(svc.note_cards(lecture)[0]["data"]["source"]["label"] == "Skript, Seite 3");
+    CHECK(notes.list("a b.pdf")["items"].size() == 1);
+
+    for (const json& bad : {with(0, "1,0,1,5", {}), with(3, "1,0,1", {}), with(3, "1,0,1,5&x=1", {}), with(3, "", {}), with(3, "1,0,1,5", {{"text", 5}}), with(3, "1,0,1,5", {{"text", " "}}), json(5)})
+      CHECK(status_of([&] { notes.add({{"pdf", "a b.pdf"}, {"items", {bad}}}); }) == 400);
+    CHECK(status_of([&] { notes.add({{"pdf", "../secret.pdf"}, {"items", {first}}}); }) == 404 && status_of([&] { notes.list("nope.pdf"); }) == 404);
+    CHECK(status_of([&] { notes.insert(with(3, "1,0,1,5", {{"note_id", lecture}, {"cards", "nur Text"}})); }) == 400);
+    CHECK(status_of([&] { notes.insert(with(3, "1,0,1,5", {{"note_id", 9999}})); }) == 404);
+
+    // scans: what is waiting, what is refused, and where recognised text goes
+    Scans scans(store, (dir / "t.ocr.db").string(), dir / "vault" / "attachments", dir / "no-model");
+    PassageIndex index(store, semantic, (dir / "t.sources.db").string(), dir / "vault" / "attachments", [](const std::string& src) { return src == "/uploads/p.png" ? std::string("Tafelbild Osmose") : std::string(); });
+    Ask ask(store, index, semantic, (dir / "t.chats.db").string(), &scans);
+    std::string version;
+    const json known = ask.sources()["pdfs"];
+    for (const auto& p : known)
+      if (p["name"] == "scan.pdf") version = p["version"];
+    CHECK(!scans.knows("scan.pdf"));
+    ask.set_pdf_text({{"name", "scan.pdf"}, {"version", version}, {"pages", {"", "Eine Seite mit richtigem Text darauf.", "7"}}});
+    CHECK(scans.knows("scan.pdf"));
+    auto waiting = [&] { return scans.pending(); };
+    CHECK(waiting().size() == 2 && waiting()[0]["pages"] == json({1, 3}) && waiting()[1]["kind"] == "image");
+    CHECK(scans.page("scan.pdf", 1)["state"] == "none");
+    CHECK(scans.skip("scan.pdf", 3)["state"] == "empty" && scans.skip("p.png", 0)["state"] == "empty");
+    CHECK(waiting().size() == 1 && waiting()[0]["pages"] == json::array({1}));
+    fs::rename(dir / "vault" / "attachments" / "scan.pdf", dir / "vault" / "attachments" / "moved.pdf");
+    CHECK(waiting().empty() && scans.page("moved.pdf", 3)["state"] == "empty");  // found again by its content
+    fs::rename(dir / "vault" / "attachments" / "moved.pdf", dir / "vault" / "attachments" / "scan.pdf");
+    const auto go_on = [] { return false; };
+    CHECK(status_of([&] { scans.read("scan.pdf", 1, "1234", 2, 2, go_on); }) == 409);  // not installed
+    CHECK(status_of([&] { scans.read("scan.pdf", 1, "123", 2, 2, go_on); }) == 400 && status_of([&] { scans.read("scan.pdf", 1, "", 100000, 0, go_on); }) == 400);
+    CHECK(status_of([&] { scans.read("scan.pdf", 0, "1234", 2, 2, go_on); }) == 400 && status_of([&] { scans.read("p.png", 1, "1234", 2, 2, go_on); }) == 400);
+    for (const char* f : {"../secret.pdf", "nope.pdf", "", ".", "t.db"}) CHECK(status_of([&] { scans.page(f, 1); }) == 404);
+    CHECK(index.set_page_text("scan.pdf", 1, "Photosynthese findet in den Chloroplasten statt.") && !index.set_page_text("scan.pdf", 9, "Photosynthese findet in den Chloroplasten statt."));
+    auto hit = ask.search({{"question", "Photosynthese"}})["passages"];
+    CHECK(hit.size() == 1 && hit[0]["page"] == 1);
+    for (const auto& p : ask.sources()["pdfs"])
+      if (p["name"] == "scan.pdf") CHECK(p["empty_pages"] == 1 && p["status"] == "ok");
+    for (int i = 0; i < 100 && index.pending().notes; i++) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    hit = ask.search({{"question", "Osmose"}})["passages"];
+    CHECK(hit.size() == 1 && hit[0]["note_id"] == lecture && hit[0]["anchor"] == "/uploads/p.png");
+  }
+  fs::remove_all(dir);
+}
+
 int main(int argc, char** argv) {
   if (argc > 1 && std::string(argv[1]) == "--sync") {
     failures = test_sync(true, kSchema6);
     std::cout << (failures ? "sync tests failed\n" : "sync tests passed\n");
     return failures ? 1 : 0;
   }
+  test_pdf();
+  test_canvas();
+  test_shares();
   test_headers();
   test_hostile_input();
   test_templates();
@@ -1352,6 +2027,8 @@ int main(int argc, char** argv) {
   test_mock_exams();
   test_passages();
   test_ask();
+  test_highlights();
+  test_brain_and_wiki();
   test_access();
   test_secrets();
   test_sha256();

@@ -102,10 +102,21 @@ add_library(synapse_core STATIC
   src/passages.cpp
   src/passage_index.cpp
   src/ask.cpp
+  src/fields.cpp
+  src/brain.cpp
+  src/wiki.cpp
   src/settings.cpp
   src/sha256.cpp
   src/access.cpp
   src/headers.cpp
+  src/unzip.cpp
+  src/ocr.cpp
+  src/scans.cpp
+  src/pdf_notes.cpp
+  src/canvas_files.cpp
+  src/shares.cpp
+  src/public_page.cpp
+  src/save_file.cpp
   src/secrets.cpp
   src/ai.cpp
   src/server.cpp
@@ -165,6 +176,10 @@ endif()
 add_executable(tokenize tools/tokenize.cpp)
 target_link_libraries(tokenize PRIVATE synapse_core)
 set_target_properties(tokenize PROPERTIES BUILD_RPATH ${ORT_DIR}/lib)
+
+add_executable(synapse_ocr EXCLUDE_FROM_ALL tools/ocr.cpp)
+target_link_libraries(synapse_ocr PRIVATE synapse_core)
+set_target_properties(synapse_ocr PROPERTIES BUILD_RPATH ${ORT_DIR}/lib)
 
 # Fuzzing (clang only), see tests/fuzz.cpp. SYNAPSE_SANITIZE also checks the normal tests.
 option(SYNAPSE_SANITIZE "AddressSanitizer and UndefinedBehaviorSanitizer" OFF)

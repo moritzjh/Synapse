@@ -207,6 +207,9 @@ Only the study settings (new cards per day, desired retention) are transferred; 
 ### Not transferred
 
 - **Conversations with "Ask"** (`*.chats.db`), for now
+- **Canvases** (`*.canvas`), for now. They stay on the device where they were made
+- the second-brain setup and the wiki's plans (`*.brain.db`, `*.wiki.db`), published pages, recognised text of scans. Notes that the
+  wiki wrote are ordinary notes and are synced
 - results of mock exams
 - earlier versions and the trash: each device has its own
 - AI key and provider, vault path, passwords, paired devices, installed models, language, theme, folders for templates and daily notes
