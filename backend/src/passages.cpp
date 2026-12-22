@@ -1,6 +1,7 @@
 #include "passages.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <set>
 
 #include "content.hpp"
@@ -138,6 +139,8 @@ std::vector<std::string> split_long(const std::string& text) {
 
 class Splitter {
  public:
+  explicit Splitter(const ImageText& image_text) : image_text_(image_text) {}
+
   void walk(const json& nodes) {
     for (const auto& n : nodes) {
       const std::string t = type_of(n);
@@ -149,6 +152,14 @@ class Splitter {
         const std::string raw = t == "paragraph" ? trim(inline_text(n)) : "";
         block(block_text(n), first_line(n));
         open_question_ = raw.size() >= 2 && raw.compare(raw.size() - 2, 2, ">>") == 0;
+        if (t == "image" && image_text_) {
+          const std::string src = attr(n, "src");
+          if (const std::string text = trim(image_text_(src)); !text.empty()) {
+            flush();
+            cur_ = {"", "", src, text};
+            flush();
+          }
+        }
       }
     }
   }
@@ -186,7 +197,7 @@ class Splitter {
       auto parts = split_long(cur_.text);
       for (size_t i = 0; i < parts.size(); ++i) {
         Passage p = cur_;
-        if (i > 0) p.anchor = parts[i].substr(0, char_boundary(parts[i], std::min(kAnchor, parts[i].find('\n'))));
+        if (i > 0 && p.anchor.rfind("/uploads/", 0) != 0) p.anchor = parts[i].substr(0, char_boundary(parts[i], std::min(kAnchor, parts[i].find('\n'))));
         p.text = std::move(parts[i]);
         out_.push_back(std::move(p));
       }
@@ -194,6 +205,7 @@ class Splitter {
     cur_ = {};
   }
 
+  const ImageText& image_text_;
   std::vector<std::pair<int, std::string>> above_;  // (level, heading)
   Passage cur_;
   bool open_question_ = false;
@@ -213,18 +225,14 @@ std::string percent_decode(const std::string& s) {
 }
 
 void collect_pdfs(const json& node, std::vector<std::pair<std::string, std::string>>& out) {
-  if (type_of(node) == "text" && node.contains("marks") && node["marks"].is_array()) {
-    for (const auto& m : node["marks"]) {
-      if (type_of(m) != "link") continue;
-      std::string href = attr(m, "href");
-      href = percent_decode(href.substr(0, href.find('#')));
-      for (const std::string prefix : {"/uploads/", "attachments/"})
-        if (href.rfind(prefix, 0) == 0 && fold_case(href).ends_with(".pdf")) {
-          const std::string name = href.substr(prefix.size());
-          if (name.find('/') == std::string::npos) out.emplace_back(name, node.value("text", ""));
+  if (type_of(node) == "text" && node.contains("marks") && node["marks"].is_array())
+    for (const auto& m : node["marks"])
+      if (type_of(m) == "link")
+        if (const auto link = parse_file_link(attr(m, "href")); link && fold_case(link->name).ends_with(".pdf")) {
+          // "Seite 5" on a link to a highlight is not what the PDF is called
+          const bool to_place = link->fragment.find("selection=") != std::string::npos;
+          out.emplace_back(link->name, to_place ? "" : node.value("text", ""));
         }
-    }
-  }
   for (const auto& c : children(node)) collect_pdfs(c, out);
 }
 
@@ -266,8 +274,29 @@ std::string fold_case(std::string s) {
   return s;
 }
 
-std::vector<Passage> split_note(const json& doc) {
-  Splitter s;
+std::optional<FileLink> parse_file_link(const std::string& href) {
+  for (const std::string prefix : {"/uploads/", "attachments/"}) {
+    if (href.rfind(prefix, 0) != 0) continue;
+    const size_t hash = href.find('#');
+    FileLink link{percent_decode(href.substr(prefix.size(), hash == std::string::npos ? hash : hash - prefix.size())), hash == std::string::npos ? "" : href.substr(hash + 1)};
+    if (link.name.empty() || link.name[0] == '.' || link.name.find_first_of(std::string("/\\\0", 3)) != std::string::npos) return std::nullopt;
+    return link;
+  }
+  return std::nullopt;
+}
+
+std::string file_url(const std::string& name) {
+  static const char* hex = "0123456789ABCDEF";
+  std::string out = "/uploads/";
+  for (unsigned char c : name) {
+    if (c < 0x80 && (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~')) out += static_cast<char>(c);
+    else out += {'%', hex[c >> 4], hex[c & 15]};
+  }
+  return out;
+}
+
+std::vector<Passage> split_note(const json& doc, const ImageText& image_text) {
+  Splitter s(image_text);
   s.walk(children(doc));
   return s.finish();
 }

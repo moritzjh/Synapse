@@ -90,7 +90,7 @@ std::vector<MarkSpec> marks_of(const json& text_node, bool& is_code) {
     for (const auto& m : marks) {
       if (m.value("type", "") != type) continue;
       if (type == "link") {
-        std::string href = m.value("attrs", json::object()).value("href", "");
+        std::string href = to_vault_src(m.value("attrs", json::object()).value("href", ""));
         out.push_back({"link:" + href, "[", "](" + href + ")"});
       } else if (type == "bold") out.push_back({type, "**", "**"});
       else if (type == "italic") out.push_back({type, "*", "*"});
@@ -380,7 +380,13 @@ Lines render_block(const json& n, bool alt_marker) {
     }
     return out;
   }
-  if (type == "blockquote") return prefix(render_children(n, false), "> ", "> ");
+  if (type == "blockquote") {
+    Lines lines = render_children(n, false);
+    // an empty line without ">" would end the quote
+    for (auto& l : lines) l = l.empty() ? ">" : "> " + l;
+    if (lines.empty()) lines.emplace_back("> ");
+    return lines;
+  }
   if (is_list_node(n)) return render_list(n, alt_marker);
   if (type == "table") return render_table(n);
   return render_children(n, false);
@@ -827,7 +833,7 @@ int enter_span(MD_SPANTYPE type, void* detail, void* ud) {
     case MD_SPAN_CODE: b.toggle_mark("code", true); break;
     case MD_SPAN_U: b.toggle_mark("underline", true); break;
     case MD_SPAN_A:
-      b.toggle_mark("link", true, {{"href", attr_str(static_cast<MD_SPAN_A_DETAIL*>(detail)->href)}});
+      b.toggle_mark("link", true, {{"href", from_vault_src(attr_str(static_cast<MD_SPAN_A_DETAIL*>(detail)->href))}});
       break;
     case MD_SPAN_LATEXMATH:
     case MD_SPAN_LATEXMATH_DISPLAY:

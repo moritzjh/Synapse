@@ -131,7 +131,7 @@ export interface Card {
   note_title: string
   kind: 'basic' | 'reverse' | 'list' | 'cloze' | 'occlusion'
   front: string
-  data: { back?: string; items?: string[]; segments?: ClozeSegment[]; src?: string; masks?: Mask[] }
+  data: { back?: string; items?: string[]; segments?: ClozeSegment[]; src?: string; masks?: Mask[]; source?: { url: string; label: string } }
   state: 0 | 1 | 2 | 3
   due: number
   reps: number

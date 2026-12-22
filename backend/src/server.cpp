@@ -20,6 +20,9 @@
 #include "mcp.hpp"
 #include "models.hpp"
 #include "note_store.hpp"
+#include "passages.hpp"
+#include "pdf_notes.hpp"
+#include "scans.hpp"
 #include "public_page.hpp"
 #include "save_file.hpp"
 #include "semantic_index.hpp"
@@ -193,6 +196,8 @@ bool is_public(const httplib::Request& req) {
 bool only_local(const httplib::Request& req) {
   const std::string& p = req.path;
   if (p.rfind("/api/access", 0) == 0 || p.rfind("/api/fs/", 0) == 0 || p.rfind("/mcp", 0) == 0) return true;
+  // a device may have a page read, but not download, remove or switch the text recognition
+  if (p.rfind("/api/ocr", 0) == 0 && p != "/api/ocr/page" && req.method != "GET") return true;
   // what is made public, and files outside the vault
   if (p.rfind("/api/shares", 0) == 0 || p.rfind("/api/save-file", 0) == 0) return true;
   return p.rfind("/api/semantic/models", 0) == 0 && req.method != "GET";
@@ -324,7 +329,21 @@ bool SynapseServer::serve_once(bool& restart) {
     if (std::string id = initial["semantic"].value("model", ""); !id.empty() && !models.dir_of(id).empty()) active_model = id;
   std::mutex model_mu;  // guards active_model
   SemanticIndex semantic(store, load_embedder(models.dir_of(active_model)));
-  PassageIndex passages(store, semantic, paths::str(paths::from(db_path).replace_extension(".sources.db")), vault_dir / "attachments");
+  Scans scans(store, paths::str(paths::from(db_path).replace_extension(".ocr.db")), vault_dir / "attachments", config_dir / "models" / "ocr");
+  PassageIndex passages(store, semantic, paths::str(paths::from(db_path).replace_extension(".sources.db")), vault_dir / "attachments",
+                        [&](const std::string& src) { return scans.image_text(src); });
+  scans.on_text = [&](const std::string& name, int page, const std::string& text) {
+    if (page > 0) passages.set_page_text(name, page, text);
+    else
+      for (int64_t id : store.containing(name)) passages.note_changed(id);
+  };
+  {
+    // PDFs read by an earlier version: which of their pages are scans was not kept
+    std::vector<std::string> again;
+    for (const auto& p : passages.pdfs())
+      if (p.empty_pages > 0 && !scans.knows(p.name)) again.push_back(p.name);
+    passages.read_again(again);
+  }
   semantic.set_listener([&](int64_t id) { passages.note_changed(id); }, [&](int64_t id) { passages.note_removed(id); });
   Vault vault(
       store, vault_dir, [&](int64_t id) { semantic.note_changed(id); }, [&](int64_t id) { semantic.note_removed(id); });
@@ -341,7 +360,19 @@ bool SynapseServer::serve_once(bool& restart) {
   }
   svc.on_note_options = [&](const Service::NoteOptions& o) { settings.update({{"notes", notes_json(o)}}); };
   McpServer mcp(svc);
-  Ask ask(store, passages, semantic, paths::str(paths::from(db_path).replace_extension(".chats.db")));
+  Ask ask(store, passages, semantic, paths::str(paths::from(db_path).replace_extension(".chats.db")), &scans);
+  PdfNotes pdf_notes(
+      store, svc,
+      [&](const std::string& name) {
+        std::error_code ec;
+        const auto link = parse_file_link(file_url(name));  // a plain file name, nothing that leads elsewhere
+        return link && fold_case(name).ends_with(".pdf") && fs::is_regular_file(vault_dir / "attachments" / paths::from(name), ec);
+      },
+      [&](const std::string& name) {
+        for (const auto& p : passages.pdfs())
+          if (p.name == name) return p.title;
+        return name;
+      });
   ask.add_tools(mcp);
 
   // Access from other devices: with a password (own server) or, for a Synapse that only listens
@@ -768,6 +799,53 @@ bool SynapseServer::serve_once(bool& restart) {
   srv.Delete(R"(/api/ask/chats/(\d+))", [&](Req req, Res res) {
     ask.delete_chat(path_id(req));
     res.status = 204;
+  });
+
+  // ---- highlights in PDFs, kept in an ordinary note: paired devices may use them like notes ----
+  srv.Get("/api/pdf/highlights", [&](Req req, Res res) { send_json(res, pdf_notes.list(req.get_param_value("pdf"))); });
+  srv.Post("/api/pdf/highlights", [&](Req req, Res res) { send_json(res, pdf_notes.add(parse_body(req)), 201); });
+  srv.Put("/api/pdf/highlights", [&](Req req, Res res) { send_json(res, pdf_notes.change(parse_body(req))); });
+  srv.Post("/api/pdf/highlights/remove", [&](Req req, Res res) { send_json(res, pdf_notes.remove(parse_body(req))); });
+  srv.Post("/api/pdf/insert", [&](Req req, Res res) { send_json(res, pdf_notes.insert(parse_body(req))); });
+
+  // ---- text recognition for scans (see scans.hpp and only_local) ----
+  auto ocr_view = [&](Req req) {
+    json s = scans.status();
+    const json saved = settings.get().value("ocr", json::object());
+    s["auto"] = !saved.is_object() || !saved.contains("auto") || saved["auto"] != false;
+    s["manage"] = !limited(req);
+    return s;
+  };
+  auto page_param = [](Req req) {
+    const std::string p = req.get_param_value("page");
+    return p.empty() ? 0 : std::stoi(p);
+  };
+  srv.Get("/api/ocr", [&](Req req, Res res) { send_json(res, ocr_view(req)); });
+  srv.Put("/api/ocr", [&](Req req, Res res) {
+    json body = parse_body(req);
+    if (!body.contains("auto") || !body["auto"].is_boolean()) throw ServiceError(400, "auto must be true or false");
+    settings.update({{"ocr", {{"auto", body["auto"]}}}});
+    send_json(res, ocr_view(req));
+  });
+  srv.Delete("/api/ocr", [&](Req req, Res res) {
+    scans.remove();
+    send_json(res, ocr_view(req));
+  });
+  srv.Post("/api/ocr/download", [&](Req req, Res res) {
+    scans.download();
+    send_json(res, ocr_view(req));
+  });
+  srv.Post("/api/ocr/cancel", [&](Req req, Res res) {
+    scans.cancel_download();
+    send_json(res, ocr_view(req));
+  });
+  srv.Get("/api/ocr/pending", [&](Req, Res res) { send_json(res, scans.pending()); });
+  srv.Get("/api/ocr/page", [&](Req req, Res res) { send_json(res, scans.page(req.get_param_value("name"), page_param(req))); });
+  // body: one byte per pixel; ?w=&h= its size. An empty body = nothing to read here
+  srv.Post("/api/ocr/page", [&](Req req, Res res) {
+    const std::string name = req.get_param_value("name"), w = req.get_param_value("w"), h = req.get_param_value("h");
+    if (req.body.empty()) return send_json(res, scans.skip(name, page_param(req)));
+    send_json(res, scans.read(name, page_param(req), req.body, std::stoi(w), std::stoi(h), [&] { return req.is_connection_closed(); }));
   });
 
   // Folder browser for picking a vault (only where the vault can be switched).

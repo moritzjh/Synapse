@@ -100,8 +100,8 @@ std::string clean_label(std::string s) {
 
 }  // namespace
 
-PassageIndex::PassageIndex(NoteStore& store, SemanticIndex& semantic, const std::string& db_path, fs::path attachments)
-    : store_(store), semantic_(semantic), attachments_(std::move(attachments)) {
+PassageIndex::PassageIndex(NoteStore& store, SemanticIndex& semantic, const std::string& db_path, fs::path attachments, ImageText image_text)
+    : store_(store), semantic_(semantic), attachments_(std::move(attachments)), image_text_(std::move(image_text)) {
   try {
     open(db_path);
   } catch (const std::exception& e) {
@@ -270,7 +270,7 @@ void PassageIndex::index_note(int64_t id) {
     return;
   }
   const json doc = parse_content(note->content);
-  const auto passages = split_note(doc);
+  const auto passages = split_note(doc, image_text_);
   const auto links = linked_pdfs(doc);
 
   std::lock_guard lock(mu_);
@@ -430,6 +430,43 @@ void PassageIndex::sync_pdfs() {
   for (const auto& [_, k] : known) remove_source(k.first);
 }
 
+static bool has_text(const std::vector<Passage>& page) {
+  size_t letters = 0;
+  for (const auto& p : page) letters += p.text.size();
+  return letters >= 20;
+}
+
+bool PassageIndex::has_text(const std::string& page) { return ::has_text(split_page(page, 1)); }
+
+bool PassageIndex::set_page_text(const std::string& name, int page, const std::string& text) {
+  const auto passages = split_page(text, page);
+  if (!::has_text(passages)) return false;
+  std::lock_guard lock(mu_);
+  Stmt s(*db_, "SELECT id, title, empty_pages FROM sources WHERE kind = 'pdf' AND ref = ? AND status IN ('ok', 'empty') AND pages >= ?");
+  s.bind(1, name).bind(2, int64_t{page});
+  if (!s.step()) return false;
+  const int64_t source = s.col_int(0), empty = s.col_int(2);
+  const std::string title = s.col_text(1);
+  s.reset();
+  Tx tx(*db_);
+  Stmt known(*db_, "SELECT 1 FROM passages WHERE source_id = ? AND page = ? AND length(text) >= 20");
+  const bool had_text = known.bind(1, source).bind(2, int64_t{page}).step();
+  known.reset();
+  Stmt(*db_, "DELETE FROM passages WHERE source_id = ? AND page = ?").bind(1, source).bind(2, int64_t{page}).run();
+  Stmt add(*db_, "INSERT INTO passages(source_id, page, title, heading, path, anchor, text) VALUES (?, ?, ?, '', '', ?, ?)");
+  for (const auto& p : passages) add.bind(1, source).bind(2, int64_t{page}).bind(3, title).bind(4, p.anchor).bind(5, p.text).run(), add.reset();
+  Stmt(*db_, "UPDATE sources SET status = 'ok', empty_pages = ? WHERE id = ?").bind(1, std::max<int64_t>(0, empty - (had_text ? 0 : 1))).bind(2, source).run();
+  tx.commit();
+  load_vectors(source);
+  queue_cv_.notify_all();
+  return true;
+}
+
+void PassageIndex::read_again(const std::vector<std::string>& names) {
+  std::lock_guard lock(mu_);
+  for (const auto& name : names) Stmt(*db_, "UPDATE sources SET status = 'new' WHERE kind = 'pdf' AND ref = ?").bind(1, name).run();
+}
+
 std::vector<PassageIndex::Pdf> PassageIndex::pdfs() {
   std::lock_guard lock(mu_);
   sync_pdfs();
@@ -458,10 +495,7 @@ bool PassageIndex::set_pdf_text(const std::string& name, const std::string& vers
   int empty = 0;
   for (size_t i = 0; i < pages.size(); ++i) {
     auto page = split_page(pages[i], static_cast<int>(i) + 1);
-    // a scan often still has a page number or a stamp as text
-    size_t letters = 0;
-    for (const auto& p : page) letters += p.text.size();
-    if (letters < 20) ++empty;
+    if (!::has_text(page)) ++empty;
     std::move(page.begin(), page.end(), std::back_inserter(passages));
   }
   const bool scanned = !pages.empty() && empty == static_cast<int>(pages.size());
