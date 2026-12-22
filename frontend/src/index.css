@@ -2268,7 +2268,6 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
 .phone .pdf-tools .pdf-color { width: 30px; height: 30px; }
 .phone .pdf-tool { flex-direction: column; font-size: 11.5px; padding: 4px; }
 
-.pdf-body { flex: 1; min-height: 0; overflow: auto; background: var(--bg-subtle); padding: 12px; }
 .pdf-page { position: relative; width: fit-content; margin: 0 auto; }
 .pdf-page canvas { display: block; background: #fff; box-shadow: var(--shadow); }
 .pdf-mark { position: absolute; background: rgba(255, 196, 0, 0.36); mix-blend-mode: multiply; border-radius: 2px; pointer-events: none; }
@@ -2838,3 +2837,19 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
 .phone .db-table .row-del { display: none; }
 .phone .db-config select { min-height: 40px; }
 .phone .board-add { min-height: 42px; }
+.phone .btn { text-align: center; justify-content: center; }
+.phone .explain-num { white-space: nowrap; }
+.phone .settings-page > .set-section:first-of-type { margin-top: 0; padding-top: 0; }
+.phone .page > :is(.wiki-intro, .page-sub, .trash-folder:nth-of-type(1)) { margin-top: 0; }
+.phone .distill-bar .seg button { padding-inline: 4px; }
+.phone .study-deck { min-height: 40px; }
+.phone .study-deck select { min-height: 38px; }
+.phone .ai-explain-btn { min-height: 40px; }
+.phone .ai-starters button { min-height: 44px; }
+.phone .summary-legend .none { display: none; }
+.phone .palette-input .icon-btn { margin-right: -8px; }
+.phone .note-top .study-chip { height: 40px; }
+.phone .conn-list button { min-height: 40px; }
+.phone .connections :is(h2, h3, .conn-head) button, .phone .pdf-tabs button, .phone .mock-history li > button:first-child { min-height: 44px; }
+.phone .fc-note { min-height: 40px; }
+.phone .conn-toggle { min-height: 40px; }

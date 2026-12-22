@@ -43,8 +43,6 @@ export default {
   'Notizen hier': 'notes here',
   'Notizen auf {name}': 'notes on {name}',
   'Auf dem anderen Gerät ist jetzt ein anderer Notizordner geöffnet.': 'The other device has a different notes folder open now.',
-  'Danach haben beide Geräte alle Notizen und Leinwände. Es wird nichts gelöscht, und gleiche Notizen gibt es nur einmal. Vorher legt Synapse auf beiden Geräten eine Sicherungskopie an.':
-    'Afterwards both devices have all notes and canvases. Nothing is deleted, and identical notes exist only once. Synapse makes a backup copy on both devices first.',
   'Zusammenführen': 'Bring together',
   'Doch nicht': 'Never mind',
   '{n} von {of} Notizen und Leinwänden hier löschen?': 'Delete {n} of {of} notes and canvases here?',
@@ -86,4 +84,5 @@ export default {
   'Oben kannst du die Notizen gleich zusammenführen.': 'You can merge the notes above in a moment.',
   'Führe die Notizen auf dem anderen Gerät zusammen.': 'Merge the notes on the other device.',
   'Gib auf dem anderen Gerät unter Einstellungen → Geräte ein:': 'On the other device, enter under Settings → Devices:',
+  'Danach haben beide Geräte alle Notizen, nichts wird gelöscht.': 'Afterwards both devices have all notes, nothing is deleted.',
 }

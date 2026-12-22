@@ -1,3 +1,5 @@
+import { usePhone } from '../useMedia'
+import { useBack } from '../back'
 import { useState } from 'react'
 import type { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
@@ -22,7 +24,9 @@ interface Props {
 export default function Distill({ level, onLevel, doc, editor, onJump }: Props) {
   const { on } = useBrain()
   const [help, setHelp] = useState(false)
-  if (!on) return null
+  const phone = usePhone()
+  useBack(() => onLevel('all'), level !== 'all')
+  if (!on || (phone && level === 'all')) return null // on a phone it is in the menu of the note
   const now = level === 'all' ? null : doc()
   const summary = now && level === 'summary' ? summaryOf(now) : null
   const list = !now ? [] : level === 'summary' ? (summary ? [] : (passages(now, true).length ? passages(now, true) : passages(now, false))) : passages(now, level === 'best')
@@ -72,12 +76,12 @@ export default function Distill({ level, onLevel, doc, editor, onJump }: Props) 
           )}
           {level === 'summary' && !summary && (
             <div className="distill-empty">
-              <p>{t('Noch keine Kurzfassung. Schreibe in ein paar Sätzen, was du in einem Jahr noch wissen willst.')}</p>
+              <p>{t('Schreibe in ein paar Sätzen, was du in einem Jahr noch wissen willst.')}</p>
               <button className="btn" onClick={writeSummary}>{t('Kurzfassung schreiben')}</button>
             </div>
           )}
-          {level === 'marked' && !list.length && <p className="distill-empty">{t('Noch nichts markiert. Wähle in der Notiz einen Text aus und tippe auf M.')}</p>}
-          {level === 'best' && !list.length && <p className="distill-empty">{t('Noch nichts ausgewählt. Wähle in der Notiz eine der besten Stellen aus und tippe auf ★.')}</p>}
+          {level === 'marked' && !list.length && <p className="distill-empty">{t('Noch nichts markiert: Text auswählen, dann auf M tippen.')}</p>}
+          {level === 'best' && !list.length && <p className="distill-empty">{t('Noch nichts ausgewählt: Text auswählen, dann auf ★ tippen.')}</p>}
           {level === 'summary' && list.length > 0 && <h4>{t('Deine markierten Stellen')}</h4>}
           {list.map((p, i) =>
             p.kind === 'heading' ? <h3 key={i}>{p.parts.join(' … ')}</h3> : (

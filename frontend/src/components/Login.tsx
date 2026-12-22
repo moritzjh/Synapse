@@ -43,8 +43,8 @@ export default function Login({ password, error: initial, onDone }: Props) {
         <h1>{byCode ? t('Mit Synapse verbinden') : t('Bei Synapse anmelden')}</h1>
         <p className="muted">
           {byCode
-            ? t('Öffne Synapse auf einem Gerät, das schon verbunden ist: Einstellungen → Geräte → „Gerät verbinden“. Gib hier den Code ein, der dort steht.')
-            : t('Gib das Passwort ein, das du für dieses Synapse festgelegt hast.')}
+            ? t('Den Code zeigt ein verbundenes Gerät unter Einstellungen → Geräte.')
+            : t('Gib das Passwort für dieses Synapse ein.')}
         </p>
         {byCode ? (
           <input

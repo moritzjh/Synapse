@@ -8,8 +8,6 @@ export default {
   'Browser': 'Browser',
   'Mit Synapse verbinden': 'Connect to Synapse',
   'Bei Synapse anmelden': 'Sign in to Synapse',
-  'Öffne Synapse auf einem Gerät, das schon verbunden ist: Einstellungen → Geräte → „Gerät verbinden“. Gib hier den Code ein, der dort steht.': 'Open Synapse on a device that is already connected: Settings → Devices → “Connect a device”. Enter the code shown there.',
-  'Gib das Passwort ein, das du für dieses Synapse festgelegt hast.': 'Enter the password you set for this Synapse.',
   'Passwort': 'Password',
   'Einen Moment…': 'One moment…',
   'Verbinden': 'Connect',
@@ -57,4 +55,6 @@ export default {
   'Kopiere ihn jetzt, er wird nur einmal angezeigt (Bearer-Token).': 'Copy it now, it is shown only once (bearer token).',
   'Oder öffne diese Adresse und gib den Code ein:': 'Or open this address and enter the code:',
   'Tipp: Wähle dort im Browser-Menü „Zum Startbildschirm“.': 'Tip: choose “Add to Home Screen” in the browser menu there.',
+  'Den Code zeigt ein verbundenes Gerät unter Einstellungen → Geräte.': 'A connected device shows the code under Settings → Devices.',
+  'Gib das Passwort für dieses Synapse ein.': 'Enter the password for this Synapse.',
 } as Record<string, string>

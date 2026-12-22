@@ -50,7 +50,7 @@ export default function LinkPanel({ shares, share, page, html, onShares, onShare
   if (shares.missing === 'desktop')
     return <p className="pub-hint">{t('Links gibt es nur, wenn Synapse auf einem eigenen Server läuft. Dieses Synapse läuft auf deinem Computer und ist absichtlich nicht für andere erreichbar. Speichere die Notiz als Datei oder Website, die kannst du überall weitergeben.')}</p>
   if (shares.missing === 'password')
-    return <p className="pub-hint">{t('Dieses Synapse hat noch kein Passwort: Wer die Adresse kennt, könnte alle deine Notizen öffnen. Lege zuerst unter Einstellungen → Geräte ein Passwort fest, dann kannst du Links erstellen.')}</p>
+    return <p className="pub-hint">{t('Lege zuerst unter Einstellungen → Geräte ein Passwort fest.')}</p>
   if (!shares.enabled)
     return (
       <div className="pub-hint">

@@ -215,7 +215,7 @@ function VaultSection({ data }: { data: SettingsData }) {
         <code className="set-code grow">{data.vault.path}</code>
         {!data.vault.locked && !editing && <button className="btn" onClick={() => setEditing(true)}>{t('Wechseln…')}</button>}
       </div>
-      {data.vault.locked && <p className="muted small">{t('Festgelegt über SYNAPSE_VAULT / SYNAPSE_DB (z. B. in Docker). Zum Wechseln dort ändern.')}</p>}
+      {data.vault.locked && <p className="muted small">{t('Festgelegt über SYNAPSE_VAULT / SYNAPSE_DB.')}</p>}
       {editing && (
         <div className="vault-picker">
           <FolderBrowser start={data.vault.path} value={path} onChange={setPath} />

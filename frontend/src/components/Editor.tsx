@@ -1,3 +1,5 @@
+import { usePhone } from '../useMedia'
+import { useBrain } from '../brain/api'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, cardApi, extractWikilinks, semanticApi, titleOf, type Card, type Exam, type Neighbor, type Note, type NoteSummary, type Tree } from '../api'
 import RichEditor, { toDoc, type Doc } from '../editor/RichEditor'
@@ -75,6 +77,8 @@ export default function NotePage(props: Props) {
   const [aiWorking, setAiWorking] = useState(false) // writing a card answer or rewriting a selection
   const [aiError, setAiError] = useState<string | null>(null)
   const [history, setHistory] = useState<{ current: Doc } | null>(null) // earlier versions are shown
+  const phone = usePhone()
+  const brain = useBrain()
   const [level, setLevel] = useState<Level>('all') // only marked passages or the summary are shown
   const [publishing, setPublishing] = useState(false)
   const [undo, setUndo] = useState(0) // version from before the last restore
@@ -429,6 +433,7 @@ export default function NotePage(props: Props) {
         )}
         <MoreMenu items={[
           text.trim().length > 40 && { icon: 'edit', label: t('Erklären'), title: t('Notiz verdecken und aus dem Kopf erklären'), run: () => flush().then(() => props.onExplain()) },
+          phone && brain.on && level === 'all' && source === null && { icon: 'target', label: t('Nur das Wichtige zeigen'), run: () => setLevel('marked') },
           { icon: 'graph', label: t('Lokaler Graph'), run: props.onLocalGraph },
           { icon: 'share', label: t('Veröffentlichen'), run: () => flush().then(() => setPublishing(true)) },
           { icon: 'history', label: t('Verlauf'), run: openHistory },

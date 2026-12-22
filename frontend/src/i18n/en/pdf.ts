@@ -63,7 +63,6 @@ export default {
   'Erkennt den Text in eingescannten PDFs und in Bildern deiner Notizen, damit du ihn suchen, markieren und danach fragen kannst. Das passiert auf deinem Rechner, nichts wird gesendet.':
     'Recognizes the text in scanned PDFs and in the pictures of your notes, so you can search it, highlight it and ask about it. This happens on your computer, nothing is sent.',
   'Texterkennung': 'Text recognition',
-  'Gedruckter Text auf Deutsch, Englisch und in weiteren Sprachen, keine Handschrift · {n} MB Download': 'Printed text in English, German and other languages, no handwriting · {n} MB download',
   'Gelesen wird, solange Synapse offen ist, eine Seite nach der anderen. Der Download kommt vom Python-Paketverzeichnis (PyPI) und wird per Prüfsumme kontrolliert.':
     'Pages are read one after the other while Synapse is open. The download comes from the Python package index (PyPI) and is verified by checksum.',
   'Liest Seite {a} von {b}': 'Reading page {a} of {b}',
@@ -81,4 +80,5 @@ export default {
   'Eingescannte Seite. Mit der Texterkennung kannst du sie durchsuchen und markieren.': 'Scanned page. With text recognition you can search and highlight it.',
   'Hier wurde kein lesbarer Text gefunden. Handschrift wird nicht erkannt.': 'No readable text was found here. Handwriting is not recognized.',
   'Der Text konnte nicht erkannt werden: {message}': 'The text could not be recognized: {message}',
+  'Nur gedruckter Text, keine Handschrift · {n} MB': 'Printed text only, no handwriting · {n} MB',
 }

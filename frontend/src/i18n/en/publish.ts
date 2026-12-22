@@ -41,8 +41,6 @@ export default {
     'You manage links where you are signed in with the password, not on a connected device. Saving as a file works here too.',
   'Links gibt es nur, wenn Synapse auf einem eigenen Server läuft. Dieses Synapse läuft auf deinem Computer und ist absichtlich nicht für andere erreichbar. Speichere die Notiz als Datei oder Website, die kannst du überall weitergeben.':
     'Links only exist when Synapse runs on a server of your own. This Synapse runs on your computer and is deliberately not reachable for others. Save the note as a file or website, which you can pass on anywhere.',
-  'Dieses Synapse hat noch kein Passwort: Wer die Adresse kennt, könnte alle deine Notizen öffnen. Lege zuerst unter Einstellungen → Geräte ein Passwort fest, dann kannst du Links erstellen.':
-    'This Synapse has no password yet: anyone who knows the address could open all your notes. First set a password under Settings → Devices, then you can create links.',
   'Links sind ausgeschaltet. Eingeschaltet kann jeder, der einen Link von dir hat, genau diese eine Seite ohne Anmeldung lesen, sonst nichts. Du siehst alle Links in den Einstellungen und kannst sie dort jederzeit abschalten.':
     'Links are switched off. When they are on, anyone who has a link from you can read exactly that one page without signing in, and nothing else. All links are listed in the settings, where you can switch them off at any time.',
   'Links einschalten': 'Switch on links',
@@ -71,7 +69,6 @@ export default {
   'Geteilte Seiten': 'Shared pages',
   'Einzelne Notizen, die andere über einen Link lesen können, ohne sich anzumelden. Du teilst eine Notiz mit dem Knopf „Veröffentlichen“ über der Notiz.':
     'Single notes that others can read through a link without signing in. You share a note with the “Publish” button above it.',
-  'Dafür braucht dieses Synapse zuerst ein Passwort (oben unter Geräte).': 'For this, Synapse needs a password first (above, under Devices).',
   'Seiten über Links teilen': 'Share pages through links',
   'Zurzeit geht keiner dieser Links. Sie gehen wieder, wenn du das Teilen einschaltest.': 'None of these links work right now. They will work again when you switch sharing on.',
   'Du teilst gerade keine Notiz.': 'You are not sharing any note.',
@@ -140,4 +137,6 @@ export default {
   'Eine Datei für jeden Browser, auch ohne Internet.': 'One file for any browser, even without internet.',
   'Andere können die Seite lesen, aber nicht ändern.': 'Others can read the page but not change it.',
   'Verlinkte Notizen: {names}': 'Linked notes: {names}',
+  'Lege zuerst unter Einstellungen → Geräte ein Passwort fest.': 'First set a password under Settings → Devices.',
+  'Dafür braucht Synapse zuerst ein Passwort.': 'Synapse needs a password for this first.',
 } as Record<string, string>

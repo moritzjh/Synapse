@@ -155,7 +155,7 @@ function PeerCard({ peer: p, run, onOpenNote }: { peer: Peer; run: (a: () => Pro
           </div>
           <p className="muted small">
             {p.ask.other_vault ? t('Auf dem anderen Gerät ist jetzt ein anderer Notizordner geöffnet.') + ' ' : ''}
-            {t('Danach haben beide Geräte alle Notizen und Leinwände. Es wird nichts gelöscht, und gleiche Notizen gibt es nur einmal. Vorher legt Synapse auf beiden Geräten eine Sicherungskopie an.')}
+            {t('Danach haben beide Geräte alle Notizen, nichts wird gelöscht.')}
           </p>
           <div className="set-row">
             <button className="btn primary" onClick={() => run(() => syncApi.begin(p.id))}>{t('Zusammenführen')}</button>

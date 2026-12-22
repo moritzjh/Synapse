@@ -59,7 +59,7 @@ export default function OcrSection() {
         <div className={`model-row ${installed ? 'on' : ''}`}>
           <div className="model-text">
             <div className="model-name">{t('Texterkennung')} {installed && <span className="opt-tag">{t('aktiv')}</span>}</div>
-            <div className="muted small">{installed ? state : t('Gedruckter Text auf Deutsch, Englisch und in weiteren Sprachen, keine Handschrift · {n} MB Download', { n: mb(status.size) })}</div>
+            <div className="muted small">{installed ? state : t('Nur gedruckter Text, keine Handschrift · {n} MB', { n: mb(status.size) })}</div>
             {(download.running || progress.running) && (
               <Bar part={download.running ? download.done / download.total : progress.done / Math.max(1, progress.total)} />
             )}

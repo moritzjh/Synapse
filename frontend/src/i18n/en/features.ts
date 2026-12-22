@@ -33,7 +33,6 @@ export default {
   'Datenbank': 'Database',
   'Einstellungsdatei': 'Settings file',
   'Wechseln…': 'Switch…',
-  'Festgelegt über SYNAPSE_VAULT / SYNAPSE_DB (z. B. in Docker). Zum Wechseln dort ändern.': 'Set by SYNAPSE_VAULT / SYNAPSE_DB (e.g. in Docker). Change it there to switch.',
   'Ordner': 'Folder',
   'Wechselt…': 'Switching…',
   'Abbrechen': 'Cancel',
@@ -172,4 +171,5 @@ export default {
   'Auch ein Obsidian-Vault funktioniert.': 'An Obsidian vault works too.',
   'Schnell, gut für die meisten Notizen': 'Fast, good for most notes',
   'Trennt Themen besser, etwas langsamer · {n} MB': 'Separates topics better, a bit slower · {n} MB',
+  'Festgelegt über SYNAPSE_VAULT / SYNAPSE_DB.': 'Set through SYNAPSE_VAULT / SYNAPSE_DB.',
 } as Record<string, string>

@@ -408,7 +408,7 @@ function Summary({ ratings, noCards, examName, onAgain, onConfuse }: { ratings: 
       <h2>{n === 1 ? t('1 Karte gelernt') : t('{n} Karten gelernt', { n })}{examName ? ` · ${examName}` : ''}</h2>
       <div className="summary-legend">
         {RATINGS.map(({ label, cls }, i) => (
-          <span key={cls} className={cls}><i />{label} <b>{counts[i]}</b></span>
+          <span key={cls} className={`${cls} ${counts[i] ? '' : 'none'}`}><i />{label} <b>{counts[i]}</b></span>
         ))}
       </div>
       <button className="reveal-btn" onClick={onAgain}>{t('Nach neuen Karten suchen')}</button>
