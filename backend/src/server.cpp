@@ -14,6 +14,7 @@
 
 #include "access.hpp"
 #include "ask.hpp"
+#include "brain.hpp"
 #include "headers.hpp"
 #include "markdown.hpp"
 #include "mcp.hpp"
@@ -26,6 +27,7 @@
 #include "settings.hpp"
 #include "vault.hpp"
 #include "version.hpp"
+#include "wiki.hpp"
 
 using json = nlohmann::json;
 namespace fs = std::filesystem;
@@ -335,6 +337,12 @@ bool SynapseServer::serve_once(bool& restart) {
   McpServer mcp(svc);
   Ask ask(store, passages, semantic, paths::str(paths::from(db_path).replace_extension(".chats.db")));
   ask.add_tools(mcp);
+  Brain brain(store, vault, svc, paths::str(paths::from(db_path).replace_extension(".brain.db")));
+  Wiki wiki(store, passages, svc, ask, paths::str(paths::from(db_path).replace_extension(".wiki.db")));
+  svc.on_folder_moved = [&](const std::string& from, const std::string& to) {
+    brain.follow_folder(from, to);
+    wiki.follow_folder(from, to);
+  };
 
   // Access from other devices: with a password (own server) or, for a Synapse that only listens
   // on this computer, through a second port that nothing gets past without a paired device.
@@ -757,6 +765,32 @@ bool SynapseServer::serve_once(bool& restart) {
     res.status = 204;
   });
 
+  // ---- second brain and AI wiki ----
+  // Paired devices may use both: they only create, move and delete notes and folders of the vault, which
+  // those devices may do anyway, and deleted pages go to the trash.
+  srv.Get("/api/brain", [&](Req, Res res) { send_json(res, brain.overview()); });
+  srv.Put("/api/brain", [&](Req req, Res res) { send_json(res, brain.set_options(parse_body(req))); });
+  srv.Post("/api/brain/capture", [&](Req req, Res res) { send_json(res, brain.capture(parse_body(req)), 201); });
+  srv.Get(R"(/api/brain/suggest/(\d+))", [&](Req req, Res res) { send_json(res, brain.suggest(path_id(req))); });
+  srv.Post("/api/brain/projects", [&](Req req, Res res) { send_json(res, brain.create_project(parse_body(req)), 201); });
+  srv.Put("/api/brain/projects", [&](Req req, Res res) { send_json(res, brain.update_project(parse_body(req))); });
+  srv.Post("/api/brain/archive", [&](Req req, Res res) { send_json(res, brain.archive(parse_body(req))); });
+  srv.Post("/api/brain/reopen", [&](Req req, Res res) { send_json(res, brain.reopen(parse_body(req))); });
+
+  srv.Get("/api/wikis", [&](Req, Res res) { send_json(res, wiki.list()); });
+  srv.Post("/api/wikis", [&](Req req, Res res) { send_json(res, wiki.create(parse_body(req)), 201); });
+  srv.Get(R"(/api/wikis/(\d+))", [&](Req req, Res res) { send_json(res, wiki.get(path_id(req))); });
+  srv.Put(R"(/api/wikis/(\d+))", [&](Req req, Res res) { send_json(res, wiki.update(path_id(req), parse_body(req))); });
+  srv.Delete(R"(/api/wikis/(\d+))", [&](Req req, Res res) {
+    wiki.remove(path_id(req));
+    res.status = 204;
+  });
+  srv.Get(R"(/api/wikis/(\d+)/sources)", [&](Req req, Res res) { send_json(res, wiki.sources(path_id(req))); });
+  srv.Post(R"(/api/wikis/(\d+)/text)", [&](Req req, Res res) { send_json(res, wiki.source_text(path_id(req), parse_body(req))); });
+  srv.Put(R"(/api/wikis/(\d+)/run)", [&](Req req, Res res) { send_json(res, wiki.save_run(path_id(req), parse_body(req))); });
+  srv.Post(R"(/api/wikis/(\d+)/pages)", [&](Req req, Res res) { send_json(res, wiki.apply(path_id(req), parse_body(req))); });
+  srv.Post(R"(/api/wikis/(\d+)/pages/drop)", [&](Req req, Res res) { send_json(res, wiki.drop_page(path_id(req), parse_body(req))); });
+
   // Folder browser for picking a vault (only where the vault can be switched).
   srv.Get("/api/fs/dirs", [&](Req req, Res res) {
     if (locked) throw ServiceError(409, "the vault is fixed by the server configuration");
@@ -785,7 +819,9 @@ bool SynapseServer::serve_once(bool& restart) {
   srv.Post("/api/markdown", [&](Req req, Res res) {
     json body = parse_body(req);
     if (!body.contains("markdown") || !body["markdown"].is_string()) throw ServiceError(400, "markdown must be a string");
-    send_json(res, {{"doc", markdown_to_doc(body["markdown"].get<std::string>())}});
+    json out = {{"doc", markdown_to_doc(body["markdown"].get<std::string>())}};
+    if (body.value("normalize", false)) out["markdown"] = doc_to_markdown(out["doc"]);  // as it will be saved
+    send_json(res, out);
   });
 
 

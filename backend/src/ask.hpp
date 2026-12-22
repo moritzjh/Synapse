@@ -33,8 +33,11 @@ class Ask {
 
   void add_tools(McpServer& mcp);
 
- private:
+  // Only the fields a scope may have; null = everything.
+  static nlohmann::json clean_scope(const nlohmann::json& scope);
   std::optional<PassageIndex::Scope> resolve(const nlohmann::json& scope);
+
+ private:
 
   NoteStore& store_;
   PassageIndex& passages_;

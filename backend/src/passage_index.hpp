@@ -64,6 +64,9 @@ class PassageIndex {
   // False if there is no such PDF or it has changed since `version`.
   bool set_pdf_text(const std::string& name, const std::string& version, const std::string& title, const std::vector<std::string>& pages);
 
+  // All passages of a PDF, in order. Empty if it is not there or its text is not known.
+  std::vector<Passage> pdf_passages(const std::string& name);
+
   struct Progress {
     size_t notes = 0;     // waiting to be split
     size_t passages = 0;  // waiting to be embedded

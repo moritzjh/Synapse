@@ -47,29 +47,6 @@ const json& list_field(const json& j, const char* key, size_t max) {
   return j[key];
 }
 
-// Only the fields we know, so a saved chat cannot carry anything else.
-json clean_scope(const json& scope) {
-  if (scope.is_null()) return nullptr;
-  if (!scope.is_object()) bad("scope must be an object");
-  json out = json::object();
-  for (const char* key : {"folders", "pdfs"}) {
-    if (!scope.contains(key)) continue;
-    out[key] = json::array();
-    for (const auto& s : list_field(scope, key, kMaxScope)) {
-      if (!s.is_string() || s.get_ref<const std::string&>().size() > 2000) bad(std::string(key) + " must be names");
-      out[key].push_back(s);
-    }
-  }
-  if (scope.contains("notes")) {
-    out["notes"] = json::array();
-    for (const auto& n : list_field(scope, "notes", kMaxScope)) {
-      if (!n.is_number_integer()) bad("notes must be note ids");
-      out["notes"].push_back(n);
-    }
-  }
-  return out;
-}
-
 json clean_passage(const json& p) {
   if (!p.is_object()) bad("each passage must be an object");
   json out = {{"kind", text_field(p, "kind", 10) == "pdf" ? "pdf" : "note"}};
@@ -144,6 +121,29 @@ Ask::Ask(NoteStore& store, PassageIndex& passages, SemanticIndex& semantic, cons
     for (const char* end : {"-wal", "-shm"}) std::filesystem::remove(paths::from(chats_db + end), ec);
     open();
   }
+}
+
+// Only the fields we know, so a saved chat cannot carry anything else.
+json Ask::clean_scope(const json& scope) {
+  if (scope.is_null()) return nullptr;
+  if (!scope.is_object()) bad("scope must be an object");
+  json out = json::object();
+  for (const char* key : {"folders", "pdfs"}) {
+    if (!scope.contains(key)) continue;
+    out[key] = json::array();
+    for (const auto& s : list_field(scope, key, kMaxScope)) {
+      if (!s.is_string() || s.get_ref<const std::string&>().size() > 2000) bad(std::string(key) + " must be names");
+      out[key].push_back(s);
+    }
+  }
+  if (scope.contains("notes")) {
+    out["notes"] = json::array();
+    for (const auto& n : list_field(scope, "notes", kMaxScope)) {
+      if (!n.is_number_integer()) bad("notes must be note ids");
+      out["notes"].push_back(n);
+    }
+  }
+  return out;
 }
 
 std::optional<PassageIndex::Scope> Ask::resolve(const json& raw) {

@@ -96,6 +96,9 @@ add_library(synapse_core STATIC
   src/passages.cpp
   src/passage_index.cpp
   src/ask.cpp
+  src/fields.cpp
+  src/brain.cpp
+  src/wiki.cpp
   src/settings.cpp
   src/sha256.cpp
   src/access.cpp

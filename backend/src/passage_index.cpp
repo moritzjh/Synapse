@@ -485,6 +485,16 @@ bool PassageIndex::set_pdf_text(const std::string& name, const std::string& vers
   return true;
 }
 
+std::vector<Passage> PassageIndex::pdf_passages(const std::string& name) {
+  std::lock_guard lock(mu_);
+  std::vector<Passage> out;
+  Stmt s(*db_, "SELECT p.heading, p.path, p.anchor, p.text, p.page FROM passages p JOIN sources s ON s.id = p.source_id "
+               "WHERE s.kind = 'pdf' AND s.ref = ? ORDER BY p.page, p.id");
+  s.bind(1, name);
+  while (s.step()) out.push_back({s.col_text(0), s.col_text(1), s.col_text(2), s.col_text(3), static_cast<int>(s.col_int(4))});
+  return out;
+}
+
 // ---- search ------------------------------------------------------------------------
 
 std::vector<PassageIndex::Hit> PassageIndex::search(const std::string& question, const std::string& context, const std::optional<Scope>& scope,

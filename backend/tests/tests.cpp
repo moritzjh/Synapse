@@ -15,6 +15,7 @@
 
 #include "access.hpp"
 #include "ask.hpp"
+#include "brain.hpp"
 #include "content.hpp"
 #include "server.hpp"
 #include "explain.hpp"
@@ -25,6 +26,7 @@
 #include "service.hpp"
 #include "sha256.hpp"
 #include "secrets.hpp"
+#include "wiki.hpp"
 #include "wikilinks.hpp"
 
 namespace {
@@ -1362,6 +1364,163 @@ static void test_ask() {
   fs::remove_all(dir);
 }
 
+static void test_brain_and_wiki() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-brain-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  auto status_of = [](auto&& f) {
+    try {
+      f();
+    } catch (const ServiceError& e) {
+      return e.status;
+    }
+    return 200;
+  };
+  std::ofstream(dir / "t.brain.db") << "this is not a database, the app must start anyway";
+  int64_t wiki_id = 0;
+  for (int run = 0; run < 2; run++) {
+    NoteStore store((dir / "t.db").string());
+    SemanticIndex semantic(store, nullptr);
+    PassageIndex index(store, semantic, (dir / "t.sources.db").string(), dir / "vault" / "attachments");
+    Vault vault(store, dir / "vault", [](int64_t) {}, [](int64_t) {});
+    Service svc(store, semantic, vault);
+    Ask ask(store, index, semantic, (dir / "t.chats.db").string());
+    Brain brain(store, vault, svc, (dir / "t.brain.db").string());
+    Wiki wiki(store, index, svc, ask, (dir / "t.wiki.db").string());
+    svc.on_folder_moved = [&](const std::string& a, const std::string& b) { brain.follow_folder(a, b), wiki.follow_folder(a, b); };
+    auto find = [](const json& list, const std::string& path) {
+      for (const auto& i : list) if (i["path"] == path) return i;
+      return json();
+    };
+    if (run == 1) {
+      // still there after a restart
+      CHECK(brain.overview()["on"] == true && !find(brain.overview()["projects"], "Projekte/Referat").is_null());
+      CHECK(wiki.get(wiki_id)["pages"].size() == 1 && wiki.get(wiki_id)["run"]["done"] == 3);
+      wiki.remove(wiki_id);
+      CHECK(wiki.list().empty() && svc.find_note("Zellkern") != 0);  // the pages stay
+      continue;
+    }
+
+    // ---- off: nothing to see, nothing written
+    CHECK(fs::exists(dir / "t.brain.db.damaged"));
+    CHECK(brain.overview() == json({{"on", false}, {"wiki", false}}));
+    CHECK(status_of([&] { brain.capture({{"text", "x"}}); }) == 409);
+    CHECK(status_of([&] { brain.create_project({{"name", "x"}}); }) == 409);
+    svc.create_note_markdown("Alt", "x", "02 - Areas/Sport");
+    json o = brain.set_options({{"on", true}, {"lang", "de"}});
+    CHECK(o["homes"]["areas"] == "02 - Areas" && o["homes"]["inbox"] == "Eingang" && o["areas"].size() == 1);  // existing folders are recognised
+    CHECK(vault.folders().size() == 2);                                                                      // and none is created
+    for (json bad : {json{{"on", 1}}, json{{"homes", 1}}, json{{"homes", {{"inbox", 1}}}}, json{{"homes", {{"inbox", "Projekte"}}}}, json{{"homes", {{"inbox", "../"}}}},
+                     json{{"homes", {{"archive", "Eingang/Archiv"}}}}, json{{"folders", {{"a", "inbox"}}}}, json{{"folders", {{"..", "areas"}}}}, json{{"folders", json::array({1})}}})
+      CHECK(status_of([&] { brain.set_options(bad); }) == 400);
+
+    // ---- capture
+    auto text_of = [&](const json& r) { return svc.note_markdown(r["id"].get<int64_t>()); };
+    json c = brain.capture({{"text", "  Kaffee kaufen  "}});
+    CHECK(c["title"] == "Kaffee kaufen" && text_of(c).empty() && fs::exists(dir / "vault" / "Eingang" / "Kaffee kaufen.md"));
+    c = brain.capture({{"text", "Idee\n\nsiehe https://a.de/b_(c). Und <b>mehr</b>"}});
+    CHECK(c["title"] == "Idee" && text_of(c) == "siehe [https://a.de/b\\_(c)](https://a.de/b_(c)). Und \\<b>mehr\\</b>\n");
+    c = brain.capture({{"text", "https://www.example.com/seite?x=1"}});
+    CHECK(c["title"] == "example.com" && text_of(c).find("](https://www.example.com/seite?x=1)") != std::string::npos);
+    c = brain.capture({{"text", "javascript:alert(1) data:text/html,x"}, {"title", "Titel"}});
+    CHECK(c["title"] == "Titel" && text_of(c).find("](") == std::string::npos);
+    std::string words;
+    for (int i = 0; i < 100; ++i) words += "Wörter ";
+    c = brain.capture({{"text", words}});
+    CHECK(c["title"].get<std::string>().size() < 90 && text_of(c).size() > 700);  // nothing of a long thought is lost
+    CHECK(status_of([&] { brain.capture({{"text", " \n "}}); }) == 400 && status_of([&] { brain.capture({{"text", 5}}); }) == 400);
+    CHECK(brain.overview()["inbox"].size() == 5 && brain.overview()["inbox"][0]["title"] == "Kaffee kaufen");
+
+    // ---- projects
+    CHECK(brain.create_project({{"name", "Referat"}, {"goal", "Note 1"}, {"due", "2028-02-29"}})["path"] == "Projekte/Referat");
+    CHECK(status_of([&] { brain.create_project({{"name", "Referat"}}); }) == 409);
+    for (json bad : {json{{"name", ""}}, json{{"name", "a/b"}}, json{{"name", ".."}}, json{{"name", "x"}, {"due", "2027-02-29"}}, json{{"name", "x"}, {"due", "morgen"}}, json{{"name", "x"}, {"goal", 1}}})
+      CHECK(status_of([&] { brain.create_project(bad); }) == 400);
+    svc.create_note_markdown("Gliederung", "x", "Projekte/Referat/Entwurf");
+    svc.create_note_markdown("Lose", "x", "Projekte");
+    json p = find(brain.overview()["projects"], "Projekte/Referat");
+    CHECK(p["goal"] == "Note 1" && p["due"] == "2028-02-29" && p["notes"] == 1 && brain.overview()["loose"]["projects"] == 1);
+    svc.create_note_markdown("Buch", "x", "Uni/Bio");
+    brain.set_options({{"folders", {{"Uni/Bio", "projects"}}}});
+    CHECK(brain.overview()["projects"].size() == 2);
+    brain.update_project({{"path", "Uni/Bio"}, {"goal", "Schein"}});
+    // finishing moves the folder in one step, and back to where it was
+    CHECK(brain.archive({{"path", "Uni/Bio"}})["path"] == "Archiv/Bio");
+    CHECK(fs::exists(dir / "vault" / "Archiv" / "Bio" / "Buch.md"));
+    p = find(brain.overview()["archive"], "Archiv/Bio");
+    CHECK(p["goal"] == "Schein" && p["from"] == "Uni/Bio" && brain.overview()["projects"].size() == 1);
+    CHECK(brain.reopen({{"path", "Archiv/Bio"}})["path"] == "Uni/Bio");
+    p = find(brain.overview()["projects"], "Uni/Bio");
+    CHECK(p["goal"] == "Schein" && p["notes"] == 1 && brain.overview()["archive"].empty());
+    // two with the same name do not get in each other's way
+    svc.create_folder("Archiv/Referat");
+    CHECK(brain.archive({{"path", "Projekte/Referat"}})["path"] == "Archiv/Referat 2");
+    CHECK(brain.reopen({{"path", "Archiv/Referat 2"}})["path"] == "Projekte/Referat");
+    CHECK(status_of([&] { brain.archive({{"path", "Eingang"}}); }) == 404 && status_of([&] { brain.archive({{"path", "../x"}}); }) == 404);
+    // folders renamed in the sidebar keep their meaning
+    svc.rename_folder("Uni", "Studium");
+    CHECK(find(brain.overview()["projects"], "Studium/Bio")["goal"] == "Schein");
+    svc.rename_folder("Eingang", "Neu");
+    CHECK(brain.overview()["inbox"].size() == 5 && brain.overview()["homes"]["inbox"] == "Neu");
+    CHECK(brain.suggest(svc.find_note("Idee")).empty());  // no model
+    CHECK(status_of([&] { brain.suggest(9999); }) == 404);
+
+    // ---- wiki
+    const int64_t cell = svc.create_note_markdown("Zelle", "# Kern\n\nDer Zellkern speichert die DNA.", "Bio")["id"];
+    svc.create_note_markdown("Leer", "", "Bio");
+    CHECK(status_of([&] { wiki.create({{"title", "W"}, {"folder", "/"}}); }) == 400 && status_of([&] { wiki.create({{"title", "a|b"}, {"folder", "W"}}); }) == 400);
+    json w = wiki.create({{"title", "Bio-Wiki"}, {"folder", "Bio/Wiki"}, {"scope", {{"folders", {"Bio"}}, {"x", 1}}}});
+    wiki_id = w["id"];
+    CHECK(!w["scope"].contains("x") && status_of([&] { wiki.create({{"title", "W"}, {"folder", "Bio/Wiki"}}); }) == 409);
+    json src = wiki.sources(wiki_id);
+    CHECK(src.size() == 1 && src[0]["note_id"] == cell && src[0]["chars"] == 31);
+    json t = wiki.source_text(wiki_id, {{"key", src[0]["key"]}});
+    CHECK(t["hash"] == src[0]["hash"] && t["passages"].size() == 1 && t["passages"][0]["heading"] == "Kern");
+    CHECK(status_of([&] { wiki.source_text(wiki_id, {{"key", "note:../../etc/passwd"}}); }) == 404);
+    svc.update_note_markdown(cell, "Zelle", "# Kern\n\nAnders.");
+    CHECK(wiki.sources(wiki_id)[0]["hash"] != src[0]["hash"]);
+    // a page is written into the folder of the wiki, and is not one of its own sources
+    json a = wiki.apply(wiki_id, {{"key", "k"}, {"title", "Zellkern"}, {"markdown", "* Speichert DNA ([[Zelle#Kern|Zelle]])"}});
+    const int64_t page = a["note_id"];
+    CHECK(fs::exists(dir / "vault" / "Bio" / "Wiki" / "Zellkern.md") && wiki.sources(wiki_id).size() == 1);
+    json g = wiki.get(wiki_id)["pages"][0];
+    CHECK(g["edited"] == false && g["note_id"] == page);
+    // edited by hand: seen, and not overwritten by a proposal that does not know it
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    svc.update_note_markdown(page, "Zellkern", "Meins");
+    json next = {{"key", "k"}, {"title", "Zellkern"}, {"markdown", "Neu"}, {"seen", g["updated_at"]}};
+    CHECK(status_of([&] { wiki.apply(wiki_id, next); }) == 409 && svc.note_markdown(page) == "Meins\n");
+    g = wiki.get(wiki_id)["pages"][0];
+    CHECK(g["edited"] == true);
+    svc.move_note(page, "Bio");  // moved by the user: still the same page
+    next["seen"] = g["updated_at"];
+    CHECK(wiki.apply(wiki_id, next)["note_id"] == page && svc.note_markdown(page) == "Neu\n");
+    bool kept = false;
+    for (const auto& v : store.versions(page)) kept = kept || (v.reason == "ai" && v.title == "Zellkern");
+    CHECK(kept);
+    for (json bad : {json{{"key", "x"}, {"title", "../a"}, {"markdown", " "}}, json{{"key", "x"}, {"title", "[[a]]"}, {"markdown", "x"}}, json{{"key", ""}, {"title", "a"}, {"markdown", "x"}},
+                     json{{"key", "x"}, {"title", "a"}, {"markdown", 1}}})
+      CHECK(status_of([&] { wiki.apply(wiki_id, bad); }) == 400);
+    CHECK(status_of([&] { wiki.apply(99, next); }) == 404);
+    // a title is never a path
+    wiki.apply(wiki_id, {{"key", "e"}, {"title", "../../evil"}, {"markdown", "x"}});
+    CHECK(!fs::exists(dir / "evil.md") && fs::exists(dir / "vault" / "Bio" / "Wiki" / "-..-evil.md"));
+    g = wiki.get(wiki_id)["pages"][1];
+    CHECK(status_of([&] { wiki.drop_page(wiki_id, {{"key", "e"}, {"seen", 1}}); }) == 409);
+    wiki.drop_page(wiki_id, {{"key", "e"}, {"seen", g["updated_at"]}});
+    CHECK(svc.trash().size() == 1 && wiki.get(wiki_id)["pages"].size() == 1);
+    // unfinished work; a second window cannot write over it
+    CHECK(wiki.save_run(wiki_id, {{"rev", 0}, {"run", {{"done", 2}}}})["rev"] == 1);
+    CHECK(status_of([&] { wiki.save_run(wiki_id, {{"rev", 0}, {"run", {{"done", 9}}}}); }) == 409);
+    CHECK(status_of([&] { wiki.save_run(wiki_id, {{"rev", 1}, {"run", nullptr}, {"state", 5}}); }) == 400);
+    CHECK(wiki.save_run(wiki_id, {{"rev", 1}, {"run", {{"done", 3}}}, {"state", {{"v", 1}}}})["rev"] == 2 && wiki.get(wiki_id)["state"]["v"] == 1);
+    svc.rename_folder("Bio", "Biologie");
+    CHECK(wiki.get(wiki_id)["folder"] == "Biologie/Wiki" && wiki.sources(wiki_id).size() == 1);
+  }
+  fs::remove_all(dir);
+}
+
 int main() {
   test_headers();
   test_hostile_input();
@@ -1371,6 +1530,7 @@ int main() {
   test_passages();
   test_ask();
   test_highlights();
+  test_brain_and_wiki();
   test_access();
   test_secrets();
   test_sha256();

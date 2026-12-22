@@ -76,6 +76,7 @@ class Service {
   std::string create_folder(const std::string& path);
   void rename_folder(const std::string& from, const std::string& to);
   void delete_folder(const std::string& path);
+  std::function<void(const std::string& from, const std::string& to)> on_folder_moved;  // renamed or moved in the app
   void set_folder_meta(const std::string& path, const std::string& color, const std::string& icon);
 
   // database blocks inside a note (Notion-style tables/boards)
