@@ -93,6 +93,11 @@ void test_cards() {
   CHECK(c2.size() == 1 && c2[0].kind == "list" && c2[0].data["items"][1] == "Metaphase");
 
   // Plain-text notes support the same syntax.
+  // inline code is never syntax, but stays in the text
+  CHECK(extract_cards(markdown_to_doc("Ein `>>` dazwischen, mit `::` oder `{{Wort}}`.")).empty());
+  const auto code = extract_cards(markdown_to_doc("Was macht `a >> b`? >> Es schiebt `x :: y`\n\nDas `{{a}}` ist {{offen}}."));
+  CHECK(code.size() == 2 && code[0].front == "Was macht a >> b?" && code[0].data["back"] == "Es schiebt x :: y");
+  CHECK(code.size() == 2 && code[1].kind == "cloze" && code[1].front == "Das {{a}} ist […].");
   auto c3 = extract_cards(parse_content("Frage >>\n- a\n- b\nX :: Y"));
   CHECK(c3.size() == 3 && c3[0].kind == "list");
 }

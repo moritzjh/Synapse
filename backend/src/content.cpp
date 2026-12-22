@@ -26,15 +26,37 @@ std::string trim(std::string s) {
 }
 
 // Text of inline content (text nodes, hard breaks, inline atoms).
-std::string inline_text(const json& node) {
+bool is_code(const json& text) {
+  if (!text.contains("marks") || !text["marks"].is_array()) return false;
+  for (const auto& m : text["marks"])
+    if (m.is_object() && m.value("type", "") == "code") return true;
+  return false;
+}
+
+// Inline code is never syntax, as in the editor: "write `>>` in between" is no card. Its markers become
+// control characters of the same length until the line is taken apart.
+constexpr std::pair<const char*, const char*> kMarkers[] = {{">>", "\x01\x01"}, {"::", "\x02\x02"}, {"{{", "\x03\x03"}, {"}}", "\x04\x04"}};
+
+void swap_markers(std::string& s, bool hide) {
+  for (const auto& [plain, hidden] : kMarkers) {
+    const char *from = hide ? plain : hidden, *to = hide ? hidden : plain;
+    for (size_t at = s.find(from); at != std::string::npos; at = s.find(from, at + 2)) s.replace(at, 2, to);
+  }
+}
+
+std::string inline_text(const json& node, bool hide_code = false) {
   std::string out;
   if (!node.contains("content")) return out;
   for (const auto& c : node["content"]) {
     const std::string t = c.value("type", "");
-    if (t == "text") out += c.value("text", "");
+    if (t == "text") {
+      std::string text = c.value("text", "");
+      if (hide_code && is_code(c)) swap_markers(text, true);
+      out += text;
+    }
     else if (t == "hardBreak") out += '\n';
     else if (t == "inlineMath") out += "$" + c.value("attrs", json::object()).value("latex", "") + "$";
-    else if (c.contains("content")) out += inline_text(c);
+    else if (c.contains("content")) out += inline_text(c, hide_code);
   }
   return out;
 }
@@ -158,6 +180,7 @@ size_t find_separator(const std::string& text, const std::string& sep) {
 void handle_block(const std::string& raw, const std::vector<std::string>& children, std::vector<CardDraft>& out) {
   std::string text = trim(raw);
   if (text.empty()) return;
+  const auto shown = [](std::string s) { return swap_markers(s, false), s; };
 
   // Cloze: "Die {{Mitochondrien}} sind die {{Kraftwerke}} der Zelle"
   if (text.find("{{") != std::string::npos) {
@@ -183,15 +206,19 @@ void handle_block(const std::string& raw, const std::vector<std::string>& childr
       ++gaps;
       pos = close + 2;
     }
-    if (gaps > 0) out.push_back({"cloze:" + text, "cloze", front, {{"segments", segments}}});
+    if (gaps > 0) {
+      for (auto& part : segments)
+        for (auto& [_, value] : part.items()) value = shown(value);
+      out.push_back({"cloze:" + shown(text), "cloze", shown(front), {{"segments", segments}}});
+    }
     return;
   }
 
   auto make = [&](const std::string& sep, bool reverse) {
     size_t p = find_separator(text, sep);
     if (p == std::string::npos) return false;
-    std::string front = trim(text.substr(0, p));
-    std::string back = trim(text.substr(p + sep.size()));
+    std::string front = shown(trim(text.substr(0, p)));
+    std::string back = shown(trim(text.substr(p + sep.size())));
     if (front.empty()) return true;
     if (back.empty()) {
       if (!children.empty()) out.push_back({"list:" + front, "list", front, {{"items", children}}});
@@ -275,7 +302,7 @@ void walk(const json& nodes, std::vector<CardDraft>& out) {
     if (is_textblock(n)) {
       std::vector<std::string> children;
       if (i + 1 < nodes.size() && is_list(nodes[i + 1])) children = list_items(nodes[i + 1]);
-      handle_block(inline_text(n), children, out);
+      handle_block(inline_text(n, true), children, out);
     } else if (is_list(n)) {
       for (const auto& li : n.value("content", json::array())) {
         const auto& parts = li.value("content", json::array());
@@ -284,7 +311,7 @@ void walk(const json& nodes, std::vector<CardDraft>& out) {
           if (!is_textblock(parts[k])) continue;
           std::vector<std::string> children;
           if (k + 1 < parts.size() && is_list(parts[k + 1])) children = list_items(parts[k + 1]);
-          handle_block(inline_text(parts[k]), children, out);
+          handle_block(inline_text(parts[k], true), children, out);
         }
         for (const auto& p : parts)
           if (!is_textblock(p)) walk(json::array({p}), out);

@@ -58,6 +58,9 @@ interface Unit {
   html?: string
 }
 
+/** For finding `>>`, `{{` and `[[`: inline code is never syntax. */
+const textOf = (units: Unit[]) => units.map((u) => (u.node.marks?.some((m) => m.type === 'code') ? '\u0000' : u.char)).join('')
+
 function unitsOf(block: Block): Unit[] {
   const out: Unit[] = []
   for (const n of childrenOf(block)) {
@@ -102,7 +105,7 @@ function plainRun(units: Unit[]): string {
 
 /** Text with [[links]] and {{gaps}}. `gap` decides what is shown for a gap. */
 function run(units: Unit[], r: Resolver, gap: (html: string) => string = (h) => h): string {
-  const text = units.map((u) => u.char).join('')
+  const text = textOf(units)
   let out = ''
   let last = 0
   for (const m of text.matchAll(/\[\[([^\]\n]+?)\]\]|\{\{([^}\n]+?)\}\}/g)) {
@@ -136,7 +139,7 @@ const fold = (question: string, answer: string) => `<details class="card"><summa
 /** A line of text, which may be a flashcard. `list` is the list below it, if there is one. */
 function line(block: Block, tag: string, r: Resolver, list: Block | null): { html: string; usedList: boolean } {
   const units = unitsOf(block)
-  const text = units.map((u) => u.char).join('')
+  const text = textOf(units)
   const same = (html: string) => ({ html, usedList: false })
   if (/\{\{[^}\n]+?\}\}/.test(text)) {
     if (!r.cards) return same(`<${tag}>${run(units, r)}</${tag}>`)
