@@ -649,6 +649,17 @@ void test_two_devices(const fs::path& root) {
   CHECK(sync(a) == "ask_delete" && a.peer()["ask"]["where"] == "there" && !b.find("Viele 3").is_null());
   CHECK(sync(a, "deletions", {{"carry_out", true}}) == "idle" && b.find("Viele 3").is_null());
 
+  // --- there and back again on the side that is called: the way back has to arrive, too ---
+  const int64_t back = b.note("Hin und her", doc({p("eins")}));
+  CHECK(sync(a) == "idle");
+  a.write(a.find("Hin und her")["id"], doc({p("eins"), p("zwei")}));
+  CHECK(sync(a) == "idle" && b.text("Hin und her") == a.text("Hin und her"));
+  const std::string both_texts = b.text("Hin und her");
+  b.write(back, doc({p("drei")}));
+  CHECK(sync(a) == "idle" && a.text("Hin und her") == "drei");
+  b.write(back, doc({p("eins"), p("zwei")}));
+  CHECK(sync(a) == "idle" && a.text("Hin und her") == both_texts);
+
   // --- study settings: the later change wins ---
   b.call("PUT", "/api/settings", {{"study", {{"new_cards_per_day", 33}}}});
   CHECK(sync(a) == "idle" && a.call("GET", "/api/settings")["study"]["new_cards_per_day"] == 33);
@@ -1216,7 +1227,14 @@ void test_three(const fs::path& root, unsigned seed) {
     for (auto [from, to] : links) CHECK(run(*from, *to, "sync") == "idle");
   a.stop(), b.stop(), c.stop();
   const json end = everything(a.db());
-  CHECK(end == everything(b.db()) && end == everything(c.db()));
+  for (const Device* d : {&b, &c}) {
+    const json other = everything(d->db());
+    CHECK(end == other);
+    int shown = 0;
+    if (end != other)
+      for (const auto& x : json::diff(end, other))
+        if (++shown < 6) std::cerr << "  " << d->name << " " << x.dump().substr(0, 400) << "\n";
+  }
   const std::string text = end.dump();
   const auto have = words_in(text);
   for (const auto& w : written) CHECK(have.count(w));
@@ -1275,6 +1293,13 @@ int test_sync(bool thorough, const char* old_schema) {
     const char* from = std::getenv("SYNC_SEED");
     const char* n = std::getenv("SYNC_RUNS");
     const unsigned first = from ? static_cast<unsigned>(std::atoi(from)) : 100;
+    if (const char* only = std::getenv("SYNC_ONLY")) {  // one run again, to look for the reason
+      if (only == std::string("three")) test_three(root, first);
+      else if (only == std::string("canvases")) test_random_canvases(root, first, 25);
+      else test_random(root, first, 25);
+      std::cerr << "left in " << root << "\n";
+      return failures;
+    }
     for (unsigned s = first; s < first + (n ? static_cast<unsigned>(std::atoi(n)) : 5); ++s) test_random(root, s, 25), test_random_canvases(root, s, 25), test_three(root, s);
     test_many_notes(root, std::getenv("SYNC_NOTES") ? std::atoi(std::getenv("SYNC_NOTES")) : 2000);
   }

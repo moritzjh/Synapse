@@ -74,6 +74,7 @@ class SyncApply {
   // last exchange; with three devices, something newer may have reached both by way of the third.
   std::optional<SyncText> common_text(Partner& p, const std::string& key, const SyncThing& ours, const nlohmann::json& theirs, int64_t since);
   std::optional<nlohmann::json> merged(Partner& p, const nlohmann::json& base, const SyncThing& ours, const nlohmann::json& theirs, int64_t at);
+  bool same_folder(const std::string& a, const std::string& b);
   nlohmann::json accept(const nlohmann::json& item);
 
   // attachments

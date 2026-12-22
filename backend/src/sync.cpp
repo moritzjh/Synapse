@@ -761,7 +761,8 @@ json Sync::status() {
       l = live_[p.id];
     }
     const size_t waiting = p.url.empty() || !link ? 0 : store_.changes(SyncStore::Kind::Notes, link->sent, INT64_MAX, 1000).size();
-    list.push_back({{"id", p.id}, {"name", p.name}, {"url", p.url}, {"auto", p.automatic}, {"added", p.added}, {"state", l.state}, {"error", l.error}, {"ask", l.ask},
+    list.push_back({{"id", p.id}, {"name", p.name}, {"url", p.url}, {"auto", p.automatic}, {"added", p.added}, {"state", l.wanted && !p.url.empty() ? "syncing" : l.state},  // asked for, about to start
+                    {"error", l.error}, {"ask", l.ask},
                     {"done", l.done}, {"total", l.total}, {"last_at", link ? link->last_at : 0}, {"linked", link.has_value()}, {"waiting", waiting}, {"problems", problems}});
   }
   json pairing = nullptr;
@@ -788,13 +789,13 @@ void Sync::sync_now(const std::string& id) {
 }
 
 void Sync::begin(const std::string& id) {
-  if (!peer(id)) throw Refused(404, "unknown device");
+  if (const auto p = peer(id); !p || p->url.empty()) throw Refused(404, "unknown device");
   set_state(id, [](Live& l) { l.wanted = l.begin = true, l.state = "syncing"; });
   wake_.notify_all();
 }
 
 void Sync::deletions(const std::string& id, bool carry_out) {
-  if (!peer(id)) throw Refused(404, "unknown device");
+  if (const auto p = peer(id); !p || p->url.empty()) throw Refused(404, "unknown device");
   set_state(id, [&](Live& l) { l.wanted = true, l.deletions = carry_out ? 1 : 2, l.state = "syncing"; });
   wake_.notify_all();
 }

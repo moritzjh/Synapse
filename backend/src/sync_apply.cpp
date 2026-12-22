@@ -545,6 +545,13 @@ int SyncApply::send(Partner& p, int64_t after, int64_t until, const std::functio
 
 // ---- the side that is asked ---------------------------------------------------------------------------
 
+// The same directory, maybe spelled in another way: some systems do not tell "Uni" from "uni".
+bool SyncApply::same_folder(const std::string& a, const std::string& b) {
+  const fs::path root = svc_.vault_.attachments().parent_path();
+  std::error_code ec;
+  return a == b || fs::equivalent(root / paths::from(a), root / paths::from(b), ec);
+}
+
 json SyncApply::accept(const json& i) {
   if (!i.is_object() || !i.contains("key") || !i["key"].is_string() || !i.contains("expect") || !i["expect"].is_string()) return {{"error", "invalid"}};
   const std::string key = i["key"], expect = i["expect"];
@@ -579,7 +586,7 @@ json SyncApply::accept(const json& i) {
     if (!ok) continue;
     // Written by somebody else a moment later? Then this is not the answer to what was sent.
     const SyncThing now = store_.read(key);
-    if (kind != "note" || v.is_null() || (now.value.is_object() && now.value["title"] == v["title"] && now.value["content"] == v["content"])) return {{"hash", now.hash}};
+    if (kind == "note" && v.is_object() && now.value.is_object() && now.value["title"] == v["title"] && now.value["content"] == v["content"] && same_folder(now.value["folder"], v["folder"])) return {{"hash", now.hash}};
     return {{"hash", wanted}};
   }
   return {{"have", item(key, store_.read(key))}};
@@ -615,6 +622,7 @@ json SyncApply::answer(const std::string& peer, const json& q) {
           after = c.seq;
           continue;
         }
+        store_.handed_out(peer, c.key);
         json i = item(c.key, t);
         size += i.dump(-1, ' ', false, json::error_handler_t::replace).size();
         items.push_back(std::move(i));
@@ -640,6 +648,7 @@ json SyncApply::answer(const std::string& peer, const json& q) {
     size_t size = 0;
     for (const auto& k : list("keys", 200)) {
       if (!k.is_string()) bad("invalid key");
+      store_.handed_out(peer, k);
       items.push_back(item(k, store_.read(k)));
       size += items.back().dump(-1, ' ', false, json::error_handler_t::replace).size();
       if (size > kMaxPage) break;
@@ -667,6 +676,7 @@ json SyncApply::answer(const std::string& peer, const json& q) {
     for (const auto& i : list("items", 200)) {
       try {
         results.push_back(accept(i));
+        if (results.back().contains("have")) store_.handed_out(peer, i["key"]);
         if (const json& r = results.back(); r.contains("hash")) {
           const std::string key = i["key"], hash = r["hash"];
           const bool note = text_of(key) != nullptr;

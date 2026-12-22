@@ -107,6 +107,9 @@ class SyncStore {
   void forget(const std::string& peer, bool keep_link = false);  // bases, cursors, problems
   std::optional<SyncBase> base(const std::string& peer, const std::string& key);
   void set_base(const std::string& peer, const std::string& key, const std::optional<SyncBase>& b);
+  // The partner is being told what this is now, so it no longer has what is in the base. Without this, going back to
+  // that state (undo) would look like an echo and never be sent.
+  void handed_out(const std::string& peer, const std::string& key);
   void tidy();  // after a round
   // things to send although nothing in them changed here
   std::vector<std::string> todo(const std::string& peer);

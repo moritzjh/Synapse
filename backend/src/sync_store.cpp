@@ -687,6 +687,11 @@ void SyncStore::set_base_locked(const std::string& peer, const std::string& key,
   Stmt(db_, "DELETE FROM sync_texts WHERE key = ?1 AND hash NOT IN (SELECT hash FROM sync_texts WHERE key = ?1 ORDER BY at DESC LIMIT 20)").bind(1, key).run();
 }
 
+void SyncStore::handed_out(const std::string& peer, const std::string& key) {
+  std::lock_guard lock(s_.mu_);
+  Stmt(db_, "UPDATE sync_base SET mine = 'told' WHERE peer = ? AND key = ?").bind(1, peer).bind(2, key).run();
+}
+
 void SyncStore::tidy() {
   std::lock_guard lock(s_.mu_);
   Tx tx(db_);
