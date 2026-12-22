@@ -263,7 +263,7 @@ json PdfNotes::list(const std::string& pdf) {
   if (!has_pdf_(pdf)) throw ServiceError(404, "PDF not found");
   json items = json::array();
   const auto c = companion(pdf);
-  if (!c) return {{"note_id", 0}, {"items", items}};
+  if (!c) return {{"note_id", 0}, {"title", title_of_(pdf)}, {"items", items}};
   const json& blocks = c->doc["content"];
   for (size_t i = 0; i < blocks.size(); ++i) {
     const auto m = read_mark(blocks[i], pdf);
@@ -276,7 +276,7 @@ json PdfNotes::list(const std::string& pdf) {
                      {"comment", comment ? plain(blocks[i + 1]) : ""},
                      {"cards", extract_cards({{"type", "doc"}, {"content", section}}).size()}});
   }
-  return {{"note_id", c->id}, {"items", items}};
+  return {{"note_id", c->id}, {"title", title_of_(pdf)}, {"items", items}};
 }
 
 json PdfNotes::add(const json& body) {

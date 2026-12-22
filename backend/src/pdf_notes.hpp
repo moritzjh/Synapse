@@ -27,7 +27,7 @@ class PdfNotes {
   PdfNotes(NoteStore& store, Service& service, std::function<bool(const std::string&)> has_pdf, std::function<std::string(const std::string&)> title_of)
       : store_(store), service_(service), has_pdf_(std::move(has_pdf)), title_of_(std::move(title_of)) {}
 
-  // {note_id (0 = no highlights yet), items: [{page, selection, color, text, comment, cards}]}
+  // {note_id (0 = no highlights yet), title, items: [{page, selection, color, text, comment, cards}]}
   nlohmann::json list(const std::string& pdf);
   // {pdf, lang, items: [{page, selection, text, color?, comment?}]}; those that are there already stay as they are
   nlohmann::json add(const nlohmann::json& body);

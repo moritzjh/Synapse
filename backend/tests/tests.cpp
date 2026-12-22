@@ -1224,6 +1224,8 @@ static void test_passages() {
   CHECK(split_note(json::object()).empty() && split_note(markdown_to_doc("")).empty() && split_page("", 1).empty());
   auto pdfs = linked_pdfs(markdown_to_doc("[Skript](/uploads/a%20b.pdf#page=2) [x](https://example.com/c.pdf) [y](/uploads/../d.pdf)"));
   CHECK(pdfs.size() == 1 && pdfs[0].first == "a b.pdf" && pdfs[0].second == "Skript");
+  pdfs = linked_pdfs(markdown_to_doc("[Seite 2](attachments/a.pdf#page=2&selection=1,2,3,4)"));
+  CHECK(pdfs.size() == 1 && pdfs[0].first == "a.pdf" && pdfs[0].second.empty());
   auto terms = query_terms("Was ist die „Hülle“ des Kerns – und warum?");
   CHECK(terms.size() == 2 && terms[0] == "hülle" && terms[1] == "kerns");
   CHECK(query_terms("\" OR * NEAR(").size() <= 2 && !query_terms("Was ist das?").empty() && query_terms("?!").empty());
@@ -1441,7 +1443,7 @@ static void test_pdf() {
       if (more.is_object()) j.update(more);
       return j;
     };
-    CHECK(notes.list("a b.pdf") == json({{"note_id", 0}, {"items", json::array()}}));
+    CHECK(notes.list("a b.pdf") == json({{"note_id", 0}, {"title", "Skript"}, {"items", json::array()}}));
     json first = mark(5, "3,0,4,10", "Der {{Kern}} >> speichert\ndie DNA"), second = mark(2, "10,0,11,2", "Zelle");
     second["comment"] = "wichtig :: ja\nzweite Zeile";
     json r = notes.add({{"pdf", "a b.pdf"}, {"lang", "de"}, {"items", {first, second, first}}});

@@ -228,7 +228,11 @@ void collect_pdfs(const json& node, std::vector<std::pair<std::string, std::stri
   if (type_of(node) == "text" && node.contains("marks") && node["marks"].is_array())
     for (const auto& m : node["marks"])
       if (type_of(m) == "link")
-        if (const auto link = parse_file_link(attr(m, "href")); link && fold_case(link->name).ends_with(".pdf")) out.emplace_back(link->name, node.value("text", ""));
+        if (const auto link = parse_file_link(attr(m, "href")); link && fold_case(link->name).ends_with(".pdf")) {
+          // "Seite 5" on a link to a highlight is not what the PDF is called
+          const bool to_place = link->fragment.find("selection=") != std::string::npos;
+          out.emplace_back(link->name, to_place ? "" : node.value("text", ""));
+        }
   for (const auto& c : children(node)) collect_pdfs(c, out);
 }
 
