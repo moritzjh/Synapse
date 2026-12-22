@@ -206,6 +206,23 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
   `{{date}}`, `{{time}}` and `{{title}}` are filled in, also with a format as in Obsidian (`{{date:dddd, D MMMM}}`). Cards inside
   templates are never studied. A few examples can be added in the settings
 
+**Second brain** (optional, Settings → Ways of working)
+- Capture a thought or link in seconds with `Alt+N` (`⌃⌥N` on a Mac), the quick switcher or a button on the phone. It lands in an
+  inbox, which you sort one by one with the keyboard: project, area, resource, archive or trash. Synapse suggests a place
+  from notes with similar content, without any AI key
+- Projects have a goal and, if you like, an end date. One page shows active projects, the inbox and your areas; a finished
+  project moves to the archive in one step. Folders you already have can be assigned instead of moved
+- Condense a note step by step: mark the best passages (`==like this==`, as in Obsidian), then the best of those, then write a
+  short summary at the top, and show only the level you need
+
+**AI wiki** (optional, needs an AI)
+- Pick notes, folders and PDFs, and your AI proposes a wiki from them: pages about topics that link to each other, an index,
+  open questions and contradictions, with a link to the source after every statement
+- Before anything is sent you see which sources and how much text go to which provider, and about how many requests it takes.
+  You can stop at any time and continue later
+- Nothing is written until you accept it, page by page or all at once. When sources change, only the pages concerned are
+  offered again, and what you wrote on a page yourself stays. Other AI tools can read the wiki [over MCP](#ai-assistants-mcp)
+
 **Quick switcher**
 - `Ctrl+K` (`⌘K` on a Mac, the magnifying glass on a phone) jumps to any note: type a few letters of the title, or words from the
   text. It also starts a new note, studying, the graph and everything else, all from the keyboard

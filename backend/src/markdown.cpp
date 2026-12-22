@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <cstddef>
 #include <cctype>
 #include <sstream>
 #include <vector>
@@ -494,16 +495,16 @@ struct Builder {
     auto space = [](char c) { return c == ' ' || c == '\t' || c == '\n'; };
     // the character before or after a "==", across nodes; anything but text counts as a letter, the edges as space
     auto beside = [&](At a, int step) {
-      for (auto n = static_cast<ptrdiff_t>(a.node), i = static_cast<ptrdiff_t>(a.pos) + step;;) {
+      for (auto n = static_cast<std::ptrdiff_t>(a.node), i = static_cast<std::ptrdiff_t>(a.pos) + step;;) {
         const json& node = inlines[static_cast<size_t>(n)];
         if (node.value("type", "") == "hardBreak") return ' ';
         if (node.value("type", "") != "text") return 'x';
         const auto& t = node["text"].get_ref<const std::string&>();
-        if (i >= 0 && i < static_cast<ptrdiff_t>(t.size())) return t[static_cast<size_t>(i)];
+        if (i >= 0 && i < static_cast<std::ptrdiff_t>(t.size())) return t[static_cast<size_t>(i)];
         n += step;
-        if (n < 0 || n >= static_cast<ptrdiff_t>(inlines.size())) return ' ';
+        if (n < 0 || n >= static_cast<std::ptrdiff_t>(inlines.size())) return ' ';
         const json& next = inlines[static_cast<size_t>(n)];
-        i = step > 0 || next.value("type", "") != "text" ? 0 : static_cast<ptrdiff_t>(next["text"].get_ref<const std::string&>().size()) - 1;
+        i = step > 0 || next.value("type", "") != "text" ? 0 : static_cast<std::ptrdiff_t>(next["text"].get_ref<const std::string&>().size()) - 1;
       }
     };
     bool any = false;
