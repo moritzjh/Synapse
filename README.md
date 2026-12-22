@@ -354,7 +354,7 @@ and embeddings are verified against the Hugging Face reference implementation.
 - [ ] Sync between devices, directly from one to the other without a server, or through your own server
 - [ ] Offline use on the phone
 - [x] Templates and daily notes, quick switcher, version history and trash, calendar and board views
-- [ ] Publishing a note as a page, canvas
+- [x] Publishing a note as a page, canvas
 - [ ] PDF highlights → cards, OCR for scanned PDFs
 - [x] Ask your notes and PDFs: answers with numbered sources that open the passage (NotebookLM-style)
 - [ ] Second brain mode: inbox, projects / areas / resources / archive, step-by-step summaries
