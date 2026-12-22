@@ -569,6 +569,10 @@ bool SynapseServer::serve_once(bool& restart) {
     json s = settings.get();
     json ai = s.value("ai", json::object());
     if (!ai.is_object()) ai = json::object();
+    json saved = json::array();  // other providers with a key, to change over with one click
+    if (ai.contains("saved") && ai["saved"].is_object())
+      for (const auto& [provider, a] : ai["saved"].items())
+        if (a.is_object() && !str(a, "key").empty()) saved.push_back({{"provider", provider}, {"key_hint", str(a, "key_hint")}});
     auto study = svc.study_options();
     return json{
         {"version", SYNAPSE_VERSION},
@@ -583,7 +587,8 @@ bool SynapseServer::serve_once(bool& restart) {
           {"base_url", str(ai, "base_url")},
           {"model", str(ai, "model")},
           {"has_key", !str(ai, "key").empty()},
-          {"key_hint", str(ai, "key_hint")}}},
+          {"key_hint", str(ai, "key_hint")},
+          {"saved", saved}}},
         {"update",
          {{"install", opts_.install},
           {"platform", kPlatform},
@@ -602,6 +607,7 @@ bool SynapseServer::serve_once(bool& restart) {
       s.erase("vault");
       s.erase("files");
       s["ai"].erase("key_hint");
+      s["ai"].erase("saved");
     }
     return s;
   };
@@ -649,12 +655,31 @@ bool SynapseServer::serve_once(bool& restart) {
         patch["ai"] = nullptr;
       } else {
         if (!ai.is_object()) throw ServiceError(400, "ai must be an object");
-        json next = json::object();
+        json next = json::object(), restored = json::object();
         for (const char* k : {"provider", "base_url", "model", "key"}) {
           if (!ai.contains(k)) continue;
           if (!ai[k].is_string() || ai[k].get<std::string>().size() > 4000)
             throw ServiceError(400, std::string("ai.") + k + " must be a short string");
           next[k] = ai[k];
+        }
+        // Every provider has its own key: changing over puts the current one aside and takes the one saved for the
+        // new provider, never one that belongs to somebody else.
+        json now = settings.get().value("ai", json::object());
+        if (!now.is_object()) now = json::object();
+        if (const std::string from = str(now, "provider"), to = str(next, "provider"); next.contains("provider") && to != from) {
+          json aside = json::object();
+          if (!from.empty() && !str(now, "key").empty()) aside[from] = {{"key", now["key"]}, {"key_hint", str(now, "key_hint")}, {"base_url", str(now, "base_url")}, {"model", str(now, "model")}};
+          const json all = now.value("saved", json::object());
+          const json mine = all.is_object() && !to.empty() && all.contains(to) && all[to].is_object() ? all[to] : json::object();
+          for (const char* k : {"base_url", "model"})
+            if (str(next, k).empty()) next[k] = str(mine, k);
+          if (str(next, "key").find_first_not_of(" \t\r\n") == std::string::npos) {
+            next.erase("key");
+            restored["key"] = str(mine, "key").empty() ? json(nullptr) : mine["key"];
+            restored["key_hint"] = str(mine, "key").empty() ? json(nullptr) : json(str(mine, "key_hint"));
+          }
+          if (!to.empty()) aside[to] = nullptr;
+          restored["saved"] = aside;
         }
         // the key is write-only: a new one replaces the saved one (encrypted), "" keeps it
         if (next.contains("key")) {
@@ -668,6 +693,7 @@ bool SynapseServer::serve_once(bool& restart) {
             next["key_hint"] = key.size() > 8 ? key.substr(key.size() - 4) : "";
           }
         }
+        next.update(restored);
         if (ai.value("clear_key", false)) {
           next["key"] = nullptr;
           next["key_hint"] = nullptr;
@@ -913,8 +939,8 @@ bool SynapseServer::serve_once(bool& restart) {
         std::string l = j.dump(-1, ' ', false, json::error_handler_t::replace) + "\n";
         return sink.write(l.data(), l.size());
       };
-      std::string err = ai::chat(cfg, r, [&](const std::string& text) { return line({{"text", text}}); });
-      line(err.empty() ? json{{"done", true}} : json{{"error", err}});
+      const ai::Problem err = ai::chat(cfg, r, [&](const std::string& text) { return line({{"text", text}}); });
+      line(err.message.empty() ? json{{"done", true}} : json{{"error", err.message}, {"kind", err.kind}});
       sink.done();
       return true;
     });

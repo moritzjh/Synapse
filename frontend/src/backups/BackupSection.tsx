@@ -1,3 +1,4 @@
+import Hint from '../components/Hint'
 import { useEffect, useState } from 'react'
 import { locale, t } from '../i18n'
 
@@ -47,7 +48,7 @@ export default function BackupSection({ onRestart }: { onRestart: () => Promise<
   return (
     <section className="set-section">
       <h2>{t('Sicherungen')}</h2>
-      <p className="muted">{t('Deine Notizen sind Dateien in deinem Ordner. Lernfortschritt, Prüfungen und Chats liegen in einer Datenbank, die Synapse jeden Tag kopiert. Ist sie beschädigt, holt Synapse die letzte Kopie von selbst zurück.')}</p>
+      <Hint short={t('Synapse sichert deinen Lernstand jeden Tag.')} full={[t('Deine Notizen sind Dateien in deinem Ordner. Lernfortschritt, Prüfungen und Chats liegen in einer Datenbank, die Synapse jeden Tag kopiert. Ist sie beschädigt, holt Synapse die letzte Kopie von selbst zurück.'), t('Die Kopien liegen auf diesem Computer. Gegen eine kaputte Festplatte hilft nur eine Kopie an einem anderen Ort.')]} />
       {data && data.items.length > 0 && (
         <ul className="backup-list">
           {data.items.map((b) => (
@@ -63,7 +64,6 @@ export default function BackupSection({ onRestart }: { onRestart: () => Promise<
       <div className="set-row">
         <button className="btn" disabled={busy} onClick={() => void run(async () => setData(await ask<Backups>('', {})))}>{busy ? t('Einen Moment…') : t('Jetzt sichern')}</button>
       </div>
-      <p className="muted small">{t('Die Kopien liegen auf diesem Computer. Gegen eine kaputte Festplatte hilft nur eine Kopie an einem anderen Ort.')}</p>
       {error && <p className="error-text">{error}</p>}
     </section>
   )

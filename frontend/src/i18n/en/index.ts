@@ -12,9 +12,10 @@ import offline from './offline'
 import pdf from './pdf'
 import publish from './publish'
 import security from './security'
+import short from './short'
 import sources from './sources'
 import study from './study'
 import sync from './sync'
 import views from './views'
 
-export const EN: Record<string, string> = { ...app, ...views, ...editor, ...database, ...features, ...access, ...history, ...imports, ...home, ...study, ...sources, ...security, ...pdf, ...brain, ...publish, ...sync, ...offline, ...backups }
+export const EN: Record<string, string> = { ...app, ...views, ...editor, ...database, ...features, ...access, ...history, ...imports, ...home, ...study, ...sources, ...security, ...pdf, ...brain, ...publish, ...sync, ...offline, ...backups, ...short }

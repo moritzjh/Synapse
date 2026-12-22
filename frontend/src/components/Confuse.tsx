@@ -144,7 +144,7 @@ export default function Confuse({ exam, scope, onBack, onOpenNote, onChanged }: 
                   ? t('Dafür wird das Embedding-Modell gebraucht – es ist nicht geladen.')
                   : info.pending > 0
                     ? t('{n} Karten werden noch analysiert. Versuch es gleich noch einmal.', { n: info.pending })
-                    : t('Hier erscheinen Karten, die sich inhaltlich ähneln, aber verschiedene Antworten haben – zum Beispiel Mitose und Meiose. Je mehr Karten du hast, desto mehr Paare findet Synapse.')}
+                    : t('Hier erscheinen Karten, die sich leicht verwechseln lassen.')}
               </p>
               {info.pending > 0 && <button className="reveal-btn" onClick={load}>{t('Erneut versuchen')}</button>}
             </>

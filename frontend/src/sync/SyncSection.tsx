@@ -1,3 +1,4 @@
+import Hint from '../components/Hint'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { accessRequest } from '../auth'
 import { titleOf } from '../api'
@@ -83,9 +84,7 @@ export default function SyncSection({ onOpenNote, onOpenCanvas }: { onOpenNote: 
   return (
     <section className="set-section" aria-labelledby="sync-title">
       <h2 id="sync-title">{t('Synchronisieren')}</h2>
-      <p className="muted">
-        {t('Halte zwei Computer oder deinen eigenen Synapse-Server auf demselben Stand. Jedes Gerät hat alle Notizen und funktioniert auch allein. Was du änderst, wird ausgetauscht, sobald sich beide erreichen.')}
-      </p>
+      <Hint short={t('Hält zwei Computer auf demselben Stand.')} full={t('Halte zwei Computer oder deinen eigenen Synapse-Server auf demselben Stand. Jedes Gerät hat alle Notizen und funktioniert auch allein. Was du änderst, wird ausgetauscht, sobald sich beide erreichen.')} />
       {data.peers.length > 0 && (
         <ul className="sync-list">
           {data.peers.map((p) => <PeerCard key={p.id} peer={p} run={run} onOpenNote={onOpenNote} />)}
@@ -297,7 +296,7 @@ function ConnectCard({ data, onData, onClose }: { data: SyncStatus; onData: (d: 
   }
   return (
     <div className="dev-card sync-card">
-      <p className="small">{t('Auf beiden Geräten muss Synapse laufen. Eins wartet, auf dem anderen gibst du dessen Adresse ein. Bei einem eigenen Server wartet der Server.')}</p>
+      <Hint short={t('Ein Gerät wartet, das andere verbindet sich.')} full={t('Auf beiden Geräten muss Synapse laufen. Eins wartet, auf dem anderen gibst du dessen Adresse ein. Bei einem eigenen Server wartet der Server.')} />
       <div className="sync-choice">
         <div>
           <b>{t('1. Auf dem einen Gerät')}</b>

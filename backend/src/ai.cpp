@@ -3,6 +3,8 @@
 
 #include <curl/curl.h>
 
+#include <algorithm>
+#include <initializer_list>
 #include <map>
 #include <mutex>
 #include <set>
@@ -113,12 +115,31 @@ Config resolved(Config c) {
   return c;
 }
 
-std::string chat(const Config& raw, const Request& r, const std::function<bool(const std::string&)>& on_text) {
+std::string problem_kind(const std::string& provider, long status, const std::string& message) {
+  std::string m = message;
+  for (char& c : m) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
+  auto has = [&](std::initializer_list<const char*> words) {
+    return std::any_of(words.begin(), words.end(), [&](const char* w) { return m.find(w) != std::string::npos; });
+  };
+  // Google says "exceeded your current quota … billing" for its free allowance too, which comes back by itself
+  if (provider == "gemini" && status == 429) return "limit";
+  if (status == 402 || has({"insufficient_quota", "exceeded your current quota", "credit balance", "insufficient credit", "insufficient balance", "insufficient funds",
+                            "requires more credits", "billing_hard_limit", "billing_error"}))
+    return "credit";
+  if (status == 429 || has({"rate limit", "rate_limit", "too many requests"})) return "limit";
+  if (status == 401 || status == 403 || has({"api key not valid", "invalid api key", "invalid_api_key", "incorrect api key"})) return "key";
+  if (status == 413 || has({"context length", "context_length", "maximum context", "prompt is too long", "too many tokens"})) return "long";
+  if (status == 404 || has({"model_not_found", "not a valid model", "invalid model"})) return "model";
+  if (status >= 500 || has({"overloaded"})) return "busy";
+  return "other";
+}
+
+Problem chat(const Config& raw, const Request& r, const std::function<bool(const std::string&)>& on_text) {
   Config c = resolved(raw);
-  if (c.provider.empty()) return "No AI provider is set up.";
-  if (c.model.empty()) return "No model is set.";
-  if (needs_key(c.provider) && c.key.empty()) return "No API key is saved.";
-  if (c.base_url.rfind("https://", 0) != 0 && c.base_url.rfind("http://", 0) != 0) return "The base URL must start with http:// or https://";
+  if (c.provider.empty()) return {"No AI provider is set up.", "other"};
+  if (c.model.empty()) return {"No model is set.", "model"};
+  if (needs_key(c.provider) && c.key.empty()) return {"No API key is saved.", "key"};
+  if (c.base_url.rfind("https://", 0) != 0 && c.base_url.rfind("http://", 0) != 0) return {"The base URL must start with http:// or https://", "other"};
   global_init();
 
   const bool anthropic = c.provider == "anthropic";
@@ -185,7 +206,7 @@ std::string chat(const Config& raw, const Request& r, const std::function<bool(c
   CURL* curl = curl_easy_init();
   if (!curl) {
     curl_slist_free_all(headers);
-    return "Could not start the request.";
+    return {"Could not start the request.", "other"};
   }
   s.curl = curl;
   char err[CURL_ERROR_SIZE] = {0};
@@ -210,15 +231,15 @@ std::string chat(const Config& raw, const Request& r, const std::function<bool(c
   curl_easy_cleanup(curl);
   curl_slist_free_all(headers);
 
-  if (s.cancelled) return "";
+  if (s.cancelled) return {};
   if (rc != CURLE_OK) {
     std::string what = err[0] ? err : curl_easy_strerror(rc);
-    return "No connection to " + c.base_url + " (" + what + ")";
+    return {"No connection to " + c.base_url + " (" + what + ")", "offline"};
   }
-  if (!s.http_ok) return error_message(status, s.error_body);
-  if (!failure.empty()) return failure;
-  if (refused) return "The AI declined this request.";
-  return "";
+  if (!s.http_ok) return {error_message(status, s.error_body), problem_kind(c.provider, status, s.error_body)};
+  if (!failure.empty()) return {failure, problem_kind(c.provider, 0, failure)};
+  if (refused) return {"The AI declined this request.", "declined"};
+  return {};
 }
 
 }  // namespace ai

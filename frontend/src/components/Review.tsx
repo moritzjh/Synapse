@@ -1,3 +1,4 @@
+import AiProblem from '../ai/Problem'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, cardApi, titleOf, type Card, type Exam, type ReviewStats } from '../api'
 import { openPdf, pdfTarget } from '../ask/PdfViewer'
@@ -226,7 +227,7 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
       </div>
 
       {!card ? (
-        <Summary ratings={ratings} noCards={!scope && !exam && stats.total === 0} examName={scope?.name ?? current?.name} onAgain={load} />
+        <Summary ratings={ratings} noCards={!scope && !exam && stats.total === 0} examName={scope?.name ?? current?.name} onAgain={load} onConfuse={offline || !stats.total ? undefined : onConfuse} />
       ) : (
         <div className="stage">
           <div className={`deck ${queue.length > 1 ? 'stacked' : ''}`}>
@@ -361,7 +362,8 @@ function CardBody({ card, revealed, allRevealed, reveal }: { card: Card; reveale
   )
 }
 
-function Summary({ ratings, noCards, examName, onAgain }: { ratings: Rating[]; noCards: boolean; examName?: string; onAgain: () => void }) {
+function Summary({ ratings, noCards, examName, onAgain, onConfuse }: { ratings: Rating[]; noCards: boolean; examName?: string; onAgain: () => void; onConfuse?: () => void }) {
+  const confuse = onConfuse && <button className="link-btn" onClick={onConfuse}>{t('Ähnliche Karten üben')}</button>
   const n = ratings.length
   if (!n) {
     return (
@@ -372,6 +374,7 @@ function Summary({ ratings, noCards, examName, onAgain }: { ratings: Rating[]; n
           {noCards ? t('Karten entstehen direkt beim Schreiben in deinen Notizen:') : t('Neue Karten entstehen direkt beim Schreiben:')} <code>{t('Frage >> Antwort')}</code>, <code>{t('Begriff :: Definition')}</code>,{' '}
           <code>{'{{' + t('Lückenwort') + '}}'}</code>, {t('eine Liste unter')} <code>{t('Frage >>')}</code> {t('oder ein abgedecktes Bild.')}
         </p>
+        {confuse}
       </div>
     )
   }
@@ -409,6 +412,7 @@ function Summary({ ratings, noCards, examName, onAgain }: { ratings: Rating[]; n
         ))}
       </div>
       <button className="reveal-btn" onClick={onAgain}>{t('Nach neuen Karten suchen')}</button>
+      {confuse}
     </div>
   )
 }
@@ -468,7 +472,7 @@ function CardExplain({ card, onOpenNote }: { card: Card; onOpenNote: (id: number
     <div className="fc-explain open">
       {state === 'busy' && !text && <p className="muted ai-thinking">{t('Denkt nach…')}</p>}
       {text && <Markdown text={text} onLink={() => onOpenNote(card.note_id)} />}
-      {state === 'error' && <p className="error-text">{error}</p>}
+      {state === 'error' && <AiProblem message={error} retry={run} />}
     </div>
   )
 }

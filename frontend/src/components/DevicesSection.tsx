@@ -1,3 +1,4 @@
+import Hint from './Hint'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { renderSVG } from 'uqr'
 import { accessRequest, deviceName, formatCode, logout } from '../auth'
@@ -66,7 +67,7 @@ export default function DevicesSection() {
       <h2>{t('Geräte')}</h2>
       <p className="muted">
         {lan.available
-          ? t('Öffne deine Notizen auf dem Handy oder einem zweiten Computer. Alles bleibt auf diesem Computer, er muss dafür eingeschaltet sein und Synapse muss laufen.')
+          ? t('Öffne deine Notizen auf dem Handy. Dieser Computer muss dafür an sein.')
           : t('Diese Geräte dürfen auf deine Notizen zugreifen.')}
       </p>
       {lan.available && (
@@ -85,9 +86,7 @@ export default function DevicesSection() {
               }}
             />
           </label>
-          <p className="muted small">
-            {t('Beide Geräte müssen im selben WLAN sein. Fragt Windows nach der Firewall, erlaube den Zugriff für private Netzwerke. Die Verbindung im WLAN ist nicht verschlüsselt, nutze sie also nur in Netzwerken, denen du vertraust.')}
-          </p>
+          <Hint short={t('Nur im selben WLAN, und nur in einem, dem du vertraust.')} full={t('Beide Geräte müssen im selben WLAN sein. Fragt Windows nach der Firewall, erlaube den Zugriff für private Netzwerke. Die Verbindung im WLAN ist nicht verschlüsselt, nutze sie also nur in Netzwerken, denen du vertraust.')} />
         </>
       )}
       {password.available && <PasswordBox set={password.set} fixed={password.fixed} busy={busy} save={(p) => run(() => accessRequest<AccessData>('/access', 'PUT', { password: p, name: deviceName() }))} />}
@@ -272,7 +271,7 @@ function KeyBox({ onCreated }: { onCreated: () => void }) {
   const [error, setError] = useState<string | null>(null)
   return (
     <div className="dev-key">
-      <p className="muted small">{t('KI-Programme wie Claude Desktop brauchen einen eigenen Schlüssel, um über MCP auf deine Notizen zuzugreifen.')}</p>
+      <p className="muted small">{t('Schlüssel, mit dem KI-Programme deine Notizen lesen.')}</p>
       {token ? (
         <>
           <div className="set-row">

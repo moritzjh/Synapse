@@ -1,3 +1,5 @@
+import Hint from './Hint'
+import AiProblem from '../ai/Problem'
 import { useEffect, useRef, useState } from 'react'
 import { api, explainApi, titleOf, type ExplainOutline, type ExplainResult, type NoteSummary } from '../api'
 import { locale, t } from '../i18n'
@@ -132,9 +134,7 @@ export default function Explain({ note, onOpenNote, onStudy }: Props) {
       <div className="page explain">
         <p className="explain-kicker">{t('Erklär-Modus')}</p>
         <h1 className="page-title">{title}</h1>
-        <p className="page-sub">
-          {t('Schreibe auf, was du darüber weißt – so, als würdest du es jemandem erklären. Die Notiz bleibt verdeckt. Danach siehst du, welche Abschnitte du erklärt hast und welche fehlen.')}
-        </p>
+        <Hint short={t('Erkläre es aus dem Kopf. Danach siehst du, was fehlt.')} full={t('Schreibe auf, was du darüber weißt – so, als würdest du es jemandem erklären. Die Notiz bleibt verdeckt. Danach siehst du, welche Abschnitte du erklärt hast und welche fehlen.')} />
         {outline && outline.passages === 0 ? (
           <p className="explain-note">{t('Diese Notiz enthält noch keinen Text zum Erklären.')}</p>
         ) : (
@@ -204,7 +204,7 @@ function AiFeedbackInner({ noteId, title, text }: { noteId: number; title: strin
       )}
       {busy && !answer && <p className="muted">{t('Denkt nach…')}</p>}
       {answer && <Markdown text={answer} />}
-      {error && <p className="error-text">{error}</p>}
+      {error && <AiProblem message={error} />}
     </div>
   )
 }

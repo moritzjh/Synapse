@@ -30,8 +30,20 @@ struct Request {
   int max_tokens = 4096;
 };
 
+// What went wrong. `kind` lets the app say it in plain words and offer a way out:
+//   credit  nothing left on the account       limit  too many requests for now
+//   key     missing, wrong or not allowed     model  the provider does not have it
+//   busy    the provider has a problem        long   more text than the model takes
+//   offline no connection                     declined | other
+struct Problem {
+  std::string message;  // empty = everything went well
+  std::string kind;
+};
+
+// Kind for an error answer (status 0: reported inside of the stream).
+std::string problem_kind(const std::string& provider, long status, const std::string& message);
+
 // Streams the answer: on_text gets each new piece and returns false to stop.
-// Returns "" on success, otherwise a message for the user.
-std::string chat(const Config& c, const Request& r, const std::function<bool(const std::string&)>& on_text);
+Problem chat(const Config& c, const Request& r, const std::function<bool(const std::string&)>& on_text);
 
 }  // namespace ai

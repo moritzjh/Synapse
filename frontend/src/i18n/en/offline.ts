@@ -37,7 +37,6 @@ export default {
   'Karten: {cards} · Notizen: {notes} · Bilder: {images} · Stand: {when}': 'Cards: {cards} · Notes: {notes} · Pictures: {images} · As of: {when}',
   'Lege Synapse auf den Home-Bildschirm. Dann öffnet es sich auch, wenn der Computer nicht erreichbar ist.': 'Add Synapse to the home screen. Then it also opens when the computer cannot be reached.',
   'Über http geht das nur, solange Synapse geöffnet bleibt. Damit es sich ohne Verbindung auch öffnen lässt, brauchst du eine Adresse mit https, zum Beispiel über Tailscale.': 'Over http this only works while Synapse stays open. To open it without a connection you need an address with https, for example through Tailscale.',
-  'Wer dieses Gerät entsperren kann, kann die Kopie lesen. Beim Abmelden wird sie gelöscht.': 'Whoever can unlock this device can read the copy. It is deleted when you sign out.',
   'Kopie löschen und ausschalten': 'Delete the copy and turn this off',
   'Das hat nicht geklappt. Ist Synapse erreichbar, und erlaubt der Browser das Speichern?': 'That did not work. Can Synapse be reached, and does the browser allow storage?',
 } as Record<string, string>

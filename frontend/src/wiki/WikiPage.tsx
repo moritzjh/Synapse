@@ -1,3 +1,4 @@
+import AiProblem from '../ai/Problem'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Tree } from '../api'
 import { PROVIDERS, resolved, useAi } from '../ai/client'
@@ -227,7 +228,7 @@ function WikiDetail({ id, tree, onBack, onOpenNote, onSettings, onChanged }: Pro
         ) : run && run.phase !== 'review' ? (
           <section className="wiki-box">
             <b>{t('Angehalten')}</b>
-            {mine?.error && <p className="error-text" role="alert">{mine.error}</p>}
+            {mine?.error && <AiProblem message={mine.error} />}
             <p>{run.phase === 'read' ? t('Noch zu lesen: {n}', { n: sourcesLabel(run.queue.length) }) : t('Noch zu schreiben: {n}', { n: pagesLabel(run.write.length) })}. {t('Was fertig ist, bleibt gespeichert.')}</p>
             {ai && <p>{t('Beim Fortsetzen geht weiterer Text an {provider}.', { provider: local ? `${provider} (${t('auf diesem Computer')})` : `${provider} (${host})` })}{run.used >= run.limit && ' ' + t('Es können bis zu {n} weitere Anfragen werden.', { n: Math.max(5, Math.ceil(run.limit / 2)) })}</p>}
             <div className="set-row">
@@ -275,7 +276,7 @@ function WikiDetail({ id, tree, onBack, onOpenNote, onSettings, onChanged }: Pro
                   <summary>{t('Welche Quellen?')}</summary>
                   <ul>{plan.read.map((s) => <li key={s.key}><Icon name={s.kind === 'pdf' ? 'text' : 'note'} /> <span>{s.title || t('Ohne Titel')}</span> <small>{t('{n} Zeichen', { n: number(s.chars) })}</small></li>)}</ul>
                 </details>
-                <p>{t('Zuerst liest die KI diesen Text, dann schreibt sie aus dem, was sie sich notiert hat, die Seiten. Du siehst sie als Vorschläge; bis du sie annimmst, ändert sich an deinen Notizen nichts.')}</p>
+                <p>{t('Die KI macht Vorschläge. Geschrieben wird nur, was du annimmst.')}</p>
                 <div className="set-row">
                   <button className="btn primary" autoFocus onClick={() => begin(newRun(wiki, plan))}>{t('Senden und Vorschläge machen')}</button>
                   <button className="btn ghost" onClick={() => setConfirming(false)}>{t('Abbrechen')}</button>

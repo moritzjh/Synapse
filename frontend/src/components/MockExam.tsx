@@ -64,7 +64,7 @@ export default function MockExam({ examId, exam, notes, onBack, onOpenNote, onSt
         <h1 className="page-title">{t('Probeprüfung')}</h1>
         <p className="page-sub">
           {exam && <><b>{exam.name}</b>{' · '}</>}
-          {t('Fragen aus allen Notizen dieser Prüfung, Unsicheres kommt häufiger dran. Die Lösungen siehst du erst am Ende.')}
+          {t('Die Lösungen siehst du erst am Ende.')}
         </p>
         {error && (
           <p className="error-text">

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { examApi, titleOf, type Exam, type ExamInput, type NoteSummary } from '../api'
 import { Icon } from './Icons'
+import MoreMenu from './MoreMenu'
 import { locale, t } from '../i18n'
 
 interface Props {
@@ -29,13 +30,9 @@ export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Prop
 
   return (
     <div className="scroll">
-      <div className="page wide">
+      <div className="page wide exam-page">
         <h1 className="page-title">{t('Prüfungen')}</h1>
-        <p className="page-sub">
-          {t(
-            'Gib an, wann du welche Notizen können musst. Neue Karten werden so verteilt, dass du rechtzeitig fertig bist, und alles Wackelige kommt kurz vor dem Termin noch einmal dran.',
-          )}
-        </p>
+        <p className="page-sub">{t('Synapse verteilt die Karten so, dass du rechtzeitig fertig bist.')}</p>
 
         {editing ? (
           <ExamForm
@@ -67,28 +64,25 @@ export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Prop
                 <div className="exam-actions">
                   <button className="btn primary" onClick={() => onStudy(e.id)} disabled={!p.cards}>{t('Lernen')}</button>
                   <button className="btn" onClick={() => onTest(e.id)} title={t('Test auf Zeit über alle Notizen dieser Prüfung')}>{t('Probeprüfung')}</button>
-                  <button className="icon-btn" title={t('Bearbeiten')} onClick={() => setEditing(e)}><Icon name="edit" /></button>
-                  <button
-                    className="icon-btn"
-                    title={t('Löschen')}
-                    onClick={async () => {
-                      if (!confirm(t('Prüfung „{name}“ löschen?', { name: e.name }))) return
-                      await examApi.remove(e.id)
-                      onChanged()
-                    }}
-                  >
-                    <Icon name="trash" />
-                  </button>
+                  <MoreMenu items={[
+                    { icon: 'edit', label: t('Bearbeiten'), run: () => setEditing(e) },
+                    {
+                      icon: 'trash', label: t('Löschen'), danger: true, run: async () => {
+                        if (!confirm(t('Prüfung „{name}“ löschen?', { name: e.name }))) return
+                        await examApi.remove(e.id)
+                        onChanged()
+                      },
+                    },
+                  ]} />
                 </div>
                 <div className="bar" title={t('{mastered} sicher, {learned} angefangen, {new} neu', { mastered: p.mastered, learned, new: p.new })}>
                   <div className="m" style={{ width: `${(p.mastered / Math.max(1, p.cards)) * 100}%` }} />
                   <div className="l" style={{ width: `${(learned / Math.max(1, p.cards)) * 100}%` }} />
                 </div>
                 <div className="exam-stats">
-                  <span><b>{Math.round(p.predicted_retention * 100)}%</b> {t('erwartete Erinnerung am Prüfungstag')}</span>
                   <span><b>{p.mastered}</b>/ {p.cards} {t('sicher')}</span>
-                  {days >= 0 && <span><b>{p.new_today}</b> {t('neue heute')}</span>}
-                  <span><b>{p.due}</b> {t('fällig')}</span>
+                  <span title={t('erwartete Erinnerung am Prüfungstag')}><b>{Math.round(p.predicted_retention * 100)}%</b> {t('am Prüfungstag')}</span>
+                  {days >= 0 && p.due + p.new_today > 0 && <span><b>{p.due + p.new_today}</b> {t('heute dran')}</span>}
                 </div>
                 <div className="exam-notes">{e.notes.map((n) => titleOf(n.title)).join(' · ') || t('Keine Notizen ausgewählt')}</div>
               </div>

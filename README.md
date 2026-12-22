@@ -291,7 +291,7 @@ To change the page, save it again and upload the new files the same way.
 - Drawn like a map: one softly shaded region per folder or per topic (found by content, whatever folder a note is in), labels beside the notes, local graph around a note, filters, groups, time-lapse
 - **Knowledge view:** switch the colours from folders to *how well you know each note right now* (solid, fading, nearly forgotten, not studied yet), computed from your review history. One click studies the weakest note
 - **Time travel:** drag a slider to see that map on any day up to a year ahead, for example on exam day, either if you stop studying or with 15 or 30 minutes a day
-- **Semantic edges:** a local embedding model ([multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small), 100+ languages) connects similar notes, with no API key and nothing leaving your machine. A more accurate model ([paraphrase-multilingual-mpnet-base-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-mpnet-base-v2), 296 MB) can be downloaded in Settings → Linking notes; it separates topics much better, also for code-heavy notes (comparison: `scripts/model-eval`)
+- **Semantic edges:** a local embedding model ([multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small), 100+ languages) connects similar notes, with no API key and nothing leaving your machine. A more accurate model ([paraphrase-multilingual-mpnet-base-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-mpnet-base-v2), 296 MB) can be downloaded in Settings → Linking notes; it finds about twice as many related notes with as few wrong ones (comparison: `scripts/model-eval/tune.py`). Notes are compared without what all of them have in common, such as their language
 - "Similar notes" next to every note and search by meaning
 
 **Yours**
@@ -402,6 +402,8 @@ and embeddings are verified against the Hugging Face reference implementation.
 - [x] Password login for server installs
 - [x] Security to the standard of an app that is already public: strict browser rules (CSP), automatic checks of the code and of all
   libraries, a way to report vulnerabilities, a review before every release
+- [x] Phone: bar at the bottom, one thing per page, rarely used buttons behind "⋯"
+- [x] AI: plain words and a way out when the credit is used up, a key for each provider, change over with one click
 - [ ] Encrypted connection between phone and computer at home without extra software
 - [ ] Several users on one server, each with their own notes
 - [x] Sync between devices, end-to-end encrypted, directly from one to the other without a server, or through your own server

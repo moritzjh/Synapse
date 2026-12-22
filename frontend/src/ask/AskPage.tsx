@@ -1,6 +1,7 @@
+import AiProblem from '../ai/Problem'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Tree } from '../api'
-import { chat, PROVIDERS, resolved, useAi } from '../ai/client'
+import { chat, PROVIDERS, resolved, useAi, kindOf } from '../ai/client'
 import Markdown from '../ai/Markdown'
 import { Icon } from '../components/Icons'
 import { locale, t } from '../i18n'
@@ -51,6 +52,8 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState<'search' | 'answer' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [unanswered, setUnanswered] = useState<{ history: AskMessage[]; question: string } | null>(null)
+  const [again, setAgain] = useState(false)
   const [sources, setSources] = useState<Sources | null>(null)
   const [reading, setReading] = useState<Record<string, string>>({})
   const [picking, setPicking] = useState(false)
@@ -164,6 +167,10 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
     } catch (e) {
       // what has arrived so far is worth keeping
       if (text.trim()) await finish([...asked, { role: 'assistant', content: text, passages, ai: true, stopped: true }])
+      else if (kindOf((e as Error).message) && kindOf((e as Error).message) !== 'declined') {
+        showPassages(history, question, passages) // the places found help without the AI, too
+        setUnanswered({ history, question })
+      }
       else {
         setMessages(history)
         setInput(question)
@@ -180,13 +187,14 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
     void finish([...history, { role: 'user', content: question }, { role: 'assistant', content: '', passages: good.length ? good : passages.slice(0, 3) }])
   }
 
-  const send = async () => {
-    const question = input.trim().slice(0, 4000)
+  const send = async (earlier?: { history: AskMessage[]; question: string }) => {
+    const question = (earlier?.question ?? input).trim().slice(0, 4000)
     if (!question || busy || review) return
-    const history = messages
+    const history = earlier?.history ?? messages
     const previous = [...history].reverse()
-    setInput('')
+    if (!earlier) setInput('')
     setError(null)
+    setUnanswered(null)
     setBusy('search')
     stick.current = true
     setMessages([...history, { role: 'user', content: question }])
@@ -211,6 +219,14 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
     }
   }
 
+  // The same question once more, after the page knows which AI is used now: a new one needs consent of its own.
+  useEffect(() => {
+    if (!again || !unanswered) return
+    setAgain(false)
+    void send(unanswered)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [again])
+
   const agree = () => {
     if (!review) return
     setConsent(destination)
@@ -228,6 +244,7 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
     setMessages([])
     setReview(null)
     setError(null)
+    setUnanswered(null)
     setChats(null)
     setBusy(null)
     field.current?.focus()
@@ -286,7 +303,7 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
               <p>
                 {ai
                   ? t('Die Antwort stützt sich nur auf deine Unterlagen und nennt zu jeder Aussage die Stelle, an der sie steht.')
-                  : t('Synapse zeigt dir die Stellen, an denen die Antwort am ehesten steht. Das passiert nur auf deinem Computer.')}
+                  : t('Synapse zeigt dir die passenden Stellen.')}
               </p>
               {ai ? (
                 <p className="ask-privacy">
@@ -356,10 +373,7 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
       >
         <div className="ask-col">
           {error && (
-            <p className="ask-error" role="alert">
-              {error}
-              <button type="button" className="icon-btn" aria-label={t('Ausblenden')} onClick={() => setError(null)}><Icon name="x" /></button>
-            </p>
+            <AiProblem message={error} onClose={() => setError(null)} retry={unanswered ? () => setAgain(true) : undefined} />
           )}
           <div className="ask-box">
             <textarea

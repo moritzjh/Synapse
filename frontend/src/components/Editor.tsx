@@ -3,6 +3,8 @@ import { api, cardApi, extractWikilinks, semanticApi, titleOf, type Card, type E
 import RichEditor, { toDoc, type Doc } from '../editor/RichEditor'
 import { Icon } from './Icons'
 import AddCard from './AddCard'
+import MoreMenu from './MoreMenu'
+import AiProblem from '../ai/Problem'
 import Crumbs from './Crumbs'
 import DayNav from './DayNav'
 import { isDay } from './daily'
@@ -43,6 +45,8 @@ interface Props {
   /** Opened from a citation: the passage to show. */
   jump?: Jump
   onBackToAsk: () => void
+  /** on a phone, where the top of the note is the only bar */
+  onBack?: () => void
 }
 
 const SAVE_DELAY_MS = 500
@@ -343,14 +347,20 @@ export default function NotePage(props: Props) {
             <Icon name="back" /> <span>{t('Zur Unterhaltung')}</span>
           </button>
         )}
-        <Crumbs
-          folder={folder}
-          tree={props.tree}
-          onFolder={(p) => flush().then(() => props.onOpenFolder(p))}
-          onNote={(id) => flush().then(() => onOpenNote(id))}
-        />
+        {props.onBack ? (
+          <>
+            {!jump && <button className="icon-btn" aria-label={t('Zurück')} onClick={() => flush().then(props.onBack)}><Icon name="back" /></button>}
+            <span className="spacer" />
+          </>
+        ) : (
+          <Crumbs
+            folder={folder}
+            tree={props.tree}
+            onFolder={(p) => flush().then(() => props.onOpenFolder(p))}
+            onNote={(id) => flush().then(() => onOpenNote(id))}
+          />
+        )}
         {aiWorking && <span className="save-state ai-working">✦ {t('KI schreibt…')}</span>}
-        {aiError && <button className="save-state error-text" title={t('Ausblenden')} onClick={() => setAiError(null)}>{aiError}</button>}
         <span className="save-state">{status === 'saved' ? '' : status === 'saving' ? t('Speichert…') : status === 'error' ? t('Nicht gespeichert – neuer Versuch…') : t('Bearbeitet')}</span>
         {editorObj && source === null && !inTemplates && level === 'all' && <AddCard editor={editorObj} />}
         {cards.length > 0 && self?.path && (
@@ -358,37 +368,28 @@ export default function NotePage(props: Props) {
             <Icon name="cards" /> {t('Lernen')}
           </button>
         )}
-        {text.trim().length > 40 && (
-          <button className="study-chip" title={t('Notiz verdecken und aus dem Kopf erklären')} onClick={() => flush().then(() => props.onExplain())}>
-            <Icon name="edit" /> <span className="wide">{t('Erklären')}</span>
-          </button>
-        )}
         {ai && source === null && (
           <button className={`study-chip ai-chip ${aiOpen ? 'on' : ''}`} title={t('KI-Chat zu dieser Notiz: fragen, erklären lassen, ändern lassen')} onClick={() => setAiOpen((o) => !o)}>
             <Icon name="spark" /> {t('KI')}
           </button>
         )}
-        <button className="icon-btn" title={t('Verlauf')} onClick={openHistory}>
-          <Icon name="history" />
-        </button>
-        <button className="icon-btn" title={t('Veröffentlichen')} onClick={() => flush().then(() => setPublishing(true))}>
-          <Icon name="share" />
-        </button>
-        <button className={`icon-btn ${source !== null ? 'on' : ''}`} title={t('Markdown-Quelltext')} onClick={toggleSource}>
-          <Icon name="code" />
-        </button>
-        <button className="icon-btn" title={t('Lokaler Graph')} onClick={props.onLocalGraph}>
-          <Icon name="graph" />
-        </button>
-        <button className="icon-btn" title={t('Notiz löschen')} onClick={() => {
-          if (!confirm(t('„{title}“ löschen?', { title: titleOf(title) }))) return
-          clearTimeout(timer.current)
-          pending.current = null // nothing left to save
-          onDelete(noteId)
-        }}>
-          <Icon name="trash" />
-        </button>
+        <MoreMenu items={[
+          text.trim().length > 40 && { icon: 'edit', label: t('Erklären'), title: t('Notiz verdecken und aus dem Kopf erklären'), run: () => flush().then(() => props.onExplain()) },
+          { icon: 'graph', label: t('Lokaler Graph'), run: props.onLocalGraph },
+          { icon: 'share', label: t('Veröffentlichen'), run: () => flush().then(() => setPublishing(true)) },
+          { icon: 'history', label: t('Verlauf'), run: openHistory },
+          { icon: 'code', label: t('Markdown-Quelltext'), on: source !== null, run: toggleSource },
+          {
+            icon: 'trash', label: t('Notiz löschen'), danger: true, run: () => {
+              if (!confirm(t('„{title}“ löschen?', { title: titleOf(title) }))) return
+              clearTimeout(timer.current)
+              pending.current = null // nothing left to save
+              onDelete(noteId)
+            },
+          },
+        ]} />
       </div>
+      {aiError && <div className="note-ai-error"><AiProblem message={aiError} onClose={() => setAiError(null)} /></div>}
       {publishing && <PublishDialog noteId={noteId} notes={notes} onClose={() => setPublishing(false)} />}
       {history && (
         <History

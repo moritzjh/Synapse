@@ -296,7 +296,7 @@ function Paste({ onCards }: { onCards: (plan: Plan) => void }) {
   const { rows } = useMemo(() => parseCards(text, separator), [text, separator])
   return (
     <div className="import-paste">
-      <p className="muted">{t('Eine Karte pro Zeile, zuerst die Frage, dann die Antwort. Aus Quizlet oder einer Tabelle kopiert passt es so, wie es ist.')}</p>
+      <p className="muted">{t('Eine Karte pro Zeile: erst die Frage, dann die Antwort.')}</p>
       <textarea className="text-input" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('Zelle – kleinste Einheit des Lebens\nMitose – Teilung des Zellkerns')} autoFocus />
       <div className="import-options">
         <label className="field">

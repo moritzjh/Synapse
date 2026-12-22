@@ -1,3 +1,4 @@
+import Hint from './Hint'
 import { useEffect, useState } from 'react'
 import OcrSection from '../ocr/OcrSection'
 import ModelSection from './ModelSection'
@@ -16,7 +17,8 @@ import BackupSection from '../backups/BackupSection'
 import { lang, setLang, t } from '../i18n'
 import { checkForUpdate, type Release, type UpdateInfo } from '../update'
 import { UpdateActions } from './UpdateBanner'
-import { chat, isReady, PROVIDERS, setAiConfig, type AiConfig, type Provider } from '../ai/client'
+import { chat, isReady, PROVIDERS, setAiConfig, type AiConfig, type Provider, kindOf } from '../ai/client'
+import AiProblem from '../ai/Problem'
 
 interface SettingsData {
   version: string
@@ -58,7 +60,7 @@ export type SettingsTab = 'general' | 'learn' | 'devices' | 'ai'
 
 const TABS: [SettingsTab, string][] = [['general', 'Allgemein'], ['learn', 'Lernen und Notizen'], ['devices', 'Geräte'], ['ai', 'KI und Suche']]
 
-export default function Settings({ tab: first, tree, onChanged, onImport, onOpenNote, onOpenCanvas }: { tab?: SettingsTab; tree: Tree; onChanged: () => void; onImport: () => void; onOpenNote: (id: number) => void; onOpenCanvas: (path: string) => void }) {
+export default function Settings({ tab: first, phone, onTab, tree, onChanged, onImport, onOpenNote, onOpenCanvas }: { tab?: SettingsTab; phone: boolean; onTab: (tab: SettingsTab) => void; tree: Tree; onChanged: () => void; onImport: () => void; onOpenNote: (id: number) => void; onOpenCanvas: (path: string) => void }) {
   const [data, setData] = useState<SettingsData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [manage, setManage] = useState(false)
@@ -80,15 +82,28 @@ export default function Settings({ tab: first, tree, onChanged, onImport, onOpen
   const wanted = picked ?? (attention ? 'devices' : 'general')
   const tab = tabs.some(([id]) => id === wanted) ? wanted : 'general'
 
+  if (phone && !picked)
+    return (
+      <div className="scroll">
+        <div className="page settings-page">
+          <ul className="set-index">
+            {tabs.map(([id, name]) => (
+              <li key={id}><button onClick={() => onTab(id)}>{t(name)}{id === 'devices' && attention && <span className="nav-dot" />}<Icon name="chevron" /></button></li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    )
+
   return (
     <div className="scroll">
       <div className="page settings-page">
-        <h1>{t('Einstellungen')}</h1>
-        <div className="set-tabs" role="tablist" aria-label={t('Einstellungen')}>
+        <h1>{phone ? t(tabs.find(([id]) => id === tab)![1]) : t('Einstellungen')}</h1>
+        {!phone && <div className="set-tabs" role="tablist" aria-label={t('Einstellungen')}>
           {tabs.map(([id, name]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{t(name)}</button>
           ))}
-        </div>
+        </div>}
         {tab === 'general' && <>
         {data.remote ? <RemoteSection /> : <VaultSection data={data} />}
         <OfflineSection />
@@ -106,20 +121,20 @@ export default function Settings({ tab: first, tree, onChanged, onImport, onOpen
         <MenuSection />
         <section className="set-section">
           <h2>{t('Importieren')}</h2>
-          <p className="muted">{t('Notizen und Karten aus Anki, Quizlet, Notion, Obsidian, RemNote, Word, Excel oder PDFs übernehmen.')}</p>
+          <p className="muted">{t('Aus Anki, Quizlet, Notion, Obsidian, Word und mehr.')}</p>
           <button className="btn" onClick={onImport}><Icon name="import" /> {t('Import öffnen')}</button>
         </section>
         {!data.remote && <UpdatesSection data={data} onSaved={setData} />}
         <section className="set-section set-info">
           <h2>{t('Über')}</h2>
-          <dl>
-            <dt>{t('Version')}</dt><dd>Synapse {data.version}{data.desktop ? ' · Desktop' : ''}</dd>
+          <p className="muted">Synapse {data.version}{data.desktop ? ' · Desktop' : ''}</p>
+          <details><summary>{t('Technische Angaben')}</summary><dl>
             <dt>{t('Lokales Modell')}</dt><dd>{data.semantic.enabled ? data.semantic.model : t('keins (semantische Links aus)')}</dd>
             {data.files && <>
               <dt>{t('Datenbank')}</dt><dd className="mono">{data.files.database}</dd>
               <dt>{t('Einstellungsdatei')}</dt><dd className="mono">{data.files.settings}</dd>
             </>}
-          </dl>
+          </dl></details>
         </section>
         </>}
         {tab === 'learn' && <>
@@ -138,7 +153,7 @@ export default function Settings({ tab: first, tree, onChanged, onImport, onOpen
         <OcrSection />
         <section className="set-section">
           <h2>{t('Für KI-Apps (MCP)')}</h2>
-          <p className="muted">{t('Claude Desktop, Cursor & Co. können über MCP deine Notizen lesen und Karten anlegen:')}</p>
+          <p className="muted">{t('Mit dieser Adresse können Claude & Co. deine Notizen lesen:')}</p>
           <code className="set-code">{`${location.origin}/mcp`}</code>
         </section>
         </>}
@@ -152,7 +167,7 @@ function RemoteSection() {
   return (
     <section className="set-section">
       <h2>{t('Verbunden mit deinem Computer')}</h2>
-      <p className="muted">{t('Deine Notizen liegen auf dem Computer, auf dem Synapse läuft. Notizordner, KI, Updates und Geräte stellst du dort ein.')}</p>
+      <p className="muted">{t('Notizordner, KI und Geräte stellst du am Computer ein.')}</p>
       <button className="btn" onClick={() => logout().catch((e) => setError((e as Error).message))}>{t('Dieses Gerät abmelden')}</button>
       {error && <p className="error-text">{error}</p>}
     </section>
@@ -166,7 +181,7 @@ function MenuSection() {
   return (
     <section className="set-section">
       <h2>{t('Menü')}</h2>
-      <p className="muted">{t('Prüfungen, Notizen fragen und Graph erscheinen links, sobald du genug Notizen dafür hast.')}</p>
+      <p className="muted">{t('Weitere Bereiche erscheinen, sobald du genug Notizen hast.')}</p>
       <button className="btn" onClick={showAllAreas}>{t('Jetzt schon alles zeigen')}</button>
     </section>
   )
@@ -195,9 +210,7 @@ function VaultSection({ data }: { data: SettingsData }) {
   return (
     <section className="set-section">
       <h2>{t('Notizordner')}</h2>
-      <p className="muted">
-        {t('Hier liegen deine Notizen als normale Dateien (Markdown). Der Lernstand liegt im Unterordner .synapse. Wenn du den ganzen Ordner kopierst, hast du alles. Liegt er in Syncthing, iCloud oder OneDrive, öffne Synapse immer nur auf einem Gerät gleichzeitig und warte, bis alles übertragen ist, sonst kann der Lernstand beschädigt werden.')}
-      </p>
+      <Hint short={t('Hier liegen alle deine Notizen.')} full={t('Hier liegen deine Notizen als normale Dateien (Markdown). Der Lernstand liegt im Unterordner .synapse. Wenn du den ganzen Ordner kopierst, hast du alles. Liegt er in Syncthing, iCloud oder OneDrive, öffne Synapse immer nur auf einem Gerät gleichzeitig und warte, bis alles übertragen ist, sonst kann der Lernstand beschädigt werden.')} />
       <div className="set-row">
         <code className="set-code grow">{data.vault.path}</code>
         {!data.vault.locked && !editing && <button className="btn" onClick={() => setEditing(true)}>{t('Wechseln…')}</button>}
@@ -291,8 +304,9 @@ function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Setting
   const [state, setState] = useState<{ kind: 'idle' | 'saved' | 'testing' | 'ok' | 'error'; msg?: string }>({ kind: 'idle' })
   const info = cfg.provider ? PROVIDERS[cfg.provider] : null
   const providerChanged = cfg.provider !== data.ai.provider
-  // a key belongs to its provider: switching providers without a new key drops the old one
-  const hasKey = data.ai.has_key && !providerChanged
+  // a key belongs to its provider; the one of another provider is kept until its turn comes again
+  const kept = data.ai.saved?.find((s) => s.provider === cfg.provider)
+  const hasKey = providerChanged ? !!kept : data.ai.has_key
   const dirty = providerChanged || cfg.model !== data.ai.model || cfg.base_url !== data.ai.base_url || !!newKey.trim()
   const ready = isReady({ ...cfg, has_key: hasKey || !!newKey.trim(), key_hint: '' })
 
@@ -307,7 +321,7 @@ function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Setting
     setNewKey('')
     return res
   }
-  const saveAll = () => persist({ ...cfg, key: newKey, ...(providerChanged && !newKey.trim() ? { clear_key: true } : {}) })
+  const saveAll = () => persist({ ...cfg, key: newKey })
   const test = async () => {
     setState({ kind: 'testing' })
     try {
@@ -322,9 +336,7 @@ function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Setting
   return (
     <section className="set-section">
       <h2>{t('KI-Assistent')} <span className="opt-tag">{t('optional')}</span></h2>
-      <p className="muted">
-        {t('Mit eigenem API-Schlüssel hilft eine KI direkt beim Lernen: Antworten für Karteikarten vorschlagen, Karten und markierten Text erklären, Fragen zur Notiz beantworten und die Notiz auf Wunsch überarbeiten. Ohne Schlüssel bleibt alles lokal und es gibt keine KI-Knöpfe.')}
-      </p>
+      <Hint short={t('Eine KI hilft beim Lernen, mit deinem eigenen Schlüssel.')} full={[t('Mit eigenem API-Schlüssel hilft eine KI direkt beim Lernen: Antworten für Karteikarten vorschlagen, Karten und markierten Text erklären, Fragen zur Notiz beantworten und die Notiz auf Wunsch überarbeiten. Ohne Schlüssel bleibt alles lokal und es gibt keine KI-Knöpfe.'), t('Anfragen gehen über Synapse direkt zum gewählten Anbieter, mit dem Text, um den es gerade geht (die Notiz oder Karte). Sonst wird nichts gesendet.')]} />
       <div className="set-grid">
         <label className="field">
           {t('Anbieter')}
@@ -351,10 +363,10 @@ function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Setting
                 value={newKey}
                 autoComplete="new-password"
                 spellCheck={false}
-                placeholder={hasKey ? t('Gespeichert (endet auf {hint}) – zum Ersetzen neuen einfügen', { hint: data.ai.key_hint || '••••' }) : info.needsKey ? t('Schlüssel einfügen') : t('falls nötig')}
+                placeholder={hasKey ? t('Gespeichert (endet auf {hint}) – zum Ersetzen neuen einfügen', { hint: (providerChanged ? kept?.key_hint : data.ai.key_hint) || '••••' }) : info.needsKey ? t('Schlüssel einfügen') : t('falls nötig')}
                 onChange={(e) => { setNewKey(e.target.value); setState({ kind: 'idle' }) }}
               />
-              {hasKey && (
+              {hasKey && !providerChanged && (
                 <button className="btn ghost" type="button" onClick={() => persist({ clear_key: true }).then(() => setState({ kind: 'saved' }))}>{t('Entfernen')}</button>
               )}
             </span>
@@ -389,10 +401,10 @@ function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Setting
         <span className={`set-state ${state.kind}`}>
           {state.kind === 'saved' && t('Gespeichert')}
           {state.kind === 'ok' && `✓ ${t('Verbunden')}${state.msg ? ` – „${state.msg}“` : ''}`}
-          {state.kind === 'error' && state.msg}
+          {state.kind === 'error' && !kindOf(state.msg ?? '') && state.msg}
         </span>
       </div>
-      <p className="muted small">{t('Anfragen gehen über Synapse direkt zum gewählten Anbieter, mit dem Text, um den es gerade geht (die Notiz oder Karte). Sonst wird nichts gesendet.')}</p>
+      {state.kind === 'error' && kindOf(state.msg ?? '') && <AiProblem message={state.msg!} retry={test} here />}
     </section>
   )
 }
@@ -413,7 +425,7 @@ function StudySection({ data, onSaved }: { data: SettingsData; onSaved: (d: Sett
         <label className="field">
           {t('Ziel-Erinnerungsquote: {n} %', { n: retention })}
           <input type="range" min={80} max={97} value={retention} onChange={(e) => { setRetention(Number(e.target.value)); setSaved(false) }} />
-          <span className="muted small">{t('Höher = öfter wiederholen, sicherer behalten. 90 % ist ein guter Standard.')}</span>
+          <span className="muted small">{t('90 % passt für die meisten.')}</span>
         </label>
       </div>
       <div className="set-row">
@@ -460,7 +472,7 @@ function UpdatesSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Se
         />
         {t('Automatisch nach Updates suchen')}
       </label>
-      <p className="muted small">{t('Fragt beim Start und alle sechs Stunden bei GitHub nach, ob es eine neue Version gibt. Dabei werden keine Notizen oder Daten übertragen.')}</p>
+      <Hint short={t('Deine Notizen werden dabei nicht übertragen.')} full={t('Fragt beim Start und alle sechs Stunden bei GitHub nach, ob es eine neue Version gibt. Dabei werden keine Notizen oder Daten übertragen.')} />
       <div className="set-row">
         <button
           className="btn"

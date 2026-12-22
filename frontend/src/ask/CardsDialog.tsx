@@ -1,3 +1,4 @@
+import AiProblem from '../ai/Problem'
 import { useEffect, useRef, useState } from 'react'
 import { api, titleOf, type Tree } from '../api'
 import { chat } from '../ai/client'
@@ -92,7 +93,7 @@ export default function CardsDialog({ question, answer, passages, cited, tree, o
             {notes.map((n) => <option key={n.id} value={n.id}>{titleOf(n.title)}</option>)}
           </select>
         </label>
-        {error && <p className="error-text">{error}</p>}
+        {error && <AiProblem message={error} />}
         <footer>
           <button className="btn" onClick={onClose}>{t('Abbrechen')}</button>
           <button className="btn primary" disabled={busy || !count} onClick={save}>{busy ? t('Einen Moment…') : count === 1 ? t('1 Karte speichern') : t('{n} Karten speichern', { n: count })}</button>

@@ -1,3 +1,4 @@
+import Hint from './Hint'
 import { useState } from 'react'
 import { titleOf, type Tree } from '../api'
 import { t } from '../i18n'
@@ -53,7 +54,7 @@ export default function NotesSection({ data, tree, onSave, onChanged }: Props) {
   return (
     <section className="set-section">
       <h2>{t('Tagesnotizen und Vorlagen')}</h2>
-      <p className="muted">{t('„Heute“ öffnet die Notiz des Tages oder legt sie an, benannt nach dem Datum (2026-12-21), so wie in Obsidian.')}</p>
+      <p className="muted">{t('„Heute“ öffnet die Notiz des Tages.')}</p>
       <div className="set-grid">
         <label className="field">
           {t('Ordner für Tagesnotizen')}
@@ -68,7 +69,7 @@ export default function NotesSection({ data, tree, onSave, onChanged }: Props) {
           </select>
         </label>
       </div>
-      <p className="muted template-help">{t('Jede Notiz im Vorlagen-Ordner ist eine Vorlage. Du fügst sie mit / in eine Notiz ein oder wählst sie bei einer neuen, leeren Notiz. {{date}}, {{time}} und {{title}} werden dabei ersetzt.')}</p>
+      <Hint short={t('Notizen aus diesem Ordner fügst du mit / ein.')} full={t('Jede Notiz im Vorlagen-Ordner ist eine Vorlage. Du fügst sie mit / in eine Notiz ein oder wählst sie bei einer neuen, leeren Notiz. {{date}}, {{time}} und {{title}} werden dabei ersetzt.')} />
       <div className="set-grid">
         <label className="field">
           {t('Ordner für Vorlagen')}

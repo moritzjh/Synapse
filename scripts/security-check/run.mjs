@@ -411,7 +411,8 @@ try {
 
   // earlier versions and the trash
   await open('Older')
-  await page.locator('.note-top button[title="History"]').click()
+  await page.locator('.note-top .more > button').click()
+  await page.locator('.more-menu button', { hasText: 'History' }).click()
   await page.locator('.hist [role=tab]').first().waitFor()
   await page.waitForTimeout(500)
   await inspect('differences to an earlier version')
@@ -465,7 +466,8 @@ try {
   await page.waitForSelector('.tree-row')
   for (const title of [...Object.keys(NOTES), 'Raw', IMG]) {
     await (title === IMG ? page.locator('.tree-row', { hasText: 'Needle <img' }).first().click() : open(title))
-    await page.locator('.note-top button[title="Publish"]').click()
+    await page.locator('.note-top .more > button').click()
+  await page.locator('.more-menu button', { hasText: 'Publish' }).click()
     await page.waitForSelector('.pub-preview iframe', { timeout: 20000 })
     await page.waitForTimeout(300)
     await inspect(`preview of the page for "${title.slice(0, 20)}"`)
@@ -670,7 +672,8 @@ try {
   const importFile = async (source, name, buffer) => {
     await page.goto(base)
     await page.waitForSelector('.tree-row')
-    await page.locator('button[title^="Import ("]').click()
+    await page.locator('.side-section .more > button').click()
+    await page.locator('.more-menu button[title^="Import ("]').click()
     await page.locator('.dropzone input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer })
     await page.waitForSelector('.import-plans', { timeout: 20000 })
     const found = await page.locator('.import-plans').evaluate((e) => e.textContent)

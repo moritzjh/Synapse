@@ -13,6 +13,7 @@
 
 #include <httplib.h>
 
+#include "ai.hpp"
 #include "access.hpp"
 #include "backups.hpp"
 #include "update_signature.hpp"
@@ -1231,6 +1232,70 @@ static void test_app_files_and_progress() {
   fs::remove_all(dir);
 }
 
+static void test_ai_problems() {
+  auto kind = [](long status, const char* body, const char* provider = "openai") { return ai::problem_kind(provider, status, body); };
+  CHECK(kind(429, R"({"error":{"message":"You exceeded your current quota, please check your plan and billing details.","code":"insufficient_quota"}})") == "credit");
+  CHECK(kind(400, R"({"error":{"message":"Your credit balance is too low to access the Anthropic API."}})", "anthropic") == "credit");
+  CHECK(kind(402, "{}", "openrouter") == "credit" && kind(0, "Insufficient credits", "openrouter") == "credit");
+  CHECK(kind(429, R"([{"error":{"message":"You exceeded your current quota, please check your plan and billing details."}}])", "gemini") == "limit");
+  CHECK(kind(429, "Rate limit reached") == "limit" && kind(401, "x") == "key" && kind(400, "API key not valid", "gemini") == "key");
+  CHECK(kind(404, "The model `x` does not exist") == "model" && kind(529, "Overloaded") == "busy" && kind(0, "Overloaded") == "busy");
+  CHECK(kind(400, "This model's maximum context length is 8192 tokens") == "long" && kind(400, "something else") == "other");
+  CHECK(ai::chat({"custom", "http://127.0.0.1:9", "m", ""}, {"", json::array(), 64}, [](const std::string&) { return true; }).kind == "offline");
+
+  // every provider keeps its own key
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-ai-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir / "vault");
+  httplib::Server provider;
+  std::string seen;
+  provider.Post("/v1/chat/completions", [&](const httplib::Request& q, httplib::Response& a) {
+    seen = q.get_header_value("Authorization");
+    a.status = 402;
+    a.set_content(R"({"error":{"message":"no money"}})", "application/json");
+  });
+  const int port = provider.bind_to_any_port("127.0.0.1");
+  std::thread pt([&] { provider.listen_after_bind(); });
+  const std::string url = "http://127.0.0.1:" + std::to_string(port) + "/v1";
+  ServerOptions o;
+  o.port = 0;
+  o.lan_port = 0;
+  o.default_vault = dir / "vault";
+  o.settings_file = dir / "config" / "settings.json";
+  SynapseServer server(o);
+  std::thread t([&] { server.run(); });
+  httplib::Client c("127.0.0.1", server.wait_until_ready());
+  auto put = [&](const json& a) { auto r = c.Put("/api/settings", json{{"ai", a}}.dump(), "application/json"); CHECK(r && r->status == 200); return json::parse(r->body)["ai"]; };
+  auto ask = [&] { seen.clear(); return json::parse(c.Post("/api/ai/chat", R"({"messages":[{"role":"user","content":"x"}]})", "application/json")->body); };
+  json a = put({{"provider", "custom"}, {"base_url", url}, {"model", "m1"}, {"key", "first-key-1111"}});
+  CHECK(a["has_key"] == true && a["saved"].empty() && a["key_hint"] == "1111");
+  CHECK(ask()["kind"] == "credit" && seen == "Bearer first-key-1111");
+  a = put({{"provider", "openai"}, {"base_url", url}, {"model", ""}, {"key", ""}});
+  CHECK(a["has_key"] == false && a["key_hint"] == "" && a["saved"].size() == 1 && a["saved"][0]["provider"] == "custom");
+  ask();
+  CHECK(seen.empty());  // the key of the other provider does not go out
+  a = put({{"key", "second-key-2222"}});
+  CHECK(a["has_key"] == true && a["base_url"] == url);
+  a = put({{"provider", "custom"}});  // one click
+  CHECK(a["has_key"] == true && a["key_hint"] == "1111" && a["model"] == "m1" && a["base_url"] == url && a["saved"].size() == 1 && a["saved"][0]["provider"] == "openai");
+  ask();
+  CHECK(seen == "Bearer first-key-1111");
+  std::ifstream in(o.settings_file);
+  const std::string file((std::istreambuf_iterator<char>(in)), {});
+  CHECK(file.find("first-key") == std::string::npos && file.find("second-key") == std::string::npos);
+  CHECK(c.Get("/api/settings")->body.find("second-key") == std::string::npos);
+  a = put({{"clear_key", true}});
+  CHECK(a["has_key"] == false && a["saved"].size() == 1);
+  a = put(nullptr);  // off: nothing is kept
+  CHECK(a["provider"] == "" && a["saved"].empty());
+  server.stop();
+  t.join();
+  provider.stop();
+  pt.join();
+  fs::remove_all(dir);
+}
+
 static void test_offline() {
   namespace fs = std::filesystem;
   const fs::path dir = fs::temp_directory_path() / ("synapse-offline-" + std::to_string(getpid()));
@@ -2409,6 +2474,7 @@ int main(int argc, char** argv) {
   test_update_signature();
   test_backups();
   test_app_files_and_progress();
+  test_ai_problems();
   test_hostile_input();
   test_templates();
   test_daily_notes();

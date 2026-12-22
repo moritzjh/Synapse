@@ -1,3 +1,4 @@
+import Hint from './Hint'
 import { useCallback, useEffect, useState } from 'react'
 import { t } from '../i18n'
 
@@ -75,9 +76,7 @@ export default function ModelSection() {
   return (
     <section className="set-section">
       <h2>{t('Notizen verknüpfen')}</h2>
-      <p className="muted">
-        {t('Ein lokales KI-Modell erkennt, welche Notizen zusammengehören („Ähnlich“ und die Verbindungen im Graphen). Es läuft auf deinem Rechner, nichts wird gesendet.')}
-      </p>
+      <Hint short={t('Findet Notizen, die zusammengehören. Nichts verlässt deinen Computer.')} full={[t('Ein lokales KI-Modell erkennt, welche Notizen zusammengehören („Ähnlich“ und die Verbindungen im Graphen). Es läuft auf deinem Rechner, nichts wird gesendet.'), t('Nach einem Wechsel werden alle Notizen im Hintergrund neu verknüpft. Das genauere Modell kommt von Hugging Face und wird per Prüfsumme kontrolliert.')]} />
       <div className="model-list">
         {data.models.map((m) => {
           const dl = data.download?.id === m.id ? data.download : null
@@ -119,9 +118,6 @@ export default function ModelSection() {
           )
         })}
       </div>
-      <p className="muted small">
-        {t('Nach einem Wechsel werden alle Notizen im Hintergrund neu verknüpft. Das genauere Modell kommt von Hugging Face und wird per Prüfsumme kontrolliert.')}
-      </p>
       {error && <p className="error-text">{error}</p>}
     </section>
   )

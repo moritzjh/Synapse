@@ -108,7 +108,7 @@ export default function History({ noteId, title, current, onClose, onRestored }:
         <div className="hist-empty">
           <Icon name="history" />
           <p>{t('Noch keine früheren Fassungen.')}</p>
-          <p className="muted">{t('Synapse merkt sich beim Schreiben alle paar Minuten, wie die Notiz vorher aussah, und immer bevor viel Text verschwindet.')}</p>
+          <p className="muted">{t('Synapse merkt sich beim Schreiben frühere Fassungen.')}</p>
         </div>
       ) : (
         <div className="hist-body">

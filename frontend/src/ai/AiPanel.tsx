@@ -1,3 +1,4 @@
+import AiProblem from './Problem'
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { Editor } from '@tiptap/react'
 import { api, semanticApi, titleOf, type NoteSummary } from '../api'
@@ -251,7 +252,7 @@ export default function AiPanel({ ai, noteId, title, notes, editor, flush, reque
             </div>
           ),
         )}
-        {error && <p className="error-text">{error}</p>}
+        {error && <AiProblem message={error} onClose={() => setError(null)} />}
         <div ref={bottom} />
       </div>
 

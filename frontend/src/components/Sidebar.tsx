@@ -1,3 +1,4 @@
+import MoreMenu from './MoreMenu'
 import { useEffect, useMemo, useState } from 'react'
 import { api, titleOf, type Status, type Tree } from '../api'
 import { isoDay } from './daily'
@@ -357,14 +358,12 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
 
   return (
     <aside className="sidebar" inert={hidden}>
-      <div className="brand">
+      {!phone && <div className="brand">
         <button className="brand-home" title={t('Startseite')} onClick={() => onNavigate({ kind: 'home' })}><span className="brand-dot" /> Synapse</button>
-        {!phone && (
-          <button className="icon-btn brand-toggle" title={toggleLabel} onClick={() => setCollapsed(true)}>
-            <Icon name="sidebar" />
-          </button>
-        )}
-      </div>
+        <button className="icon-btn brand-toggle" title={toggleLabel} onClick={() => setCollapsed(true)}>
+          <Icon name="sidebar" />
+        </button>
+      </div>}
       <label className="side-search">
         <Icon name="search" />
         <input placeholder={t('Suchen')} value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -375,9 +374,9 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
       <nav className="nav">
         <button className={`nav-item ${todayOpen ? 'active' : ''}`} title={t('Notiz für heute öffnen')} onClick={onToday}>
           <Icon name="journal" />
-          {t('Heute')}
+          {phone ? t('Tagesnotiz') : t('Heute')}
         </button>
-        {nav('review', 'cards', t('Lernen'), due)}
+        {!phone && nav('review', 'cards', t('Lernen'), due)}
         {has('exams') && nav('exams', 'calendar', t('Prüfungen'))}
         {has('ask') && nav('ask', 'chat', t('Notizen fragen'))}
         {has('graph') && nav('graph', 'graph', t('Graph'))}
@@ -395,15 +394,11 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
         <span>{query.trim() ? t('Treffer') : t('Notizen')}</span>
         {!query.trim() && (
           <span className="side-section-actions">
-            <button className="icon-btn" title={t('Importieren (Anki, Quizlet, Notion, Word, PDF …)')} onClick={onImport}>
-              <Icon name="import" />
-            </button>
-            <button className="icon-btn" title={t('Neue Leinwand')} onClick={() => onCreateCanvas()}>
-              <Icon name="canvas" />
-            </button>
-            <button className="icon-btn" title={t('Neuer Ordner')} onClick={() => newFolder('')}>
-              <Icon name="folder" />
-            </button>
+            <MoreMenu items={[
+              { icon: 'folder', label: t('Neuer Ordner'), run: () => void newFolder('') },
+              { icon: 'canvas', label: t('Neue Leinwand'), run: () => onCreateCanvas() },
+              { icon: 'import', label: t('Importieren'), title: t('Importieren (Anki, Quizlet, Notion, Word, PDF …)'), run: onImport },
+            ]} />
             <button className="icon-btn" title={t('Neue Notiz')} onClick={() => onCreateNote()}>
               <Icon name="plus" />
             </button>
@@ -511,13 +506,13 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
           <button className={`icon-btn ${view.kind === 'trash' ? 'on' : ''}`} title={t('Papierkorb')} onClick={() => onNavigate({ kind: 'trash' })}>
             <Icon name="trash" />
           </button>
-          <div className="lang-switch" title={t('Sprache')}>
+          {!phone && <div className="lang-switch" title={t('Sprache')}>
             {(['de', 'en'] as const).map((l) => (
               <button key={l} className={lang === l ? 'on' : ''} onClick={() => lang !== l && setLang(l)}>
                 {l.toUpperCase()}
               </button>
             ))}
-          </div>
+          </div>}
         </div>
       </div>
     </aside>

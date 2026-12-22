@@ -7,7 +7,6 @@ export default {
   '{n} Fragen': '{n} questions',
   'Die Probeprüfungen konnten nicht geladen werden.': 'The mock exams could not be loaded.',
   'Das hat nicht geklappt. Bitte versuche es noch einmal.': 'That did not work. Please try again.',
-  'Fragen aus allen Notizen dieser Prüfung, Unsicheres kommt häufiger dran. Die Lösungen siehst du erst am Ende.': 'Questions from all notes of this exam, with more of what you are unsure about. You see the answers only at the end.',
   'Die Notizen dieser Prüfung haben noch keine Karten. Schreibe zum Beispiel „Frage >> Antwort“ in eine Notiz, dann kannst du dich testen.': 'The notes of this exam have no cards yet. Write “Question >> Answer” in a note, for example, and you can test yourself.',
   'Bisherige Tests': 'Past tests',
   'noch bewerten': 'to be graded',
@@ -68,7 +67,6 @@ export default {
   'Vorherige Tagesnotiz': 'Previous daily note',
   'Nächste Tagesnotiz': 'Next daily note',
   'Anderen Tag öffnen': 'Open another day',
-  '„Heute“ öffnet die Notiz des Tages oder legt sie an, benannt nach dem Datum (2026-12-21), so wie in Obsidian.': '“Today” opens the note of the day or creates it, named after the date (2026-12-21), just like in Obsidian.',
   'Ordner für Tagesnotizen': 'Folder for daily notes',
   'Tagebuch': 'Journal',
 

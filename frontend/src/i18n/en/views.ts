@@ -3,7 +3,6 @@ export default {
   'Keine Verwechslungsgefahr gefunden': 'Nothing to mix up found',
   'Dafür wird das Embedding-Modell gebraucht – es ist nicht geladen.': 'This needs the embedding model, which is not loaded.',
   '{n} Karten werden noch analysiert. Versuch es gleich noch einmal.': '{n} cards are still being analysed. Try again in a moment.',
-  'Hier erscheinen Karten, die sich inhaltlich ähneln, aber verschiedene Antworten haben – zum Beispiel Mitose und Meiose. Je mehr Karten du hast, desto mehr Paare findet Synapse.': 'Cards that are similar in meaning but have different answers show up here, for example mitosis and meiosis. The more cards you have, the more pairs Synapse finds.',
   '{a} von {n} Paaren sicher unterschieden': '{a} of {n} pairs told apart',
   'Diese Karten hast du verwechselt. Sie kommen beim normalen Lernen bald wieder:': 'You mixed these up. They will come back soon in normal study:',
   'Stark – du hältst alle ähnlichen Karten auseinander.': 'Nice – you can tell all the similar cards apart.',
@@ -169,12 +168,8 @@ export default {
   'Alles zurücksetzen': 'Reset all',
   'Schließen': 'Close',
   'Stil': 'Style',
-  'Leuchten': 'Glow',
   'Hintergrund': 'Background',
   'Ohne': 'None',
-  'Raster': 'Grid',
-  'Sterne': 'Stars',
-  'Signalfluss beim Zeigen': 'Signal flow on hover',
   'Filter': 'Filter',
   'Verlinkungen': 'Links',
   'Unterseiten': 'Subpages',
@@ -208,11 +203,4 @@ export default {
 
   // Graph presets
   'Klar': 'Clean',
-  'ruhig, folgt dem App-Thema': 'calm, follows the app theme',
-  'Nacht': 'Night',
-  'dunkel mit Punktraster': 'dark with dot grid',
-  'Neon': 'Neon',
-  'leuchtende Knoten, Signalfluss': 'glowing nodes, signal flow',
-  'Sternbild': 'Constellation',
-  'Sternenhimmel, sanftes Leuchten': 'starry sky, soft glow',
 } as Record<string, string>

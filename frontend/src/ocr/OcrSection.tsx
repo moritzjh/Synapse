@@ -1,3 +1,4 @@
+import Hint from '../components/Hint'
 import { useCallback, useEffect, useState } from 'react'
 import { t } from '../i18n'
 import { ocrApi, type OcrStatus } from './api'
@@ -53,9 +54,7 @@ export default function OcrSection() {
   return (
     <section className="set-section">
       <h2>{t('Text in Scans und Bildern')}</h2>
-      <p className="muted">
-        {t('Erkennt den Text in eingescannten PDFs und in Bildern deiner Notizen, damit du ihn suchen, markieren und danach fragen kannst. Das passiert auf deinem Rechner, nichts wird gesendet.')}
-      </p>
+      <Hint short={t('Macht eingescannte PDFs und Bilder durchsuchbar.')} full={[t('Erkennt den Text in eingescannten PDFs und in Bildern deiner Notizen, damit du ihn suchen, markieren und danach fragen kannst. Das passiert auf deinem Rechner, nichts wird gesendet.'), t('Gelesen wird, solange Synapse offen ist, eine Seite nach der anderen. Der Download kommt vom Python-Paketverzeichnis (PyPI) und wird per Prüfsumme kontrolliert.')]} />
       <div className="model-list">
         <div className={`model-row ${installed ? 'on' : ''}`}>
           <div className="model-text">
@@ -85,9 +84,6 @@ export default function OcrSection() {
           </div>
         </div>
       </div>
-      <p className="muted small">
-        {t('Gelesen wird, solange Synapse offen ist, eine Seite nach der anderen. Der Download kommt vom Python-Paketverzeichnis (PyPI) und wird per Prüfsumme kontrolliert.')}
-      </p>
       {(error ?? progress.error) && <p className="error-text">{error ?? progress.error}</p>}
     </section>
   )

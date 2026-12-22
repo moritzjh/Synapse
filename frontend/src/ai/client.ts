@@ -18,6 +18,8 @@ export interface AiConfig {
   has_key: boolean
   /** last four characters, to recognize which key it is */
   key_hint: string
+  /** other providers with a saved key; not for connected devices */
+  saved?: { provider: Provider; key_hint: string }[]
 }
 
 export interface ProviderInfo {
@@ -26,14 +28,15 @@ export interface ProviderInfo {
   model: string
   needsKey: boolean
   keyUrl?: string
+  billingUrl?: string
 }
 
 export const PROVIDERS: Record<Provider, ProviderInfo> = {
-  openai: { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5-mini', needsKey: true, keyUrl: 'https://platform.openai.com/api-keys' },
-  anthropic: { label: 'Anthropic (Claude)', baseUrl: 'https://api.anthropic.com', model: 'claude-opus-5-5', needsKey: true, keyUrl: 'https://platform.claude.com/settings/keys' },
+  openai: { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5-mini', needsKey: true, keyUrl: 'https://platform.openai.com/api-keys', billingUrl: 'https://platform.openai.com/settings/organization/billing/overview' },
+  anthropic: { label: 'Anthropic (Claude)', baseUrl: 'https://api.anthropic.com', model: 'claude-opus-5-5', needsKey: true, keyUrl: 'https://platform.claude.com/settings/keys', billingUrl: 'https://platform.claude.com/settings/billing' },
   gemini: { label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', needsKey: true, keyUrl: 'https://aistudio.google.com/apikey' },
-  openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'openrouter/auto', needsKey: true, keyUrl: 'https://openrouter.ai/keys' },
-  mistral: { label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-small-latest', needsKey: true, keyUrl: 'https://console.mistral.ai/api-keys' },
+  openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'openrouter/auto', needsKey: true, keyUrl: 'https://openrouter.ai/keys', billingUrl: 'https://openrouter.ai/settings/credits' },
+  mistral: { label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-small-latest', needsKey: true, keyUrl: 'https://console.mistral.ai/api-keys', billingUrl: 'https://console.mistral.ai/billing' },
   ollama: { label: 'Ollama (lokal)', baseUrl: 'http://localhost:11434/v1', model: 'llama3.2', needsKey: false },
   custom: { label: 'OpenAI-kompatibel (eigene URL)', baseUrl: 'http://localhost:1234/v1', model: '', needsKey: false },
 }
@@ -130,8 +133,8 @@ export async function chat(req: ChatRequest, onText: (text: string) => void, sig
     buf = lines.pop() ?? ''
     for (const line of lines) {
       if (!line.trim()) continue
-      const msg = JSON.parse(line) as { text?: string; error?: string; done?: boolean }
-      if (msg.error) throw new Error(explain(msg.error))
+      const msg = JSON.parse(line) as { text?: string; error?: string; kind?: string; done?: boolean }
+      if (msg.error) throw new Error(explain(msg.error, msg.kind))
       if (msg.text) {
         text += msg.text
         onText(text)
@@ -141,8 +144,31 @@ export async function chat(req: ChatRequest, onText: (text: string) => void, sig
   return text
 }
 
-function explain(msg: string): string {
-  if (/declined/i.test(msg)) return t('Die KI hat diese Anfrage abgelehnt.')
-  if (/No connection to http:\/\/(localhost|127\.0\.0\.1):11434/.test(msg)) return t('Ollama ist nicht erreichbar. Läuft es?')
-  return msg
+/** Goes on with another provider whose key is saved. */
+export async function switchAi(provider: Provider) {
+  const res = await fetch('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ai: { provider } }) })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(body.error ?? res.statusText)
+  setAiConfig(body.ai)
+}
+
+// The kinds come from backend/src/ai.hpp.
+const PROBLEMS = {
+  credit: t('Das Guthaben bei deinem KI-Anbieter ist aufgebraucht.'),
+  limit: t('Gerade zu viele Anfragen. Warte kurz und versuche es noch einmal.'),
+  key: t('Dein KI-Schlüssel wird nicht angenommen.'),
+  model: t('Dein Anbieter kennt dieses KI-Modell nicht.'),
+  busy: t('Dein KI-Anbieter hat gerade eine Störung.'),
+  long: t('Das ist zu viel Text für diese KI.'),
+  offline: t('Deine KI ist nicht erreichbar.'),
+  declined: t('Die KI hat diese Anfrage abgelehnt.'),
+}
+export type ProblemKind = keyof typeof PROBLEMS
+
+/** Which kind of problem a message of chat() tells about. */
+export const kindOf = (message: string) => (Object.keys(PROBLEMS) as ProblemKind[]).find((k) => message.startsWith(PROBLEMS[k]))
+
+function explain(msg: string, kind?: string): string {
+  if (/No connection to http:\/\/(localhost|127\.0\.0\.1):11434/.test(msg)) return `${PROBLEMS.offline} ${t('Läuft Ollama?')}`
+  return kind && kind in PROBLEMS ? PROBLEMS[kind as ProblemKind] : msg
 }

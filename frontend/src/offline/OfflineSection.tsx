@@ -1,3 +1,4 @@
+import Hint from '../components/Hint'
 import { useEffect, useState } from 'react'
 import { t } from '../i18n'
 import { ago, switchOff, switchOn } from '.'
@@ -33,7 +34,7 @@ export default function OfflineSection() {
   return (
     <section className="set-section">
       <h2>{t('Ohne Verbindung lernen')}</h2>
-      <p className="muted">{t('Dieses Gerät behält eine Kopie: die Karten der nächsten 7 Tage und deine Notizen. Damit kannst du auch unterwegs lernen, lesen und Gedanken festhalten. Was du dabei tust, wird später gesendet.')}</p>
+      <Hint short={t('Karten und Notizen auch ohne Internet.')} full={t('Dieses Gerät behält eine Kopie: die Karten der nächsten 7 Tage und deine Notizen. Damit kannst du auch unterwegs lernen, lesen und Gedanken festhalten. Was du dabei tust, wird später gesendet.')} />
       <label className="gp-row clickable">
         <span>{t('Auf diesem Gerät aufheben')}</span>
         <input type="checkbox" className="switch" checked={on} disabled={busy} onChange={(e) => void change(e.target.checked)} />
@@ -48,7 +49,7 @@ export default function OfflineSection() {
               ? t('Lege Synapse auf den Home-Bildschirm. Dann öffnet es sich auch, wenn der Computer nicht erreichbar ist.')
               : t('Über http geht das nur, solange Synapse geöffnet bleibt. Damit es sich ohne Verbindung auch öffnen lässt, brauchst du eine Adresse mit https, zum Beispiel über Tailscale.')}
           </p>
-          <p className="muted small">{t('Wer dieses Gerät entsperren kann, kann die Kopie lesen. Beim Abmelden wird sie gelöscht.')}</p>
+          <p className="muted small">{t('Die Kopie ist nicht verschlüsselt. Beim Abmelden wird sie gelöscht.')}</p>
           <div className="set-row">
             <button className="btn" disabled={busy} onClick={() => void change(false)}>{t('Kopie löschen und ausschalten')}</button>
           </div>

@@ -4,7 +4,6 @@ export default {
   'Aufklappen': 'Expand',
   // App
   'Backend nicht erreichbar ({message})': 'Backend unreachable ({message})',
-  'Wähle eine Notiz oder lege eine neue an.': 'Pick a note or create a new one.',
   'Neue Notiz': 'New note',
   'Ohne Titel': 'Untitled',
 
@@ -77,7 +76,6 @@ export default {
   '{mastered} sicher, {learned} angefangen, {new} neu': '{mastered} mastered, {learned} in progress, {new} new',
   'erwartete Erinnerung am Prüfungstag': 'expected recall on exam day',
   sicher: 'mastered',
-  'neue heute': 'new today',
   fällig: 'due',
   'Keine Notizen ausgewählt': 'No notes selected',
   'Noch keine Prüfungen.': 'No exams yet.',
@@ -93,7 +91,6 @@ export default {
   'Keine Anki-Sammlung in der Datei gefunden (.apkg oder .colpkg erwartet).':
     'No Anki collection found in the file (expected .apkg or .colpkg).',
   'Lese Anki-Datei…': 'Reading Anki file…',
-  'Die Datei enthält keine Karten.': 'The file contains no cards.',
   Schließen: 'Close',
   'Basis-Karten werden zu {basic}, „mit Rückrichtung" zu {reverse}, Lückentexte zu {cloze}.':
     'Basic cards become {basic}, “and reversed” cards {reverse}, cloze deletions {cloze}.',

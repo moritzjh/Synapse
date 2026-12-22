@@ -10,6 +10,7 @@ import Palette, { type Command } from './components/Palette'
 import { rememberNote, usePaletteKey } from './components/search'
 import type { StudyScope } from './components/Review'
 import { Icon } from './components/Icons'
+import { onAiSettings } from './ai/Problem'
 import { growAreas } from './components/areas'
 import { clock, isoDay } from './components/daily'
 import { PdfLinks } from './ask/PdfViewer'
@@ -62,12 +63,15 @@ export type View =
   | { kind: 'trash' }
   | { kind: 'home' }
 
+/** Pages on which a phone shows the bar at the bottom. */
+const BROWSE: View['kind'][] = ['home', 'folder', 'exams', 'settings', 'graph', 'brain', 'inbox', 'wiki', 'trash']
+
 export default function App() {
   const [tree, setTree] = useState<Tree>({ folders: [], notes: [] })
   const [loaded, setLoaded] = useState(false) // before that, nobody knows whether there are notes
   const notes = tree.notes
   const [exams, setExams] = useState<Exam[]>([])
-  const [view, setView] = useState<View>({ kind: 'home' })
+  const [view, show] = useState<View>({ kind: 'home' })
   const [due, setDue] = useState(0)
   const [cards, setCards] = useState(0)
   const [status, setStatus] = useState<Status | null>(null)
@@ -77,6 +81,36 @@ export default function App() {
   const phone = useMedia('(max-width: 720px)')
   const [drawer, setDrawer] = useState(false)
   useEffect(() => setDrawer(false), [view, importing])
+  // On a phone every page can be left with "back", with the arrow as well as with the button or gesture of the phone.
+  const trail = useRef<View[]>([])
+  const now = useRef({ view, drawer, phone, notes })
+  now.current = { view, drawer, phone, notes }
+  const setView = useCallback((next: View) => {
+    const { view, phone } = now.current
+    const page = (v: View) => JSON.stringify([v.kind, 'id' in v ? v.id : 'path' in v ? v.path : '', 'tab' in v ? v.tab : ''])
+    if (phone && page(view) !== page(next)) {
+      trail.current.push(view)
+      history.pushState({ page: trail.current.length }, '')
+    }
+    show(next)
+  }, [])
+  const back = useCallback(() => (trail.current.length ? history.back() : show({ kind: 'home' })), [])
+  useEffect(() => {
+    const gone = () => {
+      const { drawer, notes, phone } = now.current
+      if (!phone) return
+      if (drawer) {
+        history.pushState({ page: trail.current.length }, '') // only the list closes
+        return setDrawer(false)
+      }
+      let to = trail.current.pop()
+      while (to?.kind === 'note' && !notes.some((n) => n.id === (to as { id: number }).id)) to = trail.current.pop() // deleted meanwhile
+      show(to ?? { kind: 'home' })
+    }
+    window.addEventListener('popstate', gone)
+    return () => window.removeEventListener('popstate', gone)
+  }, [])
+  useEffect(() => onAiSettings(() => setView({ kind: 'settings', tab: 'ai' })), [setView])
   useEffect(() => {
     if (!drawer) return
     const close = (e: KeyboardEvent) => e.key === 'Escape' && setDrawer(false)
@@ -226,7 +260,7 @@ export default function App() {
     ...(brain.wiki ? [{ id: 'wiki', title: t('KI-Wiki'), icon: 'book' as const, keywords: 'ai wiki ki', run: () => setView({ kind: 'wiki' }) }] : []),
     { id: 'import', title: t('Importieren'), icon: 'import', keywords: 'import anki quizlet notion obsidian remnote word excel pdf', run: () => !connection().offline && setImporting(true) },
     { id: 'settings', title: t('Einstellungen'), icon: 'gear', keywords: 'settings options sprache language', run: () => setView({ kind: 'settings' }) },
-  ], [brain.on, brain.wiki])
+  ], [brain.on, brain.wiki, setView])
 
   const folderName = (path: string) => path.split('/').pop() || t('Notizen')
   const heading =
@@ -247,7 +281,6 @@ export default function App() {
 
   return (
     <div className={`app ${phone ? 'phone' : ''} ${phone && drawer ? 'drawer-open' : ''}`}>
-      {phone && drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
       <Sidebar
         phone={phone}
         hidden={phone && !drawer}
@@ -282,23 +315,20 @@ export default function App() {
         <Palette notes={notes} canvases={tree.canvases ?? []} current={openId} commands={commands} onOpenNote={openNote} onOpenCanvas={openCanvas} onCreate={createNote} onClose={() => setSwitching(false)} />
       )}
       <main className="main">
-        {phone && (
+        {phone && !(view.kind === 'note' && !local) && (
           <header className="phone-bar">
-            <button className="icon-btn" aria-label={t('Menü')} aria-expanded={drawer} onClick={() => setDrawer(true)}>
-              <Icon name="menu" />
-            </button>
-            <b>{heading}</b>
-            <button className="icon-btn" aria-label={t('Schnellsuche')} onClick={() => setSwitching(true)}>
-              <Icon name="search" />
-            </button>
-            {brain.on && (
-              <button className="icon-btn" aria-label={t('Gedanke festhalten')} onClick={openCapture}>
-                <Icon name="inbox" />
-              </button>
+            {view.kind === 'home' ? (
+              <>
+                <b className="phone-brand"><span className="brand-dot" /> Synapse</b>
+                <button className="icon-btn" aria-label={t('Einstellungen')} onClick={() => setView({ kind: 'settings' })}><Icon name="gear" /></button>
+              </>
+            ) : (
+              <>
+                <button className="icon-btn" aria-label={t('Zurück')} onClick={back}><Icon name="back" /></button>
+                <b>{heading}</b>
+                <span className="phone-bar-end" />
+              </>
             )}
-            <button className="icon-btn" aria-label={t('Neue Notiz')} onClick={() => createNote()}>
-              <Icon name="plus" />
-            </button>
           </header>
         )}
         <OfflineLine />
@@ -336,6 +366,7 @@ export default function App() {
             onHistoryClosed={() => view.history && setView({ kind: 'note', id: view.id })}
             jump={view.jump}
             onBackToAsk={() => setView({ kind: 'ask' })}
+            onBack={phone ? back : undefined}
           />
         ) : view.kind === 'canvas' ? (
           <CanvasPage
@@ -393,7 +424,7 @@ export default function App() {
         ) : view.kind === 'trash' ? (
           <Trash onChanged={refresh} onOpenNote={openNote} />
         ) : view.kind === 'settings' ? (
-          <Settings key={view.tab} tab={view.tab} tree={tree} onChanged={refresh} onImport={() => setImporting(true)} onOpenNote={openNote} onOpenCanvas={openCanvas} />
+          <Settings key={view.tab} tab={view.tab} phone={phone} onTab={(tab) => setView({ kind: 'settings', tab })} tree={tree} onChanged={refresh} onImport={() => setImporting(true)} onOpenNote={openNote} onOpenCanvas={openCanvas} />
         ) : view.kind === 'exams' ? (
           <Exams exams={exams} notes={notes} onChanged={refreshMeta} onStudy={(exam) => setView({ kind: 'review', exam })} onTest={(exam) => setView({ kind: 'test', exam })} />
         ) : view.kind === 'test' ? (
@@ -412,6 +443,15 @@ export default function App() {
         )}
         </Suspense>
       </main>
+      {/* Only on pages for looking around: in a note, a card or a question nothing else should ask for attention. */}
+      {phone && (drawer || BROWSE.includes(view.kind)) && (
+        <nav className="tab-bar" aria-label={t('Hauptmenü')}>
+          <button className={!drawer && view.kind === 'home' ? 'on' : ''} onClick={() => setView({ kind: 'home' })}><Icon name="journal" />{t('Start')}</button>
+          <button className={drawer ? 'on' : ''} aria-expanded={drawer} onClick={() => setDrawer(!drawer)}><Icon name="note" />{t('Notizen')}</button>
+          <button className="tab-new" aria-label={t('Neue Notiz')} onClick={() => createNote()}><Icon name="plus" /></button>
+          <button onClick={() => setView({ kind: 'review' })}><Icon name="cards" />{t('Lernen')}{due > 0 && <span className="tab-badge">{due > 99 ? '99+' : due}</span>}</button>
+        </nav>
+      )}
       <PdfLinks notes={notes} onOpenNote={openNote} onSettings={() => setView({ kind: 'settings', tab: 'ai' })} onChanged={refresh} />
       <Capture onOpenNote={openNote} onSaved={refresh} />
     </div>

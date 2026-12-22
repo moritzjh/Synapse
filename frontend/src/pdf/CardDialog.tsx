@@ -1,3 +1,4 @@
+import AiProblem from '../ai/Problem'
 import { useEffect, useRef, useState } from 'react'
 import { chat, isReady, PROVIDERS, useAi } from '../ai/client'
 import { titleOf, type NoteSummary } from '../api'
@@ -115,7 +116,7 @@ export default function CardDialog({ pdf, title, quote, notes, onSaved, onClose 
           {t('Kommt in:')} <b>{note ? titleOf(note.title) : t('die Notiz mit den Markierungen dieses PDFs')}</b>{' '}
           <button className="link-btn" onClick={() => setPicking(true)}>{t('Ändern')}</button>
         </p>
-        {error && <p className="error-text" role="alert">{error}</p>}
+        {error && <AiProblem message={error} />}
         <footer>
           <button className="btn" onClick={onClose}>{t('Abbrechen')}</button>
           <button className="btn primary" disabled={busy !== '' || !ready} onClick={() => void save()}>{t('Karte speichern')}</button>
