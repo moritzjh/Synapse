@@ -528,6 +528,7 @@ class Sync::Line {
 
   json ask(const json& q) {
     const auto a = net::post(url_ + "/api/sync/box", noise::seal_long(out_, dump(q)), {{"X-Synapse-Session", session_}}, kMaxAnswer, stop_);
+    if (a.status == 413) throw Problem("proxy");  // Synapse itself accepts everything that is sent here
     if (a.status != 200) throw net::Unreachable("connection lost (" + std::to_string(a.status) + ")");
     json j;
     try {

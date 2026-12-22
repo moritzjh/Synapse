@@ -16,6 +16,7 @@ export default {
   'Die Verbindung wurde gestört. Beginne noch einmal.': 'The connection was disturbed. Start again.',
   'Das andere Gerät kennt dieses nicht mehr. Entferne es hier und verbinde beide neu.': 'The other device no longer knows this one. Remove it here and connect both again.',
   'Unter der Adresse antwortet nicht das verbundene Gerät. Hat sie sich geändert?': 'The device at this address is not the connected one. Has the address changed?',
+  'Der Webserver vor dem anderen Synapse nimmt keine großen Anfragen an. Erlaube dort mindestens 30 MB (nginx: client_max_body_size).': 'The web server in front of the other Synapse refuses large requests. Allow at least 30 MB there (nginx: client_max_body_size).',
   'zu groß': 'too large',
   'konnte nicht gelesen werden': 'could not be read',
   'vom anderen Gerät nicht angenommen': 'not accepted by the other device',

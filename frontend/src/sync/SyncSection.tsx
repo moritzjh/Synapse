@@ -35,6 +35,7 @@ const PAIR_ERRORS: Record<string, string> = {
   broken: t('Die Verbindung wurde gestört. Beginne noch einmal.'),
 }
 const SYNC_ERRORS: Record<string, string> = {
+  proxy: t('Der Webserver vor dem anderen Synapse nimmt keine großen Anfragen an. Erlaube dort mindestens 30 MB (nginx: client_max_body_size).'),
   removed: t('Das andere Gerät kennt dieses nicht mehr. Entferne es hier und verbinde beide neu.'),
   not_synapse: t('Unter der Adresse antwortet nicht das verbundene Gerät. Hat sie sich geändert?'),
   version: t('Die beiden Geräte haben verschiedene Versionen von Synapse. Aktualisiere beide.'),
