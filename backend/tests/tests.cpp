@@ -2002,7 +2002,8 @@ static void test_pdf() {
     CHECK(index.set_page_text("scan.pdf", 1, "Photosynthese findet in den Chloroplasten statt.") && !index.set_page_text("scan.pdf", 9, "Photosynthese findet in den Chloroplasten statt."));
     auto hit = ask.search({{"question", "Photosynthese"}})["passages"];
     CHECK(hit.size() == 1 && hit[0]["page"] == 1);
-    for (const auto& p : ask.sources()["pdfs"])
+    const json all = ask.sources();
+    for (const auto& p : all["pdfs"])
       if (p["name"] == "scan.pdf") CHECK(p["empty_pages"] == 1 && p["status"] == "ok");
     for (int i = 0; i < 100 && index.pending().notes; i++) std::this_thread::sleep_for(std::chrono::milliseconds(50));
     hit = ask.search({{"question", "Osmose"}})["passages"];
