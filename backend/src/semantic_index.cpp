@@ -16,7 +16,8 @@ constexpr size_t kAlwaysRelink = 2000;  // up to this many notes, comparing all 
 
 // Unrelated everyday texts. Models of the e5 family give any two texts a similarity of 0.75 or more,
 // because all vectors share a large common part. The mean of these texts estimates that part; without
-// it a small vault, whose own mean is still dominated by its topics, could not be centred.
+// it a small vault, whose own mean is still dominated by its topics, could not be centred. Half are German,
+// half English, so what they differ in most is their language (see main_direction).
 constexpr const char* kBackground[] = {
     "A recipe for soup with vegetables.",
     "The train leaves at eight in the morning.",
@@ -60,14 +61,38 @@ float dot(const std::vector<float>& a, const std::vector<float>& b) {
   return s;
 }
 
-// v without the shared part, normalized again. An empty centre leaves v as it is.
-std::vector<float> centred(std::vector<float> v, const std::vector<float>& centre) {
+// v without the shared part and without what lies in direction `drop`, normalized again. An empty centre
+// leaves v as it is.
+std::vector<float> centred(std::vector<float> v, const std::vector<float>& centre, const std::vector<float>& drop) {
   if (centre.size() != v.size()) return v;
   for (size_t i = 0; i < v.size(); ++i) v[i] -= centre[i];
+  if (drop.size() == v.size()) {
+    const float along = dot(v, drop);
+    for (size_t i = 0; i < v.size(); ++i) v[i] -= along * drop[i];
+  }
   const float norm = std::sqrt(dot(v, v));
   if (norm > 0)
     for (auto& x : v) x /= norm;
   return v;
+}
+
+// Unit vector along which the texts differ most (first principal component, by power iteration).
+std::vector<float> main_direction(std::vector<std::vector<float>> texts, const std::vector<float>& mean) {
+  for (auto& v : texts)
+    for (size_t i = 0; i < v.size(); ++i) v[i] -= mean[i];
+  std::vector<float> d = texts.front();
+  for (int round = 0; round < 100; ++round) {
+    std::vector<float> next(d.size(), 0.f);
+    for (const auto& v : texts) {
+      const float along = dot(v, d);
+      for (size_t i = 0; i < v.size(); ++i) next[i] += along * v[i];
+    }
+    const float norm = std::sqrt(dot(next, next));
+    if (norm <= 0) return {};
+    for (auto& x : next) x /= norm;
+    d = std::move(next);
+  }
+  return d;
 }
 
 void keep_best(SemanticIndex::Scored& s, size_t k) {
@@ -132,7 +157,7 @@ void SemanticIndex::build_index(const std::shared_ptr<Embedder>& e) {
   std::unique_ptr<hnswlib::InnerProductSpace> space;
   std::unique_ptr<hnswlib::HierarchicalNSW<float>> hnsw;
   std::unordered_map<int64_t, std::vector<float>> vectors;
-  std::vector<float> background;
+  std::vector<float> background, language;
   size_t dim = 0, capacity = 0;
   if (e) {
     dim = e->dim();
@@ -143,10 +168,12 @@ void SemanticIndex::build_index(const std::shared_ptr<Embedder>& e) {
     if (e->centred_threshold() > 0) {
       background.assign(dim, 0.f);
       std::lock_guard lock(embed_mu_);
+      std::vector<std::vector<float>> texts;
       for (const char* text : kBackground) {
-        const auto v = e->embed(text);
-        for (size_t i = 0; i < dim; ++i) background[i] += v[i] / kBackgroundSize;
+        texts.push_back(e->embed(text));
+        for (size_t i = 0; i < dim; ++i) background[i] += texts.back()[i] / kBackgroundSize;
       }
+      if (e->remove_language()) language = main_direction(std::move(texts), background);
     }
     auto stored = store_.load_embeddings(e->name());
     capacity = std::max(kInitialCapacity, stored.size() * 2);
@@ -165,6 +192,7 @@ void SemanticIndex::build_index(const std::shared_ptr<Embedder>& e) {
   std::swap(hnsw, hnsw_);
   vectors_.swap(vectors);
   background_.swap(background);
+  language_.swap(language);
   capacity_ = capacity;
   dim_ = dim;
 }
@@ -271,7 +299,7 @@ void SemanticIndex::relink_all() {
     std::lock_guard lock(index_mu_);
     const auto c = centre();
     notes.reserve(vectors_.size());
-    for (const auto& [id, v] : vectors_) notes.emplace_back(id, centred(v, c));
+    for (const auto& [id, v] : vectors_) notes.emplace_back(id, centred(v, c, language_));
   }
   const float threshold = note_threshold(*e);
   std::vector<NoteStore::SemanticLink> links;
@@ -329,11 +357,11 @@ SemanticIndex::Scored SemanticIndex::similar(int64_t id, size_t k) {
   auto it = vectors_.find(id);
   if (it == vectors_.end()) return {};
   const auto c = centre();
-  const auto v = centred(it->second, c);
+  const auto v = centred(it->second, c, language_);
   Scored out;
   out.reserve(vectors_.size());
   for (const auto& [other, u] : vectors_)
-    if (other != id && u.size() == v.size()) out.emplace_back(other, dot(v, centred(u, c)));
+    if (other != id && u.size() == v.size()) out.emplace_back(other, dot(v, centred(u, c, language_)));
   keep_best(out, k);
   return out;
 }

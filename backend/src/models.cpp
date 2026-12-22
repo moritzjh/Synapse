@@ -22,7 +22,7 @@ const std::vector<ModelManager::Model>& ModelManager::catalog() {
        {{"onnx/model_quantized.onnx", "model.onnx", 278647663,
          "280b5fe103cc79d891d672f47826067835b7feed8b0b1865e34ed38f21719b49"},
         {"tokenizer.json", "tokenizer.json", 17082913, "b60b6b43406a48bf3638526314f3d232d97058bc93472ff2de930d43686fa441"}},
-       {{"prefix", ""}, {"max_tokens", 128}, {"max_windows", 24}, {"link_threshold", 0.30}}},
+       {{"prefix", ""}, {"max_tokens", 128}, {"max_windows", 24}, {"link_threshold", 0.30}, {"centred_threshold", 0.40}}},
   };
   return models;
 }
@@ -101,7 +101,22 @@ std::string download_file(const std::string& url, const fs::path& to, const std:
 ModelManager::ModelManager(fs::path dir, std::string builtin_dir) : dir_(std::move(dir)), builtin_dir_(std::move(builtin_dir)) {
   // leftovers of an interrupted download
   std::error_code ec;
-  for (const auto& m : catalog()) fs::remove_all(dir_ / (m.id + ".part"), ec);
+  for (const auto& m : catalog()) {
+    fs::remove_all(dir_ / (m.id + ".part"), ec);
+    // a model downloaded by an older version gets the settings of this one
+    const fs::path file = dir_ / m.id / "synapse.json";
+    std::ifstream in(file);
+    if (!in || json::parse(in, nullptr, false) == m.config) continue;
+    in.close();
+    const fs::path next = dir_ / m.id / "synapse.json.new";
+    {
+      std::ofstream out(next);
+      out << m.config.dump();
+      out.close();
+      if (!out) continue;
+    }
+    fs::rename(next, file, ec);
+  }
 }
 
 ModelManager::~ModelManager() {

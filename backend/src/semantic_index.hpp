@@ -96,6 +96,7 @@ class SemanticIndex {
   std::unique_ptr<hnswlib::HierarchicalNSW<float>> hnsw_;
   std::unordered_map<int64_t, std::vector<float>> vectors_;
   std::vector<float> background_;  // mean embedding of unrelated texts; empty = notes are compared as they are
+  std::vector<float> language_;    // unit vector left out of every comparison (Embedder::remove_language), or empty
   size_t capacity_ = 0;
   size_t dim_ = 0;
 

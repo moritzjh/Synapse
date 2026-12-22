@@ -21,7 +21,7 @@ jobs:
         id: cache
         with:
           path: models/multilingual-e5-small-q8
-          key: model-e5q-v2
+          key: model-e5q-v3
       - if: steps.cache.outputs.cache-hit != 'true'
         run: ./scripts/download_model.sh e5q
       - name: Check that the model links related notes

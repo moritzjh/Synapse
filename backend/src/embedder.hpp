@@ -14,7 +14,7 @@
 //   tokenizer.json   – HuggingFace tokenizer
 //   synapse.json     – optional: {"prefix": "passage: ", "query_prefix": "query: ",
 //                                 "max_tokens": 512, "max_windows": 8, "link_threshold": 0.82,
-//                                 "centred_threshold": 0.3}
+//                                 "centred_threshold": 0.3, "remove_language": true}
 class Embedder {
  public:
   explicit Embedder(const std::string& model_dir);
@@ -31,6 +31,9 @@ class Embedder {
   // Set (> 0) for models whose vectors all point in roughly the same direction (e5): notes are
   // then compared after subtracting that shared direction, against this threshold.
   float centred_threshold() const { return centred_threshold_; }
+  // For models that place two German texts closer together only because both are German: the direction
+  // in which unrelated texts differ most (their language) does not count when notes are compared.
+  bool remove_language() const { return remove_language_; }
 
  private:
   std::vector<float> run(const std::vector<int64_t>& ids);
@@ -46,4 +49,5 @@ class Embedder {
   size_t dim_ = 0;
   float link_threshold_ = 0.5f;
   float centred_threshold_ = 0.f;
+  bool remove_language_ = false;
 };

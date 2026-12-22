@@ -1,0 +1,152 @@
+# Notes for scripts/model-eval/tune.py: "## topic" starts a group of notes that belong together, "@ title" a note.
+# Groups marked with * are only used to check the result, never to choose a setting.
+## genetik
+@ Mitose
+Die Zellteilung in Phasen: Prophase, Metaphase, Anaphase, Telophase. >> Chromosomen werden getrennt
+- Spindelfasern ziehen die Chromatiden zu den Polen
+- zwei gleiche Tochterzellen
+@ Meiose
+Reduktionsteilung, aus einer diploiden Zelle werden vier haploide Keimzellen. Crossing-over mischt das Erbgut.
+@ DNA Aufbau
+Doppelhelix aus Nukleotiden. Basen: Adenin, Thymin, Guanin, Cytosin. A paart mit T, G mit C.
+@ Protein synthesis
+Transcription copies a gene into mRNA in the nucleus. Ribosomes translate the codons into amino acids.
+## analysis*
+@ Ableitungsregeln
+Potenzregel $f'(x)=n x^{n-1}$, Produktregel, Kettenregel. Die Ableitung gibt die Steigung an.
+@ Integrale
+Fläche unter der Kurve. Stammfunktion $F$ mit $F'=f$. Partielle Integration kommt aus der Produktregel.
+@ Grenzwerte
+$\lim_{x \to 0} \sin(x)/x = 1$. Regel von L'Hospital. Stetigkeit: Grenzwert gleich Funktionswert.
+@ Kurvendiskussion
+Nullstellen, Extrempunkte ($f'(x)=0$), Wendepunkte ($f''(x)=0$), Verhalten im Unendlichen
+## datenbanken
+@ SQL Joins
+```sql
+SELECT * FROM a INNER JOIN b ON a.id = b.a_id;
+```
+LEFT JOIN behält alle Zeilen links.
+@ Normalformen
+1NF: atomare Werte. 2NF: keine partiellen Abhängigkeiten vom Schlüssel. 3NF: keine transitiven.
+@ Transactions
+ACID: atomicity, consistency, isolation, durability. BEGIN, COMMIT, ROLLBACK. Isolation levels prevent dirty reads.
+@ Indizes
+B-Baum beschleunigt die Suche in Tabellen. Kostet beim Schreiben. EXPLAIN zeigt den Abfrageplan.
+## weimar*
+@ Weimarer Verfassung
+1919 in Weimar beschlossen. Reichspräsident mit Notverordnungen nach Artikel 48. Verhältniswahlrecht.
+@ Hyperinflation 1923
+Ruhrbesetzung, passiver Widerstand, der Staat druckt Geld. Ein Brot kostet Milliarden. Rentenmark im November.
+@ Goldene Zwanziger
+Dawes-Plan, Stresemann, Locarno. Kino, Radio, Bauhaus. Wirtschaftlicher Aufschwung durch amerikanische Kredite.
+@ Machtergreifung
+30. Januar 1933: Hindenburg ernennt Hitler zum Reichskanzler. Reichstagsbrand, Ermächtigungsgesetz.
+## vertrag
+@ Willenserklärung
+Objektiver und subjektiver Tatbestand. Zugang nach § 130 BGB. Auslegung nach §§ 133, 157 BGB.
+@ Kaufvertrag
+§ 433 BGB: Verkäufer übergibt und übereignet, Käufer zahlt den Kaufpreis. Angebot und Annahme.
+@ Anfechtung
+Irrtum § 119, Täuschung § 123 BGB. Rechtsfolge: nichtig von Anfang an, § 142. Frist beachten!
+@ Mängelrechte
+Nacherfüllung, Rücktritt, Minderung, Schadensersatz (§ 437 BGB). Verjährung zwei Jahre.
+## netzwerke*
+@ TCP Handshake
+SYN, SYN-ACK, ACK. Connection-oriented, retransmits lost segments, flow control with a window.
+@ IP Adressen
+IPv4 32 Bit, IPv6 128 Bit. Subnetzmaske /24 trennt Netz und Host. NAT übersetzt private Adressen.
+@ DNS
+Löst Domainnamen in Adressen auf. Resolver fragt Root-, TLD- und autoritative Server. Einträge A, MX, CNAME.
+@ OSI Modell
+7 Schichten: Bitübertragung, Sicherung, Vermittlung, Transport, Sitzung, Darstellung, Anwendung
+## anatomie
+@ Herz
+Vier Kammern, Klappen, Sinusknoten gibt den Takt. Systole und Diastole. Versorgt den Körperkreislauf.
+@ Lunge
+Gasaustausch in den Alveolen. Bronchien verzweigen sich. Zwerchfell zieht sich beim Einatmen zusammen.
+@ Blut
+Rote Blutkörperchen tragen Sauerstoff mit Hämoglobin, weiße wehren Erreger ab, Plättchen stillen Blutungen.
+@ Niere
+Filtert das Blut im Glomerulus, Harn entsteht im Nephron. Regelt Blutdruck und Wasserhaushalt.
+## spanisch*
+@ Spanisch Kapitel 1
+la casa :: das Haus
+el perro :: der Hund
+comer :: essen
+@ Spanisch Kapitel 2
+la ventana :: das Fenster
+el coche :: das Auto
+beber :: trinken
+@ Subjuntivo
+Nach querer que, es importante que, ojalá. hablar → hable, comer → coma
+@ Pretérito indefinido
+Abgeschlossene Handlungen in der Vergangenheit: ayer hablé, comí, viví. Unregelmäßig: fui, tuve, hice
+## ml
+@ Gradient Descent
+Update weights against the gradient of the loss. Learning rate too high: diverges. Mini batches, momentum, Adam.
+@ Overfitting
+Modell lernt die Trainingsdaten auswendig. Gegenmittel: mehr Daten, Dropout, Regularisierung, früh stoppen.
+@ Neuronale Netze
+Schichten aus Neuronen, Aktivierungsfunktion ReLU, Backpropagation verteilt den Fehler rückwärts.
+@ Entscheidungsbaum
+Teilt Daten nach Merkmalen, Informationsgewinn oder Gini. Random Forest mittelt viele Bäume.
+## makro*
+@ Inflation
+Anstieg des allgemeinen Preisniveaus. Verbraucherpreisindex. Zentralbank steuert mit dem Leitzins gegen.
+@ Bruttoinlandsprodukt
+Wert aller Güter und Dienstleistungen eines Landes im Jahr. BIP = C + I + G + (X - M)
+@ Geldpolitik
+EZB: Offenmarktgeschäfte, Leitzins, Mindestreserve. Ziel: Preisstabilität bei zwei Prozent.
+@ Unemployment
+Frictional, structural, cyclical. Phillips curve: trade-off between unemployment and inflation in the short run.
+## psychologie
+@ Klassisches Konditionieren
+Pawlow: Glocke und Futter. Neutraler Reiz wird zum konditionierten Reiz. Löschung ohne Futter.
+@ Operantes Konditionieren
+Skinner-Box: Verstärkung erhöht Verhalten, Bestrafung senkt es. Positive und negative Verstärkung.
+@ Gedächtnis
+Sensorisches, Kurzzeit- und Langzeitgedächtnis. Vergessenskurve nach Ebbinghaus. Verteiltes Wiederholen hilft.
+@ Attachment theory
+Bowlby and Ainsworth: secure, avoidant, ambivalent. Strange situation test with infants.
+## chemie*
+@ Säuren und Basen
+Brønsted: Säure gibt Protonen ab, Base nimmt sie auf. pH = -log[H+]. Puffer halten den pH-Wert.
+@ Redoxreaktionen
+Oxidation: Elektronenabgabe, Reduktion: Aufnahme. Oxidationszahlen bestimmen. Galvanische Zelle.
+@ Periodensystem
+Gruppen und Perioden. Elektronegativität steigt nach rechts oben. Edelgase haben volle Schalen.
+@ Covalent bonds
+Atoms share electron pairs. Polar when electronegativity differs. Single, double and triple bonds.
+## goethe
+@ Faust Inhalt
+Gelehrter Faust schließt einen Pakt mit Mephisto. Gretchentragödie. Prolog im Himmel.
+@ Sturm und Drang
+Junge Dichter um 1770: Gefühl statt Regel, Genie. Werther, Die Räuber. Goethe und Schiller.
+@ Weimarer Klassik
+Goethe und Schiller, Humanität, Harmonie, Antike als Vorbild. Iphigenie auf Tauris.
+@ Gretchenfigur
+Einfach, fromm, aus kleinbürgerlichem Haus. „Nun sag, wie hast du's mit der Religion?“ Kerkerszene.
+## kochen*
+@ Linsensuppe
+Rote Linsen, Zwiebel, Kreuzkümmel, Kokosmilch. 20 Minuten kochen, mit Zitrone abschmecken.
+@ Pizzateig
+500 g Mehl, 325 g Wasser, 10 g Salz, wenig Hefe. 24 Stunden im Kühlschrank gehen lassen.
+@ Pancakes
+2 eggs, 200 g flour, 300 ml milk, baking powder. Fry in butter until golden.
+@ Curry
+Zwiebeln anbraten, Ingwer, Knoblauch, Currypaste, Kokosmilch, Gemüse. Mit Reis servieren.
+## einzeln
+@ Willkommen
+Willkommen in Synapse! Schreibe Notizen, verlinke sie mit [[Name]] und lerne mit Karteikarten.
+## einzeln2
+@ Lernplan
+Mo Biologie, Di Mathe, Mi Geschichte, Do Informatik, Fr Jura. Jeden Tag 30 Karten. Klausur im Februar!
+## einzeln3*
+@ Einkauf
+Milch, Brot, Klopapier, Batterien
+## einzeln4*
+@ Umzug
+Kartons besorgen, Internet ummelden, Nachsendeauftrag, Transporter mieten, Schlüsselübergabe am 30.
+## einzeln5*
+@ 2026-11-03
+Müde heute. Bibliothek bis 17 Uhr, danach mit Lea telefoniert. Morgen früher aufstehen.

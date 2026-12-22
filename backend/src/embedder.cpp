@@ -44,6 +44,7 @@ Embedder::Embedder(const std::string& model_dir) : ort_(std::make_unique<Ort>())
     max_windows_ = std::max<size_t>(1, j.value("max_windows", size_t{8}));
     link_threshold_ = j.value("link_threshold", 0.5f);
     centred_threshold_ = j.value("centred_threshold", 0.f);
+    remove_language_ = j.value("remove_language", false);
   }
 
   tokenizer_ = std::make_unique<Tokenizer>((dir / "tokenizer.json").string());
