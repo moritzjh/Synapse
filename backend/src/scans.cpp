@@ -215,7 +215,7 @@ std::string Scans::content_id(const std::string& name) {
   const auto size = fs::file_size(p, ec);
   const auto time = fs::last_write_time(p, ec2);
   if (ec || ec2) return "";
-  const std::string version = std::to_string(size) + "-" + std::to_string(time.time_since_epoch().count());
+  const std::string version = std::to_string(size) + "-" + std::to_string(static_cast<long long>(time.time_since_epoch().count()));  // 128 bits wide on macOS
   {
     std::lock_guard lock(mu_);
     Stmt s(*db_, "SELECT content FROM files WHERE name = ? AND version = ?");
