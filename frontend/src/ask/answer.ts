@@ -16,7 +16,7 @@ Rules:
 - Answer in the language of the question (${lang === 'de' ? 'German' : 'English'} if unsure).`
 
 /** Text of a source cannot close its block or open another one. */
-const inert = (s: string) => s.replace(/<(?=\/?\s*(source|question))/gi, '‹')
+export const inert = (s: string) => s.replace(/<(?=\/?\s*(source|question))/gi, '‹')
 
 function sourceBlock(p: Passage, n: number): string {
   return `<source id="${n}" from="${inert(sourceName(p)).replace(/["\n]/g, "'")}">\n${inert(p.text)}\n</source>`
@@ -65,7 +65,7 @@ Write in the language of the answer.`,
 const CODE_OR_MATH = /(```[\s\S]*?(?:```|$)|`[^`\n]+`|\$\$[\s\S]+?\$\$|\$[^$\n]+\$)/
 
 /** Applies `f` to the prose only: `items[0]` in code is not a citation. */
-const inProse = (s: string, f: (part: string) => string) =>
+export const inProse = (s: string, f: (part: string) => string) =>
   s
     .split(CODE_OR_MATH)
     .map((part, i) => (i % 2 ? part : f(part)))
@@ -113,8 +113,8 @@ export function citedNumbers(text: string): number[] {
 
 // ---- as a note ----
 
-const plain = (s: string) => s.replace(/[[\]|#^\n]+/g, ' ').replace(/\s+/g, ' ').trim()
-const escapeMd = (s: string) => s.replace(/([\\`*_[\]<>$|#~=])/g, '\\$1').replace(/\{\{/g, '{ {')
+export const plain = (s: string) => s.replace(/[[\]|#^\n]+/g, ' ').replace(/\s+/g, ' ').trim()
+export const escapeMd = (s: string) => s.replace(/([\\`*_[\]<>$|#~=])/g, '\\$1').replace(/\{\{/g, '{ {')
 
 /** Link to the source: a wikilink (Obsidian understands it too) or the PDF at its page. */
 export function sourceLink(p: Passage): string {
@@ -127,7 +127,7 @@ export function sourceLink(p: Passage): string {
  * AI text that becomes part of a note. A note shows images and diagrams by itself, so an answer that was
  * talked into adding one could load an address with the user's text in it: no images, no links, no HTML.
  */
-function harmless(md: string): string {
+export function harmless(md: string): string {
   return md
     .replace(/(```|~~~)\s*mermaid/gi, '$1')
     .replace(/!\[/g, '! [') // everywhere: what looks like code here may not be code for the real parser

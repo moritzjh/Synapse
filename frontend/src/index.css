@@ -2162,3 +2162,58 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
   .distill-bar .seg { flex: 1; }
   .distill-bar .seg button { flex: 1; padding: 6px 4px; font-size: 12.5px; }
 }
+
+/* ---------- AI wiki ---------- */
+.wiki-intro { margin: 0 0 20px; font-size: 14.5px; line-height: 1.6; color: var(--text-2); }
+.wiki-back { display: inline-block; margin-bottom: 14px; }
+.wiki-form { padding: 0 0 20px; border-bottom: 1px solid var(--border); }
+.wiki-form .field { flex: 1 1 240px; }
+.wiki-scope { align-self: flex-start; max-width: 100%; overflow: hidden; white-space: nowrap; }
+.wiki-box { padding: 16px 18px; margin-bottom: 22px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; line-height: 1.55; }
+.wiki-box p { margin: 8px 0; overflow-wrap: anywhere; }
+.wiki-box > :first-child { margin-top: 0; }
+.wiki-box > :last-child { margin-bottom: 0; }
+.wiki-box progress { display: block; width: 100%; height: 6px; margin: 12px 0; accent-color: var(--accent); }
+.wiki-sources { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.wiki-sources p { margin: 0; min-width: 0; }
+.wiki-sources b { display: block; font-weight: 600; }
+.wiki-sources span { font-size: 13px; color: var(--text-2); }
+.wiki-sources .btn { flex: none; }
+.wiki-confirm { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 14px; }
+.wiki-confirm h2 { font-size: 15px; margin: 0 0 10px; }
+.wiki-confirm dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0 0 10px; }
+.wiki-confirm dt { color: var(--text-2); }
+.wiki-confirm dd { margin: 0; overflow-wrap: anywhere; }
+.wiki-more { margin: 8px 0 12px; font-size: 13.5px; }
+.wiki-more summary { cursor: pointer; color: var(--text-2); }
+.wiki-more ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 240px; overflow-y: auto; }
+.wiki-more li { display: flex; align-items: center; gap: 8px; padding: 3px 0; line-height: 1.45; }
+.wiki-more li .icon { width: 14px; height: 14px; color: var(--muted); }
+.wiki-more li small { margin-left: auto; padding-right: 8px; color: var(--text-2); white-space: nowrap; }
+.wiki-review-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.wiki-review-head h2 { font-size: 18px; margin: 0; }
+.wiki-proposals { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.wiki-proposals > li { border-bottom: 1px solid var(--border); padding: 4px 0; }
+.wiki-proposal { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.wiki-proposal .brain-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 36px; text-align: left; font-size: 14.5px; }
+.wiki-proposal .brain-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wiki-proposal .brain-name .icon { width: 13px; height: 13px; color: var(--muted); transition: transform .12s; }
+.wiki-proposal .brain-name[aria-expanded='true'] .icon { transform: rotate(90deg); }
+.wiki-proposal > span { display: flex; gap: 4px; flex: none; }
+.wiki-tag { flex: none; font-size: 11.5px; padding: 1px 7px; border-radius: 5px; background: var(--bg-subtle); color: var(--text-2); }
+.wiki-tag.new { background: var(--green-soft); color: var(--green); }
+.wiki-tag.change { background: var(--accent-soft); color: var(--accent); }
+.wiki-tag.remove { background: color-mix(in srgb, var(--red) 13%, transparent); color: var(--red); }
+.wiki-edited { margin: 0 0 8px 21px; font-size: 13px; color: var(--amber); }
+.wiki-detail { margin: 4px 0 12px; max-height: 60dvh; }
+.wiki-tools { margin-top: 30px; padding: 14px 16px; border-radius: 10px; background: var(--bg-subtle); font-size: 13.5px; line-height: 1.55; }
+.wiki-tools p { margin: 0; }
+.wiki-hint { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px !important; }
+.wiki-hint .btn { flex: none; background: var(--bg); }
+@media (max-width: 720px) {
+  .wiki-proposal { flex-wrap: wrap; gap: 0 10px; padding-bottom: 8px; }
+  .wiki-proposal .brain-name { flex-basis: 100%; min-height: 42px; }
+  .wiki-proposal > span { margin-left: 21px; }
+  .wiki-proposal .btn { min-height: 36px; }
+  .wiki-hint { flex-wrap: wrap; }
+}

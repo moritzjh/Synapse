@@ -13,6 +13,8 @@ interface Props {
   onChange: (s: Scope) => void
   onAddPdf: (files: File[]) => Promise<void>
   onClose: () => void
+  /** what the sources are picked for, a search if not given */
+  heading?: string
 }
 
 const MAX_SHOWN = 200 // a list to pick from, not the whole vault; the search field finds the rest
@@ -37,7 +39,7 @@ function pdfState(p: PdfSource, reading: Record<string, string>): string {
   return p.empty_pages ? `${pages}, ${t('davon {n} ohne Text', { n: p.empty_pages })}` : pages
 }
 
-export default function SourcePicker({ tree, pdfs, scope, reading, onChange, onAddPdf, onClose }: Props) {
+export default function SourcePicker({ tree, pdfs, scope, reading, onChange, onAddPdf, onClose, heading = t('Worin soll gesucht werden?') }: Props) {
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
@@ -78,9 +80,9 @@ export default function SourcePicker({ tree, pdfs, scope, reading, onChange, onA
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal ask-picker" role="dialog" aria-modal="true" aria-label={t('Worin soll gesucht werden?')}>
+      <div className="modal ask-picker" role="dialog" aria-modal="true" aria-label={heading}>
         <header>
-          <h2>{t('Worin soll gesucht werden?')}</h2>
+          <h2>{heading}</h2>
           <button className="icon-btn" onClick={onClose} aria-label={t('Schließen')}><Icon name="x" /></button>
         </header>
         <div className="ask-picker-top">

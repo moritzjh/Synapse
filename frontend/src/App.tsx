@@ -26,6 +26,7 @@ import { refreshBrain, useBrain } from './brain/api'
 import BrainPage from './brain/BrainPage'
 import Capture, { openCapture } from './brain/Capture'
 import InboxPage from './brain/InboxPage'
+import WikiPage from './wiki/WikiPage'
 import { useMedia } from './useMedia'
 import { t } from './i18n'
 
@@ -34,6 +35,7 @@ export type View =
   | { kind: 'ask' }
   | { kind: 'brain' }
   | { kind: 'inbox' }
+  | { kind: 'wiki' }
   | { kind: 'graph'; focus?: number }
   | { kind: 'review'; exam?: number; scope?: StudyScope }
   | { kind: 'folder'; path: string }
@@ -155,9 +157,10 @@ export default function App() {
       { id: 'brain', title: t('Zweites Gehirn'), icon: 'layers' as const, keywords: 'second brain projekte projects bereiche areas archiv archive übersicht overview', run: () => setView({ kind: 'brain' }) },
       { id: 'inbox', title: t('Eingang sortieren'), icon: 'inbox' as const, keywords: 'inbox process eingang sortieren', run: () => setView({ kind: 'inbox' }) },
     ] : []),
+    ...(brain.wiki ? [{ id: 'wiki', title: t('KI-Wiki'), icon: 'book' as const, keywords: 'ai wiki ki', run: () => setView({ kind: 'wiki' }) }] : []),
     { id: 'import', title: t('Importieren'), icon: 'import', keywords: 'import anki notion obsidian pdf', run: () => setImporting(true) },
     { id: 'settings', title: t('Einstellungen'), icon: 'gear', keywords: 'settings options sprache language', run: () => setView({ kind: 'settings' }) },
-  ], [brain.on])
+  ], [brain.on, brain.wiki])
 
   const folderName = (path: string) => path.split('/').pop() || t('Notizen')
   const heading =
@@ -170,6 +173,7 @@ export default function App() {
     : view.kind === 'ask' ? t('Fragen')
     : view.kind === 'brain' ? t('Zweites Gehirn')
     : view.kind === 'inbox' ? t('Eingang')
+    : view.kind === 'wiki' ? t('KI-Wiki')
     : view.kind === 'settings' ? t('Einstellungen')
     : view.kind === 'trash' ? t('Papierkorb')
     : 'Synapse'
@@ -267,6 +271,8 @@ export default function App() {
           <BrainPage onOpenFolder={openFolder} onInbox={() => setView({ kind: 'inbox' })} onSettings={() => setView({ kind: 'settings' })} onChanged={refresh} />
         ) : view.kind === 'inbox' ? (
           <InboxPage onOpenNote={openNote} onBack={() => setView({ kind: 'brain' })} onChanged={refresh} />
+        ) : view.kind === 'wiki' ? (
+          <WikiPage tree={tree} onOpenNote={openNote} onSettings={() => setView({ kind: 'settings' })} onChanged={refresh} />
         ) : view.kind === 'confuse' ? (
           <Confuse
             exam={view.exam}
