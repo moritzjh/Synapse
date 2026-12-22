@@ -35,8 +35,9 @@ export default {
   'Auf diesem Gerät aufheben': 'Keep on this device',
   'Wird geholt…': 'Fetching…',
   'Karten: {cards} · Notizen: {notes} · Bilder: {images} · Stand: {when}': 'Cards: {cards} · Notes: {notes} · Pictures: {images} · As of: {when}',
-  'Lege Synapse auf den Home-Bildschirm. Dann öffnet es sich auch, wenn der Computer nicht erreichbar ist.': 'Add Synapse to the home screen. Then it also opens when the computer cannot be reached.',
-  'Über http geht das nur, solange Synapse geöffnet bleibt. Damit es sich ohne Verbindung auch öffnen lässt, brauchst du eine Adresse mit https, zum Beispiel über Tailscale.': 'Over http this only works while Synapse stays open. To open it without a connection you need an address with https, for example through Tailscale.',
   'Kopie löschen und ausschalten': 'Delete the copy and turn this off',
   'Das hat nicht geklappt. Ist Synapse erreichbar, und erlaubt der Browser das Speichern?': 'That did not work. Can Synapse be reached, and does the browser allow storage?',
+  'Lege Synapse auf den Home-Bildschirm, dann öffnet es sich auch ohne Verbindung.': 'Put Synapse on the home screen, then it also opens without a connection.',
+  'Lass Synapse geöffnet: Ohne https (z. B. über Tailscale) startet es nicht ohne Verbindung.': 'Keep Synapse open: without https (e.g. through Tailscale) it does not start without a connection.',
+  'Die Kopie ist nicht verschlüsselt und wird beim Abmelden gelöscht.': 'The copy is not encrypted and is deleted when you sign out.',
 } as Record<string, string>

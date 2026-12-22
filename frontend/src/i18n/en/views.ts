@@ -1,7 +1,6 @@
 /** English UI text, keyed by the German original. */
 export default {
   'Keine Verwechslungsgefahr gefunden': 'Nothing to mix up found',
-  'Dafür wird das Embedding-Modell gebraucht – es ist nicht geladen.': 'This needs the embedding model, which is not loaded.',
   '{n} Karten werden noch analysiert. Versuch es gleich noch einmal.': '{n} cards are still being analysed. Try again in a moment.',
   '{a} von {n} Paaren sicher unterschieden': '{a} of {n} pairs told apart',
   'Diese Karten hast du verwechselt. Sie kommen beim normalen Lernen bald wieder:': 'You mixed these up. They will come back soon in normal study:',
@@ -212,4 +211,7 @@ export default {
   'Überschriften zeigen': 'Show headings',
   'Neue Leinwand': 'New canvas',
   'Ähnliche Karten': 'Similar cards',
+  'Karten werden verglichen …': 'Comparing cards …',
+  'Dafür fehlt das Modell für ähnliche Notizen.': 'The model for similar notes is missing.',
+  'Wiederholen': 'Redo',
 } as Record<string, string>

@@ -10,7 +10,6 @@ export default {
   'Mit dieser Adresse können Claude & Co. deine Notizen lesen:': 'With this address, Claude and others can read your notes:',
   'Synapse sichert deinen Lernstand jeden Tag.': 'Synapse backs up your progress every day.',
   'Karten und Notizen auch ohne Internet.': 'Cards and notes without a connection, too.',
-  'Die Kopie ist nicht verschlüsselt. Beim Abmelden wird sie gelöscht.': 'The copy is not encrypted. It is deleted when you sign out.',
   'Öffne deine Notizen auf dem Handy. Dieser Computer muss dafür an sein.': 'Open your notes on your phone. This computer has to be on for that.',
   'Nur im selben WLAN, und nur in einem, dem du vertraust.': 'Only in the same Wi-Fi, and only in one you trust.',
   'Schlüssel, mit dem KI-Programme deine Notizen lesen.': 'Key that lets AI programs read your notes.',

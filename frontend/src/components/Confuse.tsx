@@ -120,6 +120,7 @@ export default function Confuse({ exam, scope, onBack, onOpenNote, onChanged }: 
     return (
       <div className="scroll study">
         {top}
+        {!failed && <div className="empty-state"><p className="muted">{t('Karten werden verglichen …')}</p></div>}
         {failed && (
           <div className="empty-state">
             <p>{t('Die Karten konnten nicht geladen werden.')}</p>
@@ -141,7 +142,7 @@ export default function Confuse({ exam, scope, onBack, onOpenNote, onChanged }: 
               <h2>{t('Keine Verwechslungsgefahr gefunden')}</h2>
               <p>
                 {!info.enabled
-                  ? t('Dafür wird das Embedding-Modell gebraucht – es ist nicht geladen.')
+                  ? t('Dafür fehlt das Modell für ähnliche Notizen.')
                   : info.pending > 0
                     ? t('{n} Karten werden noch analysiert. Versuch es gleich noch einmal.', { n: info.pending })
                     : t('Hier erscheinen Karten, die sich leicht verwechseln lassen.')}

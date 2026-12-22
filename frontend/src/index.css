@@ -2741,7 +2741,7 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
   width: 100%; max-width: none; max-height: calc(100dvh - 20px - env(safe-area-inset-top) - var(--kb, 0px)); overflow-y: auto; margin-bottom: var(--kb, 0px); border-width: 1px 0 0; border-radius: 16px 16px 0 0;
   padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
 }
-.phone .modal header .icon-btn { margin-right: -8px; }
+.phone .modal:not(.pdf-viewer) > header > .icon-btn:last-child { margin-right: -8px; }
 .phone .modal > footer .btn, .phone .import-go .btn { flex: 1; justify-content: center; }
 .phone .import-go { position: sticky; bottom: 0; background: var(--bg); }
 .phone .import-options .field, .phone .import-plans .field input { max-width: none; }
@@ -2848,7 +2848,9 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
 .phone .ai-starters button { min-height: 44px; }
 .phone .summary-legend .none { display: none; }
 .phone .palette-input .icon-btn { margin-right: -8px; }
-.phone .note-top .study-chip { height: 40px; }
+.phone .note-top { gap: 6px; }
+.phone .note-top .study-chip { height: 40px; padding: 0 11px; }
+@media (max-width: 380px) { .phone .note-top .study-chip .icon { display: none; } }
 .phone .conn-list button { min-height: 40px; }
 .phone .connections :is(h2, h3, .conn-head) button, .phone .pdf-tabs button, .phone .mock-history li > button:first-child { min-height: 44px; }
 .phone .fc-note { min-height: 40px; }

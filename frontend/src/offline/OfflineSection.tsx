@@ -46,10 +46,10 @@ export default function OfflineSection() {
           )}
           <p className="muted small">
             {canStartOffline()
-              ? t('Lege Synapse auf den Home-Bildschirm. Dann öffnet es sich auch, wenn der Computer nicht erreichbar ist.')
-              : t('Über http geht das nur, solange Synapse geöffnet bleibt. Damit es sich ohne Verbindung auch öffnen lässt, brauchst du eine Adresse mit https, zum Beispiel über Tailscale.')}
+              ? t('Lege Synapse auf den Home-Bildschirm, dann öffnet es sich auch ohne Verbindung.')
+              : t('Lass Synapse geöffnet: Ohne https (z. B. über Tailscale) startet es nicht ohne Verbindung.')}
           </p>
-          <p className="muted small">{t('Die Kopie ist nicht verschlüsselt. Beim Abmelden wird sie gelöscht.')}</p>
+          <p className="muted small">{t('Die Kopie ist nicht verschlüsselt und wird beim Abmelden gelöscht.')}</p>
           <div className="set-row">
             <button className="btn" disabled={busy} onClick={() => void change(false)}>{t('Kopie löschen und ausschalten')}</button>
           </div>
