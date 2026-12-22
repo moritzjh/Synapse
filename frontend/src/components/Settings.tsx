@@ -306,7 +306,9 @@ function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Setting
   const providerChanged = cfg.provider !== data.ai.provider
   // a key belongs to its provider; the one of another provider is kept until its turn comes again
   const kept = data.ai.saved?.find((s) => s.provider === cfg.provider)
-  const hasKey = providerChanged ? !!kept : data.ai.has_key
+  // … and to the server it was entered for: with another address the server forgets it
+  const server = (url: string) => (url || info?.baseUrl || '').match(/^\w+:\/\/[^/?#]*/)?.[0].toLowerCase()
+  const hasKey = providerChanged ? !!kept : data.ai.has_key && server(cfg.base_url) === server(data.ai.base_url)
   const dirty = providerChanged || cfg.model !== data.ai.model || cfg.base_url !== data.ai.base_url || !!newKey.trim()
   const ready = isReady({ ...cfg, has_key: hasKey || !!newKey.trim(), key_hint: '' })
 

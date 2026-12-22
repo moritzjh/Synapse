@@ -123,7 +123,7 @@ export default function NotePage(props: Props) {
       const rest = left?.take()
       leaving.delete(noteId)
       if (!rest) return load(n)
-      await load(rest.doc ? { ...n, title: rest.title, content: JSON.stringify(rest.doc) } : n)
+      await load({ ...n, title: rest.title, content: rest.doc ? JSON.stringify(rest.doc) : n.content })
       if (rest.markdown !== undefined) setSource(rest.markdown)
       savedAt.current = rest.base
       pending.current = rest

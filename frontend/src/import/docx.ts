@@ -1,4 +1,4 @@
-import type { ImportNote } from './convert'
+import { marker, type ImportNote } from './convert'
 
 /**
  * Word documents (.docx) → Markdown: headings, bold/italic, lists, tables, links, pictures and
@@ -8,6 +8,8 @@ import type { ImportNote } from './convert'
 const children = (n: Element | null | undefined, name?: string) => [...(n?.children ?? [])].filter((c) => !name || c.localName === name)
 const child = (n: Element | null | undefined, name: string) => children(n, name)[0]
 const attr = (n: Element | undefined, name: string) => [...(n?.attributes ?? [])].find((a) => a.localName === name)?.value ?? ''
+/** A number from the file; more than Word itself allows would only freeze the browser. */
+const count = (n: Element | undefined, max: number) => Math.min(max, Math.max(0, Math.floor(Number(attr(n, 'val'))) || 0))
 const on = (n: Element | undefined) => !!n && !['0', 'false', 'none'].includes(attr(n, 'val'))
 const escape = (s: string) => s.replace(/([\\`*_[\]<$])/g, '\\$1')
 
@@ -71,8 +73,11 @@ function join(pieces: Piece[]): string {
   }
   return merged.map((p) => {
     if (p.raw) return p.text
-    const [, before, body, after] = p.text.match(/^(\s*)([\s\S]*?)(\s*)$/)!
+    const body = p.text.trim()
     if (!body) return p.text
+    const at = p.text.indexOf(body)
+    const before = p.text.slice(0, at)
+    const after = p.text.slice(at + body.length)
     const mark = (p.strike ? '~~' : '') + (p.bold ? '**' : '') + (p.italic ? '*' : '')
     let s = mark + escape(body) + [...mark].reverse().join('')
     if (p.link) s = `[${s}](${p.link.replace(/[\s()<>]/g, encodeURIComponent)})`
@@ -122,9 +127,9 @@ export function readWord(name: string, files: Record<string, Uint8Array>): WordF
     if (!target || target.outside) return []
     const path = target.target.startsWith('/') ? target.target.slice(1) : `word/${target.target}`
     if (!files[path] || !/\.(png|jpe?g|gif|webp)$/i.test(path)) return [] // old Windows drawings cannot be shown
-    const key = `${name}/${path}`.replace(/[()]/g, '_')
+    const key = `${name}/${path}`
     images.set(key, files[path])
-    return [{ raw: true, text: `![](synapse-import:${key})` }]
+    return [{ raw: true, text: `![](${marker(key)})` }]
   }
 
   const inline = (n: Element, link?: string): Piece[] =>
@@ -172,9 +177,9 @@ export function readWord(name: string, files: Record<string, Uint8Array>): WordF
     const id = attr(child(num, 'numId'), 'val')
     const heading = headings.get(style)
     if (!heading && num && id && id !== '0') {
-      const level = Number(attr(child(num, 'ilvl'), 'val') || 0) || (styleLevels.get(style) ?? 0)
+      const level = count(child(num, 'ilvl'), 8) || (styleLevels.get(style) ?? 0)
       if (!inList) out.push('')
-      out.push(`${'    '.repeat(level)}${numbered(id, Number(attr(child(num, 'ilvl'), 'val') || 0)) ? '1.' : '-'} ${text.replace(/\n/g, `\n${'    '.repeat(level)}   `)}`)
+      out.push(`${'    '.repeat(level)}${numbered(id, count(child(num, 'ilvl'), 8)) ? '1.' : '-'} ${text.replace(/\n/g, `\n${'    '.repeat(level)}   `)}`)
       inList = true
       return
     }
@@ -185,7 +190,7 @@ export function readWord(name: string, files: Record<string, Uint8Array>): WordF
   }
   const table = (t: Element) => {
     const cell = (c: Element): string => blocks(c).map((p) => join(inline(p)).trim().replace(/\\\n/g, ' ')).filter(Boolean).join(' ').replace(/\|/g, '\\|')
-    const rows = children(t, 'tr').map((r) => children(r, 'tc').flatMap((c) => [cell(c), ...Array<string>(Math.max(0, Number(attr(child(child(c, 'tcPr'), 'gridSpan'), 'val') || 1) - 1)).fill('')]))
+    const rows = children(t, 'tr').map((r) => children(r, 'tc').flatMap((c) => [cell(c), ...Array<string>(Math.max(1, count(child(child(c, 'tcPr'), 'gridSpan'), 63)) - 1).fill('')]))
     const width = Math.max(0, ...rows.map((r) => r.length))
     if (!width) return
     const line = (r: string[]) => `| ${Array.from({ length: width }, (_, i) => r[i] ?? '').join(' | ')} |`

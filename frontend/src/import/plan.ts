@@ -184,15 +184,29 @@ function cardBlocks(card: AnkiCard, url: (name: string) => string | undefined): 
   const blocks: Json[] = [{ type: 'paragraph', content }]
   for (const name of card.images) {
     const src = url(name)
-    if (src) blocks.push({ type: 'image', attrs: { src, alt: name } })
+    if (src) blocks.push({ type: 'image', attrs: { src, alt: name.split('/').pop()! } })
   }
   return blocks
+}
+
+/** "What is this?" with ten pictures is ten cards, but in one note the question tells cards apart: it gets a number. */
+function numbered(cards: AnkiCard[]): AnkiCard[] {
+  const seen = new Map<string, string[]>()
+  return cards.map((c) => {
+    if (c.kind === 'cloze' || !c.back) return c
+    const key = c.front.replace(/\s+/g, ' ')
+    const what = `${c.back}\n${c.images.join()}`
+    const before = seen.get(key) ?? []
+    if (before.includes(what)) return c // the same card twice
+    seen.set(key, [...before, what])
+    return before.length ? { ...c, front: `${c.front} (${before.length + 1})` } : c
+  })
 }
 
 function cardNotes(cards: AnkiCard[], folder: string, title: string): PlanNote[] {
   const notes: PlanNote[] = []
   for (let start = 0; start < cards.length; start += PER_NOTE) {
-    const chunk = cards.slice(start, start + PER_NOTE)
+    const chunk = numbered(cards.slice(start, start + PER_NOTE))
     notes.push({
       folder,
       title: start ? `${title} (${start / PER_NOTE + 1})` : title,
@@ -207,7 +221,11 @@ function cardNotes(cards: AnkiCard[], folder: string, title: string): PlanNote[]
 async function ankiPlan(f: PickedFile): Promise<Plan> {
   const { readAnkiPackage } = await import('./anki') // sql.js + zstd only load when needed
   const pkg = await readAnkiPackage(f.file)
-  const plan = { ...empty('anki'), images: pkg.media, suspended: pkg.suspended, cards: 0 }
+  // several files may each have their own "image.png"
+  const own = (name: string) => `${f.path}/${name}`
+  for (const deck of pkg.decks) for (const c of deck.cards) c.images = c.images.map(own)
+  const images = new Map([...pkg.media].map(([name, data]) => [own(name), data]))
+  const plan = { ...empty('anki'), images, suspended: pkg.suspended, cards: 0 }
   for (const deck of pkg.decks) {
     const path = deck.path.length ? deck.path : ['Default']
     plan.notes.push(...cardNotes(deck.cards, path.slice(0, -1).join('/'), path[path.length - 1]))
@@ -233,8 +251,8 @@ const MARKER = /\(synapse-import:([^)]+)\)/g
 const markdownNote = (n: { folder: string; title: string; markdown: string }): PlanNote => ({
   folder: n.folder,
   title: n.title,
-  images: [...n.markdown.matchAll(MARKER)].map((m) => m[1]),
-  body: ({ url }) => ({ markdown: n.markdown.replace(MARKER, (_m, p: string) => `(${url(p) ?? p})`) }),
+  images: [...n.markdown.matchAll(MARKER)].map((m) => decodeURIComponent(m[1])),
+  body: ({ url }) => ({ markdown: n.markdown.replace(MARKER, (_m, p: string) => `(${url(decodeURIComponent(p)) ?? p})`) }),
 })
 
 async function notesPlan(kind: Source | 'table', list: PickedFile[]): Promise<Plan> {

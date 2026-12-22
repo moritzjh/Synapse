@@ -1,3 +1,12 @@
+/** Whether a quote at the start of a cell is ever closed. If not, it is just a character and must not swallow the rest. */
+function closed(src: string, at: number, sep: string): boolean {
+  for (let i = src.indexOf('"', at + 1); i >= 0; i = src.indexOf('"', i + 1)) {
+    if (src[i + 1] === '"') i++
+    else return i + 1 >= src.length || [sep, '\n', '\r', ' '].includes(src[i + 1])
+  }
+  return false
+}
+
 /** Splits text into rows and cells; cells in quotes may contain the separator and line breaks. */
 export function parseCsv(text: string, sep = ','): string[][] {
   const rows: string[][] = []
@@ -13,7 +22,7 @@ export function parseCsv(text: string, sep = ','): string[][] {
         i++
       } else if (c === '"') quoted = false
       else cell += c
-    } else if (c === '"' && !cell) quoted = true
+    } else if (c === '"' && !cell && closed(src, i, sep)) quoted = true
     else if (c === sep) {
       row.push(cell)
       cell = ''

@@ -8,7 +8,7 @@
  */
 import { csvSeparator, parseCsv } from './csv'
 import { isRemExport, remnoteJson, tidyRemnoteMarkdown } from './remnote'
-import { unzip } from './unzip'
+import { budget, unzip } from './unzip'
 
 export type Source = 'notion' | 'obsidian' | 'remnote' | 'markdown'
 
@@ -23,15 +23,19 @@ export interface ImportNote {
   markdown: string
 }
 
+/** Stands for the address of a picture until it is uploaded. */
+export const marker = (path: string) => `synapse-import:${encodeURIComponent(path).replace(/[()]/g, (c) => (c === '(' ? '%28' : '%29'))}`
+
 const IMAGE = /\.(png|jpe?g|gif|webp|avif)$/i
 const utf8 = new TextDecoder()
 
 /** Unpacks zips (recursively – Notion splits big exports into nested zips). A RemNote .rem is a zip too. */
 export function expand(files: InputFile[]): InputFile[] {
   const out: InputFile[] = []
+  const left = budget()
   const walk = (f: InputFile, depth: number) => {
     if (/\.(zip|rem)$/i.test(f.path) && depth < 3) {
-      const entries = unzip(f.data)
+      const entries = unzip(f.data, left)
       const base = depth ? f.path.replace(/\.(zip|rem)$/i, '') + '/' : ''
       for (const [name, data] of Object.entries(entries)) {
         if (name.endsWith('/') || name.startsWith('__MACOSX/')) continue
@@ -163,15 +167,17 @@ export function prepare(source: Source, raw: InputFile[]): Prepared {
     if (source === 'remnote') text = remnoteCards(tidyRemnoteMarkdown(text))
 
     // ![alt](relative/image.png) → marker the importer replaces with the upload URL
-    text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (m, alt: string, target: string) => {
+    // The address may be in <…>, and brackets in it come in pairs: "image (1).png".
+    text = text.replace(/!\[([^\]]*)\]\((?:<([^<>\n]+)>|((?:[^()\s]|\([^()\s]*\))+))(?:\s+"[^"]*")?\)/g, (m, alt: string, quoted?: string, bare?: string) => {
+      const target = quoted ?? bare ?? ''
       if (/^(https?:|data:|\/uploads\/)/i.test(target)) return m
       const path = resolve(dir, decodePath(target))
-      return images.has(path) ? `![${alt}](synapse-import:${path})` : m
+      return images.has(path) ? `![${alt}](${marker(path)})` : m
     })
     // Obsidian embeds ![[image.png]] / ![[image.png|300]]
     text = text.replace(/!\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g, (m, name: string) => {
       const path = findImage(images, dir, name.trim())
-      return path ? `![](synapse-import:${path})` : m
+      return path ? `![](${marker(path)})` : m
     })
 
     const folder = cleaned.split('/').slice(0, -1).join('/')

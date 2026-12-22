@@ -1,11 +1,10 @@
-import { decompress } from 'fzstd'
 import initSqlJs, { type Database } from 'sql.js'
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url'
 import { t } from '../i18n'
 import { fieldToText } from './html'
 import type { Progress } from './progress'
 import { DAY, sm2Difficulty } from './progress'
-import { unzip } from './unzip'
+import { budget, unzip, unzstd, type Budget } from './unzip'
 
 /**
  * Reads an Anki export (.apkg / .colpkg) in the browser – both the legacy
@@ -37,7 +36,7 @@ export interface AnkiPackage {
 }
 
 const isZstd = (b: Uint8Array) => b.length > 4 && b[0] === 0x28 && b[1] === 0xb5 && b[2] === 0x2f && b[3] === 0xfd
-const unz = (b: Uint8Array) => (isZstd(b) ? decompress(b) : b)
+const unz = (b: Uint8Array, left: Budget) => (isZstd(b) ? unzstd(b, left) : b)
 
 type Field = (field: number, value: number | Uint8Array) => void
 
@@ -80,12 +79,12 @@ function mediaEntries(buf: Uint8Array): string[] {
   return names
 }
 
-function readMedia(files: Record<string, Uint8Array>): Map<string, Uint8Array> {
+function readMedia(files: Record<string, Uint8Array>, left: Budget): Map<string, Uint8Array> {
   const out = new Map<string, Uint8Array>()
   const index = files['media']
   if (!index) return out
   let names: Record<string, string>
-  const raw = unz(index)
+  const raw = unz(index, left)
   try {
     names = JSON.parse(new TextDecoder().decode(raw))
   } catch {
@@ -93,7 +92,7 @@ function readMedia(files: Record<string, Uint8Array>): Map<string, Uint8Array> {
   }
   for (const [zipName, name] of Object.entries(names)) {
     const data = files[zipName]
-    if (data && name) out.set(name, unz(data))
+    if (data && name) out.set(name, unz(data, left))
   }
   return out
 }
@@ -172,11 +171,12 @@ function readProgress(db: Database, now = Date.now()): { by: Map<number, Map<num
 const weakest = (all: Progress[]) => (all.length ? { ...all.reduce((a, b) => (b.stability < a.stability ? b : a)), due: Math.min(...all.map((p) => p.due)) } : undefined)
 
 export async function readAnkiPackage(file: File): Promise<AnkiPackage> {
-  const files = unzip(new Uint8Array(await file.arrayBuffer()))
+  const left = budget()
+  const files = unzip(new Uint8Array(await file.arrayBuffer()), left)
   const colName = ['collection.anki21b', 'collection.anki21', 'collection.anki2'].find((n) => files[n])
   if (!colName) throw new Error(t('Keine Anki-Sammlung in der Datei gefunden (.apkg oder .colpkg erwartet).'))
   const SQL = await initSqlJs({ locateFile: () => wasmUrl })
-  const db = new SQL.Database(unz(files[colName]))
+  const db = new SQL.Database(unz(files[colName], left))
   try {
     const decks = deckNames(db)
     const notes = rows<{ id: number; flds: string; did: number; ncards: number }>(
@@ -205,13 +205,15 @@ export async function readAnkiPackage(file: File): Promise<AnkiPackage> {
         : { kind: Number(n.ncards) === 2 ? 'reverse' : 'basic', front: first, back: fields[1]?.text ?? '', images }
       const known = learned.get(Number(n.id))
       if (known) card.progress = isCloze ? [weakest([...known.values()])] : [known.get(0), known.get(1)]
+      // a gap that was never learned must not wait until the others are due
+      if (isCloze && known && known.size < Number(n.ncards)) card.progress![0]!.due = Math.min(Date.now(), card.progress![0]!.due)
       const deck = decks.get(Number(n.did)) ?? 'Default'
       if (!byDeck.has(deck)) byDeck.set(deck, [])
       byDeck.get(deck)!.push(card)
     }
     return {
       decks: [...byDeck].map(([name, cards]) => ({ path: name.split('::').map((s) => s.trim()).filter(Boolean), cards })),
-      media: readMedia(files),
+      media: readMedia(files, left),
       suspended,
     }
   } finally {

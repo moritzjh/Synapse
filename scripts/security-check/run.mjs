@@ -13,6 +13,9 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import * as zlib from 'node:zlib'
+
+const { zstdCompressSync } = zlib
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const require = createRequire(join(root, 'frontend/package.json'))
@@ -241,6 +244,28 @@ function pdf(line) {
 }
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+
+// packed twice like in current versions of Anki; the same question with another answer is another card
+async function ankiTwins(zstd) {
+  const { zipSync, strToU8 } = require('fflate')
+  const SQL = await require('sql.js')()
+  const db = new SQL.Database()
+  db.run('CREATE TABLE col(decks TEXT); CREATE TABLE notes(id INTEGER, flds TEXT); CREATE TABLE cards(id INTEGER, nid INTEGER, did INTEGER, ord INTEGER)')
+  db.run('INSERT INTO col VALUES (?)', [JSON.stringify({ 1: { id: 1, name: 'Twins' } })])
+  for (const i of [1, 2, 3]) {
+    db.run('INSERT INTO notes VALUES (?,?)', [i, `What is this?\x1fanswer ${i}`])
+    db.run('INSERT INTO cards VALUES (?,?,1,0)', [i, i])
+  }
+  return Buffer.from(zipSync({ 'collection.anki21b': zstd(db.export()), media: strToU8('{}') }))
+}
+
+// 30 small files that become 3 GB
+async function ankiBomb(zstd) {
+  const { unzipSync, zipSync, strToU8 } = require('fflate')
+  const zeros = zstd(Buffer.alloc(100 << 20))
+  const names = Array.from({ length: 30 }, (_, i) => `${i}`)
+  return Buffer.from(zipSync({ 'collection.anki2': unzipSync(await apkg())['collection.anki2'], media: strToU8(JSON.stringify(Object.fromEntries(names.map((n) => [n, `${n}.png`])))), ...Object.fromEntries(names.map((n) => [n, zeros])) }))
+}
 
 async function apkg() {
   const { zipSync, strToU8 } = require('fflate')
@@ -695,6 +720,19 @@ try {
   await importFile('Notion', 'x.zip', notion())
   await importFile('Word', 'x.docx', word())
   await importFile('List of cards', 'x.csv', Buffer.from(`Question;Answer\n"<img src=x onerror=${JS}>";"[x](javascript:${JS}) <script>${JS}</script>"\n`))
+  const cardCount = async () => (await (await fetch(`${base}/api/review/stats`)).json()).total
+  const zstd = zstdCompressSync && ((data) => new Uint8Array(zstdCompressSync(data))) // Node 22.15
+  if (zstd) {
+    const cardsBefore = await cardCount()
+    await importFile('Anki', 'twins.apkg', await ankiTwins(zstd))
+    check((await cardCount()) - cardsBefore === 3, 'the same question with three answers is three cards')
+    await page.goto(base)
+    await page.waitForSelector('.tree-row')
+    await page.locator('.side-section .more > button').click()
+    await page.locator('.more-menu button[title^="Import ("]').click()
+    await page.locator('.dropzone input').setInputFiles({ name: 'bomb.apkg', mimeType: 'application/octet-stream', buffer: await ankiBomb(zstd) })
+    check(await page.getByText(/too large/).first().waitFor({ timeout: 60000 }).then(() => true, () => false), 'an Anki file that unpacks to 3 GB is refused')
+  } else console.log('skip Anki files packed with zstd: this Node cannot make them')
   const { notes } = await (await fetch(`${base}/api/tree`)).json()
 
   // files of the vault opened directly
