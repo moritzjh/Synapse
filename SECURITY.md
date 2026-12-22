@@ -21,6 +21,7 @@ Only the latest release gets security fixes. The app shows when there is a new o
 | Against | How |
 |---|---|
 | Other people in your network | By default Synapse only listens on the computer itself. Other devices have to be paired, or need the password. Paired devices cannot change settings, switch the vault, see AI keys or empty the trash |
+| Listening in on device sync | Two copies of Synapse that sync encrypt everything from end to end (Noise protocol, [Monocypher](https://monocypher.org)), also over plain `http://` and through a proxy. Both screens show a number to compare, so nobody can get in between. Only a device connected this way can sync; a paired phone or an MCP key cannot. Details: [docs/SYNC_DESIGN.md](docs/SYNC_DESIGN.md#encryption) |
 | Guessing passwords and codes | Slow password hashes, waiting times after wrong attempts, pairing codes that expire and work once |
 | Other websites in your browser | Requests from foreign websites and foreign host names are refused, the login cookie is `HttpOnly` and `SameSite=Strict`, Synapse cannot be put into a frame |
 | Notes, imports and AI answers with hidden code | HTML is never taken over, dangerous links are removed, diagrams and formulas run in their safe modes. On top a strict Content-Security-Policy forbids scripts that are not part of Synapse, inline scripts and `eval` |
@@ -35,8 +36,10 @@ Only the latest release gets security fixes. The app shows when there is a new o
   them, and so can every program you run. Use the disk encryption of your system.
 - **Without a password, everything on the same computer may use Synapse.** That is how MCP clients connect. On a computer
   shared with others, or on a server, set a password.
-- **The network at home.** Between paired devices, `http://` is not encrypted; somebody in the same network could read along.
+- **The network at home.** With a phone or browser as the other device, `http://` is not encrypted; somebody in the same network could read along.
   Use it only in networks you trust, otherwise Tailscale or a reverse proxy with HTTPS (see the [README](README.md#phone-and-other-devices)).
+- **A device you sync with.** It gets all your notes and may change them. Its data is checked like that of a stranger, more than a
+  quarter of deleted notes needs your consent, and earlier versions help to undo changes. But remove a lost device on the others at once.
 - **Images from websites.** A note can show an image from the internet. Its server then sees your IP address and when you
   opened the note.
 - **What an AI does with your text.** An AI or MCP client that you connect can read and change notes. A manipulated note can

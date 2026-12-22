@@ -74,7 +74,22 @@ Open **http://localhost:8080**. The first start comes with a few demo notes so y
 - **Own server:** set a password (Settings → Devices, or `SYNAPSE_PASSWORD`) **before** you change `127.0.0.1:8080:8080`
   to `8080:8080` or put it behind a domain. Outside your home network use HTTPS (reverse proxy or Tailscale).
 
-Traffic inside your own network is not encrypted, so only turn this on in networks you trust.
+Traffic between a phone's browser and your computer is not encrypted inside your own network, so only turn this on in networks you trust.
+
+### Sync between computers
+
+Keep two computers, or a computer and your own server, up to date with each other. Each has all notes and works offline; changes are
+exchanged when both can reach each other, without a cloud in between.
+
+1. On one device: **Settings → Sync → Connect a computer or server → Wait for a connection**. It shows its address. With your own
+   server, sign in to it in the browser and do this there.
+2. On the other: enter that address (or `https://…` of your server).
+3. Both show a number. If it is the same, confirm it on both, then bring the notes together. A backup is made first.
+
+Notes, attachments, folders, exams and learning progress are synced; conversations in "Ask" are not. If you changed a note on both devices,
+the changes are merged. If it was the same paragraph, both versions stay and the note shows a box where you choose. The connection is always
+encrypted from end to end, also over plain `http://` ([how it works](docs/SYNC_DESIGN.md)). With nginx in front of the server, allow
+large requests: `client_max_body_size 30m`.
 
 <details>
 <summary>A real https:// address with Tailscale</summary>
@@ -219,6 +234,7 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 
 **Yours**
 - Local-first: a desktop app, one container or one binary, SQLite + a Markdown folder. Works offline
+- **Sync** between computers or with your own server, directly and encrypted from end to end; changes to the same note are merged
 - **Settings page:** switch between vaults (any folder, e.g. an existing Obsidian vault), new cards per day, desired retention
 - English and German UI
 - MIT licensed
@@ -246,8 +262,8 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 
 ✅ built in · ⚠️ partly / via plugins · ❌ no. This is our best understanding; corrections are welcome via issue or PR.
 
-Synapse is younger and smaller than all of these. Your phone uses the notes of your computer or server, there
-is no offline sync between devices, no app in the stores and no collaboration yet (see the [roadmap](#roadmap)). If you need those today, the apps above are great.
+Synapse is younger and smaller than all of these. Your phone uses the notes of your computer or server
+and needs a connection to it, there is no app in the stores and no collaboration yet (see the [roadmap](#roadmap)). If you need those today, the apps above are great.
 
 ## AI assistants (MCP)
 
@@ -353,4 +369,4 @@ Docker image with that version and creates a draft release; publishing it makes 
 
 [MIT](LICENSE). Bundled third-party code: [cpp-httplib](https://github.com/yhirose/cpp-httplib) (MIT),
 [nlohmann/json](https://github.com/nlohmann/json) (MIT), [hnswlib](https://github.com/nmslib/hnswlib) (Apache-2.0),
-[md4c](https://github.com/mity/md4c) (MIT). ONNX Runtime (MIT) and the embedding model (MIT) are downloaded at build time.
+[md4c](https://github.com/mity/md4c) (MIT), [Monocypher](https://monocypher.org) (BSD-2-Clause). ONNX Runtime (MIT) and the embedding model (MIT) are downloaded at build time.

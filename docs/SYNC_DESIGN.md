@@ -1,8 +1,18 @@
 # Device sync: design
 
-How two copies of Synapse can keep each other up to date. **The transfer itself is not built yet.** What exists is
-the base it needs: stable ids, a change log and earlier versions of every note (`backend/src/history.*`).
-"Exists" and "to build" are marked below.
+How two copies of Synapse keep each other up to date: two computers in the same network (or over Tailscale), or a computer
+and the person's own Synapse server. Both cases use the same protocol.
+
+| Code | What it does |
+|---|---|
+| `backend/src/history.*` | ids, change log, earlier versions, trash |
+| `backend/src/sync_noise.*` | encryption: the Noise protocol on top of Monocypher |
+| `backend/src/sync_net.*` | HTTP requests to the partner |
+| `backend/src/sync_store.*` | what is read from and written to the database |
+| `backend/src/sync_merge.*` | merging two versions of a note |
+| `backend/src/sync_apply.*` | the rules: who wins, attachments, folders. Knows nothing about networks |
+| `backend/src/sync.*` | partners, pairing, sessions, when to sync |
+| `frontend/src/sync/` | settings, notes with a conflict |
 
 Goals, in this order:
 
@@ -10,7 +20,7 @@ Goals, in this order:
 2. Reviews done on either device count on both.
 3. It works between devices that only sometimes see each other. No central server is needed.
 
-## Ids (exists)
+## Ids
 
 | Thing | Id | Note |
 |---|---|---|
@@ -26,7 +36,7 @@ Goals, in this order:
 deletion, and two devices give the same number to different notes. The same is true for the `synapse-id` line in
 Markdown files. It holds the local number, so a transferred note is sent without it and gets the receiver's own.
 
-## Change log (exists)
+## Change log
 
 Table `changes(seq, kind, uid, op, at, data)`, filled by SQLite triggers, so no code path can forget it.
 
@@ -34,91 +44,145 @@ Table `changes(seq, kind, uid, op, at, data)`, filled by SQLite triggers, so no 
 - There is one row per thing. Another change replaces the row by one with a new, higher `seq`. The log therefore grows with
   the number of things, not of edits, and whoever has read everything up to `seq` just asks for what comes after.
 - Deletions stay in the log as rows with `op = delete` (tombstones).
-- `kind` is `note` (text, title, folder), `card` (a review), `exam` (including its notes), `folder_meta` or `folder`.
+- `kind` is `note` (text, title, folder), `card` (a review), `explain` (an attempt), `exam` (including its notes), `folder_meta` or `folder`.
 - Folder events (`create`, `move`, `delete`, with `{from, to}`) are never merged, because their order matters.
 - The log says *that* something changed, never *what*. The current state is read when it is sent.
 
 `at` is the wall clock. It is only used to break ties, because clocks of two devices differ. Order comes from `seq`.
 
-## Exchange (to build)
+## Exchange
 
-Each device gets a random device id and remembers, per partner:
+### Two roles
+
+The device on which the partner's address was entered **calls**; the other one only answers. The caller starts every round,
+and it alone merges. The answering side takes a change only if it still has exactly what the change is based on
+(compare and swap by hash); otherwise it answers with what it has now, and the caller decides again. So no text is ever
+merged on two devices at once, which would give two different results.
+
+A device can call one partner and be called by another, and have several of both.
+
+### What travels
+
+Everything is a *thing* with a key and a JSON value. `null` means that it does not exist (any more).
+
+| Key | Value |
+|---|---|
+| `note:<uid>` | `{title, folder, content, created, updated}`, content is the document as JSON |
+| `card:<uid>/<key>` | `{reviews: [[ts, rating]], state}` |
+| `explain:<uid>` | `{attempts: [[ts, score]]}` |
+| `exam:<uid>` | `{name, date, notes: [uid]}` |
+| `meta:<folder>` | `{color, icon}` |
+
+The hash of a thing is the SHA-256 of its value, without the times of a note and without the schedule of a card that has
+reviews. Links to subpages travel with the uid of the note and get the local number on arrival. If that note is not there
+yet, the uid stays in the link until it is.
+
+### What a device remembers
 
 | Table | Contents |
 |---|---|
-| `sync_peers` | device id, name, the last `seq` received from it, the last own `seq` it confirmed |
-| `sync_base` | per partner and note uid: hash and version id of the text both had after the last exchange |
+| `sync_state` | the device this database belongs to, a random id of this vault |
+| `sync_peers` | per partner: its vault and epoch, how far its change log was read (`got_notes`, `got_rest`), how far ours was sent (`sent`) |
+| `sync_base` | per partner and thing: the hash here and there after the last exchange, and for notes the whole common text |
+| `sync_todo` | things to send although their row in the change log is older |
+| `sync_problems` | things that could not be transferred, and why |
+| `sync_wait` | notes of an exam that have not arrived yet |
+| `sync_copies` | notes that are a "second version" and wait for a decision |
+| `sync_texts` | with more than one partner: the last 20 common texts per note |
 
-One round, started by either side:
+The base of a merge is in `sync_base` itself. Thinning out old versions can therefore never take it away. A base is written
+in the same transaction as the note, so an interruption cannot make a device believe something it has not done. The texts
+of notes that were deleted for good are removed from these tables after the next round.
 
-1. "Give me everything after `seq` N." The answer is a page of changes, each with the current state of the thing.
-2. The receiver applies one page in one transaction and saves the new cursor in the same transaction. An interruption
-   repeats a page at worst, so applying a change twice must have no effect. All rules below fulfil that.
-3. The same in the other direction.
+The partners themselves (name, public key, address) are in `sync.json` in the settings folder, not in the vault.
 
-Applying a change fires the triggers and puts it into the receiver's own log. That is wanted, as a third device can get it
-from there. To stop an echo, a note is skipped if its hash equals the one in `sync_base`.
+### One round
 
-The first round with a new partner has no cursor and goes through everything. If notes with different uids have the same
-path *and* the same text (both started from a copy of the same folder), they become one note: the smaller uid wins, and
-reviews of both are joined. Same path but different text: both notes are kept, one gets a new name.
+1. `hello`: protocol version, vault, epoch, number of notes, `seq`.
+2. First time, or the partner has another vault open: stop and ask the person, showing the number of notes on both
+   sides. After "yes" both devices copy their database to `.synapse/before-sync/` (the last three are kept).
+3. `gone`: would this round delete more than a quarter of all notes (and at least 5), here or there? Then nothing is changed and
+   the person is asked: carry it out, or keep the notes. Kept notes are sent (or fetched) again.
+4. `pull` notes, page by page (4 MB). Each item is applied for itself and the cursor saved after each page.
+5. `pull` the rest: reviews, attempts, exams, folder colours. Notes come first because the others refer to them.
+6. `push` everything of our own that changed. `have` instead of `hash` as an answer means: it changed there meanwhile.
+7. Folders, links to subpages, study settings, `done`.
 
-A copied vault folder contains the database and with it the device id. Two devices with one id would skip each other's
-changes. The device id is therefore stored in the settings folder of the computer and not in the vault. If the database
-was last used with another device id, all cursors are dropped and the next round starts from the beginning.
+Applying an item twice has no effect, so an interruption at any point only means that a part is repeated. A note or
+file that is refused (too large, damaged) is listed as a problem and does not stop the others.
 
-A database restored from a backup has a lower `seq` than the partner has already seen. The partner notices (`seq` of the
-answer is below its cursor) and also starts from the beginning.
+Things that a device just received are in its own change log, too. That is wanted: a third device can get them from there.
+To stop the echo, a thing is skipped if its hash equals the one in `sync_base`.
+
+### When
+
+About four seconds after the last change, otherwise every 30 seconds while the partner answers. If it does not, the
+waiting time grows from half a minute to ten minutes. The answering side cannot start a round, so its changes arrive within 30 seconds.
+
+### Copies and backups
+
+- **A copied vault** contains the database and with it everything about partners. On start the device id in the database is
+  compared with that of the settings folder. If they differ, all sync tables are emptied and the vault gets a new id.
+- **A restored backup** has a lower `seq` than partners have already seen. `sync.json` remembers the highest `seq` handed out;
+  if the database has less, the vault gets a new *epoch*. The partner notices, forgets all bases and compares everything
+  again by the rules for "no base known" below.
+- **The same file on both sides** (both started from a copy of one folder): same title, folder and Markdown but different
+  uids. They become one note with the uid of the partner, and the reviews of both are joined.
 
 ## Merging
 
 ### Notes
 
-Base **B** is the text from `sync_base`, **L** the local text, **R** the received one. All comparisons use the hash of title and
-content that `note_versions` already stores.
+Base **B** is the text from `sync_base`, **L** the text of the caller, **R** the received one.
 
 | Situation | Result |
 |---|---|
 | L = R | nothing to do |
-| L = B | take R; L is kept as a version first |
-| R = B | keep L; the partner gets it in the other direction |
-| both changed | three-way merge |
-| no base known | both are kept |
+| L = B | take R |
+| R = B | keep L; it is sent |
+| both changed | three-way merge, the result is sent |
+| no base, but R is among the earlier texts of L | keep L |
+| no base, but L is among the earlier texts of R | take R |
+| no base, but another common earlier text | three-way merge with it |
+| no base and nothing in common | both are kept as two notes |
 
-**Three-way merge** works on top-level blocks of the note (paragraph, list item, table row, database entry by its id), not on
-characters. Blocks that only one side changed are taken from that side. If both changed the *same* block, no side wins by
-itself: both blocks are kept, one after the other, with a short remark between them that the app shows as "changed on two devices".
-The title and the folder are merged as fields of their own; if both changed, the later `at` wins, and the other title is in the versions.
+With three devices a newer text than B may have reached both by way of the third. The caller sends hashes of what
+its note was since B, the partner says which it knows, and the newest one becomes the base.
 
-If the result is not certain (the document cannot be read, or more than half of the blocks are in conflict), the received
-text becomes a separate note "Title (from <device>)" beside the local one.
+**Three-way merge** works on blocks (paragraph, list item, table row, entry of a database), also inside lists, boxes and
+tables. What only one side changed is taken from there. If one side deleted a block that the other changed, the changed one stays.
+What both added stays, in both cases. If both changed the *same* block, both versions are kept: the one of the partner is put
+into a box "Changed on two devices" (`> [!conflict]` in Markdown) below the other, with buttons to choose. In places where a box cannot be,
+the block around it is kept twice. Characters inside one paragraph are not merged.
 
-Before every change made by sync, the local text is kept as a version, whatever the ten-minute rule says
-(`SaveInfo.keep`). So a bad merge can be undone from "History".
+Title and folder are fields of their own. If both changed, the later one wins; the other title is in the versions.
 
-To make the merge possible, B must still exist. **Versions named in `sync_base` must be left out of thinning and of the size
-limit** (to build: one condition in `History::thin` and `History::prune`). A base is freed when both sides have confirmed a
-newer one or the partner is removed. If a base is missing, the rule "both are kept" applies.
+If more than two blocks and more than half of the note are in conflict, or a document is too unusual to be merged, the received
+text becomes a note of its own, "Title (name of the device)", beside the local one.
 
-**Deleted on one side:** if the other side has not changed the note since B, it goes to that device's trash. If it has, the change
+**Entries of a database** are merged cell by cell. If both sides wrote text into the same cell, the cell gets both texts with a slash between.
+For choices, dates and numbers the later one wins; the other is in the versions of the note.
+
+Before every change made by sync, the local text is kept as a version, so a bad merge can be undone from "History".
+
+**Deleted on one side:** if the other side has not changed the note since B, it goes to the trash there. If it has, the change
 wins, the note stays and comes back on the first device. Deleting for good is never transferred; every device empties its own trash.
 
-**Database entries** in a note have their own ids and are merged cell by cell. Views are merged by their id.
+### A note that is open in the editor
+
+The editor sends the `updated_at` of the text it started from with every save. If sync wrote the note since then, the server
+merges what was typed with it by the same rules and returns the result. The editor replaces only the blocks that differ, so
+the cursor stays. If the person has typed on in the meantime, the next save is merged from there. The typed text is kept as a version, too.
 
 ### Reviews and learning progress
 
-`review_log` is only ever added to, so merging is a union. The key is note uid, card key and `ts` (milliseconds); the same review
-received twice is one row. To build: a unique index on `(card_id, ts)`, after joining possible duplicates.
+`review_log` is only ever added to, so merging is a union with the key note uid, card key and `ts` (milliseconds, unique
+index). If one side already had all reviews, its schedule is taken as it is. Only if both had new ones, the schedule is
+calculated again by replaying all reviews in the order of `ts`. The result does not depend on who does it, as long as the
+desired retention is the same, which is transferred as well. Cards with progress but no reviews (from Anki) use their state as the start.
+Reviews of cards that are not in the note (any more) go to `card_memory` and return together with the card.
 
-The schedule of a card (`stability`, `due` …) is *not* transferred. After new reviews arrived, it is calculated again by
-replaying all reviews of the card in the order of `ts`. Two devices with the same reviews then get the same schedule, whatever the
-order of arrival. This needs one step on both sides that must give the same result, so the replay has to use the same
-FSRS parameters. Cards with a progress but no reviews (imports from Anki) send their first state as a starting point.
-
-Reviews can arrive before the note, or for a card whose question was since changed. They go to `card_memory`, which exists and gives a
-card its progress back as soon as it appears in the note.
-
-"Explain" attempts are handled like reviews: note uid + `ts`. They are not in the change log yet (to build: one trigger).
+"Explain" attempts are handled the same way.
 
 ### Exams
 
@@ -127,63 +191,130 @@ on both devices are all in. An exam deleted here and changed there stays.
 
 ### Folders
 
-Folders have no id; they are the paths of notes. A moved folder changes the path of each note in it, and those changes are in the
-log. The folder event only carries what notes cannot: empty folders, and the folder's colour and icon. It is applied before the notes of the same page.
-If two devices moved the same folder to different places, the later one wins for each note. Nothing is lost, as only places differ.
+Folders are the paths of notes, so moving one is a change of its notes. What is left are empty folders: a folder that was made is
+made, and one that was removed is removed on the other side if nothing is in it. Colour and icon: the later change wins.
 
 ### Attachments
 
-Files get a random name when uploaded and are never changed afterwards. So there are no conflicts: a device asks for the files that its
-notes name and it does not have, checks size and type like for an upload, and stores them under the same name. If the name exists
-with other contents, the file gets a new name and the received note is adapted. Files that no note names are not deleted by sync.
+A device fetches the files that a received note names and it does not have, *before* it writes the note, and offers the files
+of a note before it sends that. Size (25 MB), name, type and SHA-256 are checked. If the name exists with other contents,
+the file gets a new name and the note is adapted. Files that no note names are neither sent nor deleted.
 
 ### Settings
 
 Only the study settings (new cards per day, desired retention) are transferred; the later change wins.
-**Never transferred:** the AI key and provider, the vault path, passwords, paired devices, installed models, language and theme.
+
+### Not transferred
+
+- **Conversations with "Ask"** (`*.chats.db`), for now
+- results of mock exams
+- earlier versions and the trash: each device has its own
+- AI key and provider, vault path, passwords, paired devices, installed models, language, theme, folders for templates and daily notes
+
+## Encryption
+
+In a home network the connection is plain HTTP, and behind a reverse proxy the proxy sees everything. So the two copies encrypt
+from end to end themselves. Nothing here is a cipher of our own: it is the
+[Noise Protocol Framework](https://noiseprotocol.org/noise.html) (revision 34), with the names
+
+- `Noise_XX_25519_ChaChaPoly_BLAKE2b` for pairing
+- `Noise_IK_25519_ChaChaPoly_BLAKE2b` for sessions
+
+on top of [Monocypher](https://monocypher.org) 4.0.2 (audited, BSD-2-Clause or CC0, copied unchanged to `backend/third_party/monocypher`).
+The handshake is checked against public test vectors for Noise.
+
+**Keys.** Each device has one X25519 key pair for all partners. The private key is in `sync.json`, sealed like the AI key with the
+device key of the settings folder. The id of a partner is the first 16 bytes of the BLAKE2b hash of its public key, in hex.
+
+### Pairing
+
+One device *waits*: its owner pressed "Wait for a connection", which opens a window of ten minutes for one pairing. Without that,
+every message is refused. All messages are `POST /api/sync/pair` with JSON `{pair, step, data}`, `data` in base64.
+The prologue is `synapse-sync-1 pairing`. *h* is the handshake hash of Noise, which covers both keys and everything said.
+
+| Step | Caller → waiting device | Answer |
+|---|---|---|
+| 1 | `e` | `e, ee, s, es`, sealed `{name, proto}` |
+| 2 | `s, se`, sealed `{name}` | sealed commitment C = BLAKE2b("Synapse pairing commitment" ‖ h ‖ Nb) |
+| 3 | sealed random Na (32 bytes) | sealed random Nb (32 bytes); the caller checks it against C |
+| 4, repeated | sealed "yes" once the person confirmed | sealed "yes", "wait" or "no" |
+
+Both show the same number: the first 8 bytes of BLAKE2b("Synapse pairing number" ‖ h ‖ Na ‖ Nb) as an integer, modulo 1,000,000.
+**Both** people (or the same person at both screens) have to confirm it. Only then is the key of the partner stored.
+
+Somebody in between has a different handshake with each side and so two different *h* and two different numbers. They cannot
+look for matching ones, because Nb is fixed by C before Na is known, and Na is sent before Nb is. One attempt has a chance of one in
+a million, and each further one needs the person to start again.
+
+For a server, the person signs in to it in the browser as usual, opens the same window there and compares the number there.
+
+### Sessions
+
+`POST /api/sync/open` carries the first message of IK (`e, es, s, ss`) and is answered with the second (`e, ee, se` and a random
+session id). The prologue is `synapse-sync-1 session`. A key that is not stored is refused with 403.
+`POST /api/sync/box` with the header `X-Synapse-Session` then carries one question, and its answer comes back.
+
+- **Direction and order:** each direction has its own key and counts its messages. The number is the nonce, so a message that is
+  repeated, left out, swapped or sent back cannot be opened. A message that cannot be opened is refused and changes nothing, so junk from
+  a stranger does not break a session.
+- **Frames:** a message is cut into parts of at most 65,535 bytes as Noise demands. The first part contains the total length, so a message
+  that was cut off is noticed.
+- **Forward secrecy:** each session uses new temporary keys. Whoever steals the private key of a device later cannot read recorded sessions.
+  There is one exception: the first message of a session. It contains nothing but the public key of the caller.
+- **Replay:** the first message can be recorded and sent again. It opens a session whose key only the real caller could know. At most 32 such
+  sessions are held, for 30 seconds each.
+- **Any error** on the side of the caller ends the session, and a new one is opened. The rules above make repeating safe.
+- Sessions end after 15 minutes without a message, when the partner is removed, and with the program.
+
+### What it does not protect against
+
+- **Pressing "yes" without looking.** The comparison is what stops somebody in between.
+- **The partner itself.** A connected device gets all notes and may change all of them. If it is stolen or taken over, remove it in the
+  settings of the others. What it already has stays there.
+- **Whoever can use the computer.** Notes, database and keys are protected by the user account and disk encryption, nothing else.
+- **What can be seen from outside:** who talks to whom and when, how much, and that it is Synapse. The names of the devices are encrypted, but whoever
+  takes part in a pairing while it is open, on either side, gets to see the name and public key of the other device.
+- **Being blocked.** Somebody in the network can prevent the exchange or disturb a pairing (it then fails with a message).
+- **Quantum computers.** X25519 is not safe against them.
 
 ## Trust
 
-Sync uses what "Use on other devices" already has (`backend/src/access.*`):
+- Partners for sync are a permission of their own. A browser, a paired phone or a key for MCP can neither call `/api/sync/*`
+  (a login does not count there, only the key) nor see or change partners (`/api/peers*`, only for the person at the computer or
+  signed in with the password).
+- Requests to `/api/sync/*` with an `Origin` (from a web page) are refused. Without a session only 16 KB are read, and nothing but the
+  handshake is looked at.
 
-- A device is paired once with a code that is valid for five minutes, and gets a random 256-bit token. Only its SHA-256 is stored.
-- The person can remove a device at any time. Its cursor and bases are removed with it.
-- A paired device counts as `limited`: it may read and change notes, but not manage access, the vault or the AI, and it
-  cannot delete anything for good.
-
-To build on top of it:
-
-- A separate permission "may sync". A phone that opens Synapse in a browser does not need the whole log. The routes `/api/sync/*`
-  go through the same `guard` as all others and accept nothing but such a device.
-- Both sides agree: device A gets a token for B, and B one for A.
-- In a home network the connection is plain HTTP today. A sync token gives access to all notes, so sync needs either HTTPS or
-  its own encryption with a key agreed on during pairing (the pairing code shown on the screen confirms it). **This has
-  to be decided before the transfer is built.**
-
-A paired device is trusted with the notes, but its data is still checked like data from a stranger, as it could be damaged or
+A partner is trusted with the notes, but its data is still checked like data from a stranger, as it could be damaged or
 taken over:
 
 - limits for the size of a page, a note, an attachment and for nesting
 - uids are exactly 32 hex characters; paths go through the same check as those of the app, so nothing outside the vault or in
-  hidden folders can be written; attachment names are only the ones Synapse creates itself
-- a `seq` or `at` far in the future is cut to the present, so that a wrong clock does not win for ever
-- content is stored as a document, never as HTML
-- since each change keeps a version first, a device that sends nonsense can be removed and the notes restored. If one round would delete
-  more than a quarter of all notes, it stops and asks.
+  hidden folders can be written; attachment names are plain names with a known type
+- a time in the future is cut to the present, so that a wrong clock does not win for ever
+- content is checked and stored as a document, never as HTML
+- since each change keeps a version first, a device that sends nonsense can be removed and the notes restored
 
-## What exists and what is missing
+## Known limits
 
-| | |
-|---|---|
-| exists | uids, change log with deletions and folder moves, versions with hashes, trash, memory for card progress, pairing |
-| to build | device id, `sync_peers`, `sync_base` and its protection from thinning, `/api/sync/*`, three-way merge, replaying reviews, trigger for "Explain" attempts, study settings with a time, encryption |
+- A block that both devices *rewrote* is kept twice, but the history has only the versions that existed when an exchange happened or that History keeps
+  anyway. Words that somebody typed and replaced within the same ten minutes are not in it, exactly as without sync.
+- With three or more devices, a note that was changed on two of them before it ever was the same on both can end up as two notes. Nothing is lost.
+- The same sentence that was newly added on two devices at different places of a note is kept once.
+- If the program is killed between writing the database and the Markdown file of a *new* note, the note is complete but can be in
+  the top folder on that device, and moves there on the other one as well.
+- A device cannot be called from outside a home network. Use Tailscale, or let both devices sync with a server.
+- Both devices need a version of Synapse with the same protocol number.
 
-The change log is not reachable from outside yet. `NoteStore::changes(since, limit)` reads it.
+## Tests
 
-## Tests the transfer needs
+`backend/tests/test_sync.cpp`, run by `synapse_tests`; `synapse_tests --sync` runs more of the random ones (`SYNC_SEED`, `SYNC_RUNS`)
+and one with 2,000 notes.
 
-- Two vaults with random edits on both sides, exchanged in random order and with interruptions: both end up the same, and each
-  block that was ever written is in a note or a version.
-- The same page applied twice changes nothing.
-- Deleted here, changed there. Renamed here, moved there. Same card studied on both.
-- Damaged and oversized input, wrong uids, paths with `..`.
+- Noise test vectors; changed, cut, repeated, swapped and misdirected messages; somebody in between while pairing
+- two real servers with random edits, moves, deletions, reviews and exams on both sides, over a connection that breaks before or
+  after a request was carried out, with restarts: both end up the same, every word that was exchanged is in a note or a version, and every word
+  nobody removed is still in a note
+- three devices in a triangle
+- each case of the tables above, a restored backup, a copied vault, a database of an older version, attachments
+- damaged and oversized input, wrong uids, paths with `..`; the fuzz target `sync` in `backend/tests/fuzz.cpp`
