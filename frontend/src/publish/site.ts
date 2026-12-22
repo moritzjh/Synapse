@@ -95,6 +95,7 @@ export function contentsOf(page: Page, notes: NoteSummary[]): Contents {
   const byTitle = new Map(notes.map((n) => [n.title.trim().toLowerCase(), n]))
   const byId = new Map(notes.map((n) => [n.id, n]))
   const linked = new Map<number, NoteSummary>()
+  const files = new Set<string>()
   const c: Contents = { linked: [], dead: [], images: 0, remote: 0, files: 0, tables: 0 }
   walk(page.doc, (n) => {
     if (n.type === 'image') {
@@ -106,7 +107,7 @@ export function contentsOf(page: Page, notes: NoteSummary[]): Contents {
       const note = byId.get(Number(n.attrs?.noteId))
       if (note) linked.set(note.id, note)
     }
-    if (n.type === 'text' && n.marks?.some((m) => m.type === 'link' && uploadPath(String(m.attrs?.href ?? '')))) c.files++
+    if (n.type === 'text') for (const m of n.marks ?? []) if (m.type === 'link' && /^\/?(uploads|attachments)\//.test(String(m.attrs?.href ?? ''))) files.add(String(m.attrs!.href))
     if (n.type !== 'codeBlock' && n.content?.some((x) => x.type === 'text'))
       for (const title of extractWikilinks(n.content.map((x) => x.text ?? '\n').join(''))) {
         const note = byTitle.get(title.toLowerCase())
@@ -115,6 +116,7 @@ export function contentsOf(page: Page, notes: NoteSummary[]): Contents {
       }
   })
   linked.delete(page.note.id)
+  c.files = files.size
   c.linked = [...linked.values()]
   return c
 }

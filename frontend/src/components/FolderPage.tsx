@@ -11,6 +11,8 @@ interface Props {
   tree: Tree
   onFolder: (path: string) => void
   onNote: (id: number) => void
+  onCanvas: (path: string) => void
+  onCreateCanvas: (folder: string) => void
   onCreateNote: (where: { folder?: string }) => void
   onStudy: (path: string, name: string) => void
   onChanged: () => void
@@ -31,7 +33,7 @@ function find(nodes: TreeNode[], key: string): TreeNode | undefined {
 }
 
 /** A folder opened in the main area: its subfolders and notes, colour/emoji, and studying its cards. */
-export default function FolderPage({ path, tree, onFolder, onNote, onCreateNote, onStudy, onChanged }: Props) {
+export default function FolderPage({ path, tree, onFolder, onNote, onCanvas, onCreateCanvas, onCreateNote, onStudy, onChanged }: Props) {
   const nodes = useMemo(() => buildTree(tree), [tree])
   const folder = path ? find(nodes, path) : undefined
   const children = path ? folder?.children ?? [] : nodes
@@ -43,6 +45,7 @@ export default function FolderPage({ path, tree, onFolder, onNote, onCreateNote,
   const inside = tree.notes.filter((n) => !path || n.path.startsWith(path + '/'))
   const subfolders = children.filter((c) => c.kind === 'folder')
   const notes = children.filter((c) => c.kind === 'note')
+  const canvases = (tree.canvases ?? []).filter((c) => parentOf(c.path) === path)
 
   useEffect(() => {
     cardApi.stats(0, path).then(setStats).catch(() => setStats(null))
@@ -114,6 +117,9 @@ export default function FolderPage({ path, tree, onFolder, onNote, onCreateNote,
             <button className="btn ghost" onClick={() => onCreateNote({ folder: path || undefined })}>
               <Icon name="plus" /> {t('Notiz')}
             </button>
+            <button className="btn ghost" onClick={() => onCreateCanvas(path)}>
+              <Icon name="canvas" /> {t('Leinwand')}
+            </button>
             <button className="btn ghost" onClick={newFolder}>
               <Icon name="folder" /> {t('Unterordner')}
             </button>
@@ -153,7 +159,21 @@ export default function FolderPage({ path, tree, onFolder, onNote, onCreateNote,
           </ul>
         )}
 
-        {!subfolders.length && !notes.length && (
+        {canvases.length > 0 && (
+          <ul className="folder-notes">
+            {canvases.map((c) => (
+              <li key={c.path}>
+                <button onClick={() => onCanvas(c.path)}>
+                  <Icon name="canvas" />
+                  <span className="folder-note-title">{c.title}</span>
+                  <span className="folder-note-date">{dateFmt.format(c.updated_at)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {!subfolders.length && !notes.length && !canvases.length && (
           <div className="folder-empty">
             <p>{t('Dieser Ordner ist leer.')}</p>
             <button className="btn" onClick={() => onCreateNote({ folder: path || undefined })}>{t('Erste Notiz anlegen')}</button>

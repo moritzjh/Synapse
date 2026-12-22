@@ -45,9 +45,16 @@ async function embedImage(path: string): Promise<string | null> {
 }
 
 /** Diagrams become pictures: whatever is in one, a picture cannot run or load anything. */
-async function drawDiagrams(codes: string[]): Promise<Map<string, string>> {
+export function drawDiagrams(codes: string[]): Promise<Map<string, string>> {
+  if (!codes.length) return Promise.resolve(new Map())
+  // one after the other: the settings below count for the whole library
+  drawing = drawing.then(() => drawAll(codes), () => drawAll(codes))
+  return drawing
+}
+let drawing: Promise<Map<string, string>> = Promise.resolve(new Map())
+
+async function drawAll(codes: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>()
-  if (!codes.length) return out
   const mermaid = (await import('mermaid')).default
   // light on a light card, readable in both themes; text as SVG text, HTML inside a picture is not shown everywhere
   mermaid.initialize({ startOnLoad: false, theme: 'neutral', securityLevel: 'strict', htmlLabels: false, fontFamily: 'sans-serif' })

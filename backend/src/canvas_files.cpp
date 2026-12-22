@@ -41,11 +41,13 @@ std::string title_of(const std::string& path) {
 bool ends_with(const std::string& s, const std::string& end) { return s.size() > end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0; }
 
 int64_t changed_at(const fs::path& p) {
+  using std::chrono::duration_cast, std::chrono::microseconds;
+  // Between the clock of the file system and unix time. Measured once: the same file must give the same
+  // time whenever it is asked for, the browser compares them.
+  static const int64_t offset = now_ms() * 1000 - duration_cast<microseconds>(fs::file_time_type::clock::now().time_since_epoch()).count();
   std::error_code ec;
   const auto written = fs::last_write_time(p, ec);
-  if (ec) return 0;
-  const auto age = std::chrono::duration_cast<std::chrono::milliseconds>(fs::file_time_type::clock::now() - written).count();
-  return now_ms() - static_cast<int64_t>(age);
+  return ec ? 0 : (duration_cast<microseconds>(written.time_since_epoch()).count() + offset) / 1000;
 }
 
 std::string read_file(const fs::path& p) {
