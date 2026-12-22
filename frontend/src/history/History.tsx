@@ -13,6 +13,8 @@ const REASON: Record<string, string> = {
   import: t('Vor einem Import'),
   restore: t('Vor dem Wiederherstellen'),
   removed: t('Bevor viel Text gelöscht wurde'),
+  sync: t('Vor dem Synchronisieren'),
+  typed: t('Hier geschrieben, während synchronisiert wurde'),
   other: t('Vor einer Änderung auf einem anderen Gerät'),
   deleted: t('Bevor die Notiz gelöscht wurde'),
 }

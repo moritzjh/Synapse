@@ -2054,3 +2054,50 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
 .pdf-page { position: relative; width: fit-content; margin: 0 auto; }
 .pdf-page canvas { display: block; background: #fff; box-shadow: var(--shadow); }
 .pdf-mark { position: absolute; background: rgba(255, 196, 0, 0.36); mix-blend-mode: multiply; border-radius: 2px; pointer-events: none; }
+
+/* ---------- device sync ---------- */
+.sync-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.sync-peer { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+.sync-head { display: flex; align-items: center; gap: 10px; font-size: 14.5px; font-weight: 500; }
+.sync-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--green); }
+.sync-dot.offline { background: var(--muted); }
+.sync-dot.ask, .sync-dot.ask_delete { background: var(--amber); }
+.sync-dot.error { background: var(--red); }
+.sync-dot.syncing { background: var(--accent); animation: sync-pulse 1.2s ease-in-out infinite; }
+@keyframes sync-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .sync-dot.syncing { animation: none; } }
+.set-section .sync-peer p { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
+.sync-detail { overflow-wrap: anywhere; }
+.sync-auto { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); margin-left: auto; cursor: pointer; min-height: 28px; }
+.sync-ask { margin-top: 8px; font-size: 14px; }
+.sync-count { display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 13.5px; color: var(--text-2); }
+.sync-count b { font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; margin-right: 2px; }
+.sync-problems { margin-top: 8px; font-size: 13px; }
+.sync-problems summary { cursor: pointer; color: var(--amber); }
+.sync-problems ul, .sync-conflicts ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.sync-problems li, .sync-conflicts li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 32px; }
+.sync-conflicts { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--amber-soft); font-size: 14px; }
+.set-section .sync-conflicts p { margin: 4px 0 0; color: var(--text-2); }
+.sync-link { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.sync-link:hover { text-decoration: underline; }
+.dev-card.sync-card { flex-direction: column; align-items: stretch; gap: 10px; }
+.set-section .sync-card p { margin: 0; line-height: 1.5; }
+.sync-card:focus { outline: none; }
+.sync-card b { font-size: 14.5px; }
+.sync-card .set-row { margin-top: 2px; }
+.sync-card .set-code { background: var(--bg); user-select: all; }
+.sync-address { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.sync-number { font: 600 34px var(--mono); letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
+.sync-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sync-choice > * { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); min-width: 0; }
+.sync-choice .text-input { width: 100%; }
+.sync-name { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.sync-name .text-input { flex: 1; min-width: 140px; max-width: 260px; }
+.nav-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); flex: none; margin-left: auto; }
+.rail-item .nav-dot { position: absolute; top: 6px; right: 6px; }
+.callout.callout-conflict { flex-direction: column; gap: 8px; background: color-mix(in srgb, var(--amber) 8%, var(--bg)); border: 1px dashed color-mix(in srgb, var(--amber) 50%, var(--bg)); }
+.conflict-head { font-size: 12.5px; color: var(--text-2); user-select: none; }
+.conflict-head b { color: var(--amber); margin-right: 6px; }
+.conflict-actions { display: flex; flex-wrap: wrap; gap: 6px; user-select: none; }
+.callout-conflict .callout-body { width: 100%; }
+@media (max-width: 640px) { .sync-choice { grid-template-columns: 1fr; } }

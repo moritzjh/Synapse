@@ -7,6 +7,7 @@ import { Icon } from './Icons'
 import { escapeSnippet, PALETTE_KEY, useSearch } from './search'
 import { ancestors, baseOf, buildTree, parentOf, type TreeNode } from './tree'
 import { lang, setLang, t } from '../i18n'
+import { useSyncAttention } from '../sync/api'
 
 interface Props {
   /** Shown as a drawer: never collapsed to the icon rail. */
@@ -269,6 +270,8 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
     )
   }
 
+  const syncHint = t('Synchronisieren braucht deine Aufmerksamkeit')
+  const syncDot = useSyncAttention() && <span className="nav-dot" role="img" title={syncHint} aria-label={syncHint} />
   const nav = (kind: 'graph' | 'review' | 'exams' | 'ask' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'chat' | 'gear', label: string, badge?: number) => (
     <button className={`nav-item ${view.kind === kind ? 'active' : ''}`} onClick={() => onNavigate({ kind } as View)}>
       <Icon name={icon} />
@@ -284,6 +287,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
     const railItem = (kind: 'graph' | 'review' | 'exams' | 'ask' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'chat' | 'gear', label: string, badge?: number) => (
       <button className={`rail-item ${view.kind === kind ? 'active' : ''}`} title={label} onClick={() => onNavigate({ kind } as View)}>
         <Icon name={icon} />
+        {kind === 'settings' && syncDot}
         {!!badge && <span className="rail-badge">{badge > 99 ? '99+' : badge}</span>}
       </button>
     )
@@ -434,6 +438,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
           >
             <Icon name="gear" />
             {t('Einstellungen')}
+            {syncDot}
           </button>
           <button className={`icon-btn ${view.kind === 'trash' ? 'on' : ''}`} title={t('Papierkorb')} onClick={() => onNavigate({ kind: 'trash' })}>
             <Icon name="trash" />

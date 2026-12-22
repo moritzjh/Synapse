@@ -29,6 +29,9 @@ export interface Tree {
 export interface Note extends NoteSummary {
   content: string
   created_at: number
+  /** Saving met a change made by device sync: `content` has both, `base` is the text that was sent. */
+  merged?: boolean
+  base?: number
 }
 
 export interface SearchHit {

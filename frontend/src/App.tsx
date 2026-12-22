@@ -268,7 +268,7 @@ export default function App() {
         ) : view.kind === 'trash' ? (
           <Trash onChanged={refresh} onOpenNote={openNote} />
         ) : view.kind === 'settings' ? (
-          <Settings tree={tree} onChanged={refresh} onImport={() => setImporting(true)} />
+          <Settings tree={tree} onChanged={refresh} onImport={() => setImporting(true)} onOpenNote={openNote} />
         ) : view.kind === 'exams' ? (
           <Exams exams={exams} notes={notes} onChanged={refreshMeta} onStudy={(exam) => setView({ kind: 'review', exam })} onTest={(exam) => setView({ kind: 'test', exam })} />
         ) : view.kind === 'test' ? (

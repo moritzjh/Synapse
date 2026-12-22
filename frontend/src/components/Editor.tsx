@@ -16,6 +16,7 @@ import { showPassage, type Jump } from '../ask/jump'
 import type { EditorAi } from '../editor/RichEditor'
 import History from '../history/History'
 import { historyApi } from '../history/api'
+import { updateEditor } from '../sync/updateEditor'
 
 interface Props {
   noteId: number
@@ -111,6 +112,23 @@ export default function NotePage(props: Props) {
     return () => clearInterval(t)
   }, [noteId, load, source])
 
+  /** Device sync changed the note while it was being edited: `saved` has both, the editor only what was `sent`. */
+  const showMerged = useCallback((saved: Note, sent: { title: string; markdown?: string }) => {
+    if (pending.current) {
+      savedAt.current = saved.base ?? saved.updated_at // more was typed meanwhile; the next save brings it together
+      return
+    }
+    setTitle((now) => (now === sent.title ? saved.title : now))
+    if (sent.markdown !== undefined) {
+      api.getMarkdown(noteId).then((r) => { if (!pending.current) setSource(r.markdown) }).catch(() => {})
+      return
+    }
+    const d = toDoc(saved.content)
+    if (!editorInstance.current || !updateEditor(editorInstance.current, d)) return void load(saved)
+    latestDoc.current = d
+    setText(docText(d))
+  }, [noteId, load])
+
   const flush = useCallback((): Promise<void> => {
     clearTimeout(timer.current)
     const run = async () => {
@@ -125,6 +143,7 @@ export default function NotePage(props: Props) {
             ? await api.updateMarkdown(noteId, p.title, p.markdown, savedAt.current)
             : await api.updateNote(noteId, p.title, JSON.stringify(p.doc), savedAt.current)
         savedAt.current = saved.updated_at
+        if (saved.merged) showMerged(saved, p)
         setStatus(pending.current ? 'dirty' : 'saved')
         onSaved()
         cardApi.noteCards(noteId).then(setCards).catch(() => {})
@@ -141,7 +160,7 @@ export default function NotePage(props: Props) {
     }
     inFlight.current = inFlight.current.then(run, run)
     return inFlight.current
-  }, [noteId, onSaved])
+  }, [noteId, onSaved, showMerged])
   const flushRef = useRef(flush)
   flushRef.current = flush
 

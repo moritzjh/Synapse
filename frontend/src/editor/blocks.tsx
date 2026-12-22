@@ -1,6 +1,7 @@
 import { Node, mergeAttributes } from '@tiptap/core'
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import { Icon } from '../components/Icons'
+import { ConflictView } from '../sync/ConflictView'
 import { titleOf, type NoteSummary } from '../api'
 import { t } from '../i18n'
 
@@ -35,7 +36,7 @@ export const PageLink = Node.create<PageLinkOptions>({
     return { getNotes: () => [], onOpenNote: () => {} }
   },
   addAttributes() {
-    return { noteId: { default: null }, title: { default: '' } }
+    return { noteId: { default: null }, title: { default: '' }, noteUid: { default: null } } // noteUid: not arrived yet, see device sync
   },
   parseHTML() {
     return [{ tag: 'div[data-page-link]' }]
@@ -57,7 +58,11 @@ export const CALLOUTS = {
 } as const
 type CalloutKind = keyof typeof CALLOUTS
 
-function CalloutView({ node, updateAttributes, editor }: ReactNodeViewProps) {
+function CalloutView(props: ReactNodeViewProps) {
+  return props.node.attrs.kind === 'conflict' ? <ConflictView {...props} /> : <PlainCallout {...props} />
+}
+
+function PlainCallout({ node, updateAttributes, editor }: ReactNodeViewProps) {
   const kind = (node.attrs.kind in CALLOUTS ? node.attrs.kind : 'note') as CalloutKind
   const kinds = Object.keys(CALLOUTS) as CalloutKind[]
   return (

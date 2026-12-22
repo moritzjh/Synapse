@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import ModelSection from './ModelSection'
 import DevicesSection from './DevicesSection'
+import SyncSection from '../sync/SyncSection'
 import { getSession, logout } from '../auth'
 import NotesSection, { type NoteFolders } from './NotesSection'
 import type { Tree } from '../api'
@@ -46,7 +47,7 @@ async function waitForRestart() {
   location.reload()
 }
 
-export default function Settings({ tree, onChanged, onImport }: { tree: Tree; onChanged: () => void; onImport: () => void }) {
+export default function Settings({ tree, onChanged, onImport, onOpenNote }: { tree: Tree; onChanged: () => void; onImport: () => void; onOpenNote: (id: number) => void }) {
   const [data, setData] = useState<SettingsData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [manage, setManage] = useState(false)
@@ -67,6 +68,7 @@ export default function Settings({ tree, onChanged, onImport }: { tree: Tree; on
         <h1>{t('Einstellungen')}</h1>
         {data.remote ? <RemoteSection /> : <VaultSection data={data} />}
         {manage && <DevicesSection />}
+        {manage && <SyncSection onOpenNote={onOpenNote} />}
         {!data.remote && <AiSection data={data} onSaved={setData} />}
         <StudySection data={data} onSaved={setData} />
         <NotesSection data={data.notes} tree={tree} onChanged={onChanged} onSave={async (notes) => { const next = await save({ notes }); setData(next); onChanged(); return next.notes }} />
