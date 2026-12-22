@@ -2119,7 +2119,7 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
 .cv-group.colored .cv-label { color: var(--cv-c); }
 .cv-label .cv-edit { height: 32px; width: 240px; background: var(--bg); border: 1px solid var(--accent); border-radius: 6px; }
 .cv-body { flex: 1; min-height: 0; overflow: hidden; padding: 8px 14px; border-radius: 10px; }
-.cv-body.scrolls { overflow-y: auto; }
+.cv-body.scrolls { overflow-y: auto; touch-action: none; }
 .cv-title { display: flex; align-items: center; gap: 7px; padding: 9px 12px 5px; font-size: 15px; font-weight: 600; text-align: left; min-width: 0; flex-shrink: 0; border-radius: 10px; }
 .cv-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cv-title[data-open]:hover span { text-decoration: underline; }
@@ -2161,6 +2161,8 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
 .cv-missing { padding: 10px 14px; color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; }
 .cv-edit { flex: 1; width: 100%; min-height: 0; resize: none; border: 0; outline: none; background: transparent; color: var(--text); font: inherit; padding: 8px 14px; border-radius: 10px; user-select: text; -webkit-user-select: text; }
 .cv-size { position: absolute; width: 14px; height: 14px; z-index: 2; }
+/* handles keep their size on the screen, but do not cover a card that is tiny */
+.cv-size, .cv-dot { transform: scale(min(var(--cv-u), var(--cv-most, 9))); }
 .cv-size::after { content: ''; position: absolute; inset: 3px; background: var(--bg); border: 1.5px solid var(--accent); border-radius: 2px; }
 .cv-size.nw { left: -8px; top: -8px; cursor: nwse-resize; } .cv-size.se { right: -8px; bottom: -8px; cursor: nwse-resize; }
 .cv-size.ne { right: -8px; top: -8px; cursor: nesw-resize; } .cv-size.sw { left: -8px; bottom: -8px; cursor: nesw-resize; }

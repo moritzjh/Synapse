@@ -97,7 +97,7 @@ export default function PublishDialog({ noteId, notes, onClose }: { noteId: numb
       <div className="pub-body">
         <div className="pub-side">
           <div className="seg pub-ways" role="tablist">
-            {([['file', t('Datei')], ['site', t('Website')], ['link', t('Link')]] as const).map(([k, label]) => (
+            {([['file', t('Datei')], ['site', t('Website')], ['link', t('Per Link')]] as const).map(([k, label]) => (
               <button key={k} role="tab" aria-selected={way === k} className={way === k ? 'on' : ''} onClick={() => pick(k)}>{label}</button>
             ))}
           </div>

@@ -103,7 +103,7 @@ export default function LinkPanel({ shares, share, page, html, onShares, onShare
     <div className="pub-link">
       {share && !editing ? (
         <>
-          <input className="text-input mono" readOnly aria-label={t('Link')} value={shareUrl(share)} onFocus={(e) => e.target.select()} />
+          <input className="text-input mono" readOnly aria-label={t('Adresse der Seite')} value={shareUrl(share)} onFocus={(e) => e.target.select()} />
           <div className="set-row">
             <CopyButton text={() => shareUrl(share)} label={t('Link kopieren')} />
             <a className="btn ghost" href={share.path} target="_blank" rel="noreferrer">{t('Ansehen')}</a>

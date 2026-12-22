@@ -39,6 +39,14 @@ const TEXT_ZOOM = 0.28 // smaller than this nobody can read a card
 const DRAG_AFTER = 4 // px a finger or mouse may tremble
 const eyes = new Map<string, Eye>() // where each canvas was left, while the app is open
 
+/** An arrow that is being drawn. */
+interface Line {
+  from: CardNode
+  side: Side
+  to: Point
+  over: string | null
+}
+
 type Gesture =
   | { kind: 'pan'; at: Point; eye: Eye; tap: boolean }
   | { kind: 'press'; at: Point; id: string | null; shift: boolean; touch: boolean; open: boolean }
@@ -68,14 +76,19 @@ export default function CanvasPage(props: Props) {
   const [eye, setEye] = useState<Eye>(() => eyes.get(path) ?? { x: 0, y: 0, z: 1 })
   const [selected, setSelected] = useState<Set<string>>(none)
   const [editing, setEditing] = useState<string | null>(null)
-  const [draft, setDraft] = useState<Board | null>(null) // while something is dragged
+  const [draft, setDraftState] = useState<Board | null>(null) // while something is dragged
   const [lines, setLines] = useState<Snap['lines']>([])
   const [frame, setFrame] = useState<Rect | null>(null)
-  const [line, setLine] = useState<{ from: CardNode; side: Side; to: Point; over: string | null } | null>(null)
+  const [line, setLineState] = useState<Line | null>(null)
   const [picking, setPicking] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [title, setTitle] = useState(canvasTitle(path))
   const gesture = useRef<Gesture | null>(null)
+  // The pointer may be let go before the last move was drawn: these are always the latest.
+  const drafted = useRef<Board | null>(null)
+  const lined = useRef<Line | null>(null)
+  const setDraft = (b: Board | null) => setDraftState((drafted.current = b))
+  const setLine = (l: Line | null) => setLineState((lined.current = l))
   const pointers = useRef(new Map<number, Point>())
   const lastTap = useRef({ at: 0, id: '' as string | null })
   const space = useRef(false)
@@ -146,6 +159,15 @@ export default function CanvasPage(props: Props) {
     const timer = setTimeout(() => setMessage(null), 5000)
     return () => clearTimeout(timer)
   }, [message])
+
+  // Writing needs a size at which one can read.
+  useEffect(() => {
+    const card = editing ? live.current.byId.get(editing) : undefined
+    const { eye: e, size: s } = live.current
+    if (!card || e.z >= 0.6) return
+    const at = { x: card.x + card.width / 2, y: card.type === 'group' ? card.y : card.y + card.height / 2 }
+    moveEye({ z: 0.9, x: s.width / 2 - at.x * 0.9, y: s.height * 0.35 - at.y * 0.9 })
+  }, [editing, moveEye])
 
   // ---- changes ------------------------------------------------------------------------
 
@@ -402,9 +424,10 @@ export default function CanvasPage(props: Props) {
       return
     }
     const p = toWorld(e.clientX, e.clientY)
-    if ((g?.kind === 'move' || g?.kind === 'size') && draft) commit(draft)
-    if (g?.kind === 'arrow' && line) {
-      if (line.over) connect(g.from.id, line.over, g.side, nearestSide(byId.get(line.over)!, p))
+    if ((g?.kind === 'move' || g?.kind === 'size') && drafted.current) commit(drafted.current)
+    if (g?.kind === 'arrow' && lined.current) {
+      const over = lined.current.over
+      if (over) connect(g.from.id, over, g.side, nearestSide(byId.get(over)!, p))
       else {
         // into the open: a new card at the end of the arrow
         const card: CardNode = { id: newId(), type: 'text', text: '', ...around(p, 260, 120) }
@@ -651,7 +674,7 @@ export default function CanvasPage(props: Props) {
         }}
         onDrop={onDrop}
       >
-        <div className="cv-world" style={{ transform: `translate(${eye.x}px, ${eye.y}px) scale(${eye.z})` }}>
+        <div className="cv-world" style={{ transform: `translate(${eye.x}px, ${eye.y}px) scale(${eye.z})`, '--cv-u': 1 / eye.z } as React.CSSProperties}>
           {onScreen.filter((c) => c.type === 'group').map((c) => (
             <CardView key={c.id} card={c} selected={selected.has(c.id)} alone={only === c && !dragging} editing={editing === c.id} small={small} onEdited={(v) => edited(c.id, v)} />
           ))}
@@ -722,7 +745,7 @@ export default function CanvasPage(props: Props) {
         {tool('text', t('Text'), () => addText(), false, !phone)}
         {tool('note', t('Notiz'), () => setPicking(true), false, !phone)}
         {tool('image', t('Bild oder PDF'), pickFiles, false, !phone)}
-        {tool('link', t('Link'), () => addLink(), false, !phone)}
+        {tool('link', t('Weblink'), () => addLink(), false, !phone)}
         {tool('frame', t('Gruppe'), addGroup, false, !phone)}
         <i className="cv-sep" />
         {tool('minus', t('Verkleinern'), () => zoomTo(eye.z / 1.25))}
@@ -754,7 +777,7 @@ function visible(eye: Eye, size: { width: number; height: number }, more: number
 }
 
 const OUT: Record<Side, Point> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }
-function NewArrow({ line, over }: { line: { from: CardNode; side: Side; to: Point }; over?: CardNode }) {
+function NewArrow({ line, over }: { line: Line; over?: CardNode }) {
   const from = sidePoint(line.from, line.side)
   const side = over && nearestSide(over, line.to)
   const back = side ? OUT[side] : { x: -OUT[line.side].x, y: -OUT[line.side].y }

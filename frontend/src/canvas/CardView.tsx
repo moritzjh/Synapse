@@ -26,7 +26,7 @@ interface Props {
 /** One card. All pointer actions are handled by the page, which finds the card by its data attributes. */
 export default memo(function CardView({ card, note, selected, alone, editing, small, onEdited }: Props) {
   const color = colorOf(card.color)
-  const style = { left: card.x, top: card.y, width: card.width, height: card.height, '--cv-c': color } as CSSProperties
+  const style = { left: card.x, top: card.y, width: card.width, height: card.height, '--cv-c': color, '--cv-most': Math.max(1, Math.min(card.width, card.height) / 60) } as CSSProperties
   const group = card.type === 'group'
   return (
     <div
