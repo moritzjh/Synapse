@@ -21446,7 +21446,11 @@ class basic_json // NOLINT(cppcoreguidelines-special-member-functions,hicpp-spec
         if (JSON_HEDLEY_LIKELY(is_object()))
         {
             auto it = m_data.m_value.object->find(key);
-            JSON_ASSERT(it != m_data.m_value.object->end());
+            // Synapse: a missing key is an error the caller can handle, not the end of the program
+            if (it == m_data.m_value.object->end())
+            {
+                JSON_THROW(out_of_range::create(403, "key not found", this));
+            }
             return it->second;
         }
 
@@ -21501,7 +21505,11 @@ class basic_json // NOLINT(cppcoreguidelines-special-member-functions,hicpp-spec
         if (JSON_HEDLEY_LIKELY(is_object()))
         {
             auto it = m_data.m_value.object->find(std::forward<KeyType>(key));
-            JSON_ASSERT(it != m_data.m_value.object->end());
+            // Synapse: a missing key is an error the caller can handle, not the end of the program
+            if (it == m_data.m_value.object->end())
+            {
+                JSON_THROW(out_of_range::create(403, "key not found", this));
+            }
             return it->second;
         }
 

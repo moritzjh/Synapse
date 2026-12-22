@@ -41,9 +41,11 @@ int failures = 0;
 using json = nlohmann::json;
 
 json para(const std::string& t) { return {{"type", "paragraph"}, {"content", {{{"type", "text"}, {"text", t}}}}}; }
-json item(json content) { return {{"type", "listItem"}, {"content", content}}; }
-json bullets(json items) { return {{"type", "bulletList"}, {"content", items}}; }
-json doc(json blocks) { return {{"type", "doc"}, {"content", blocks}}; }
+// a list, not json: compilers disagree whether json({x}) is an array with x or x itself
+using Nodes = std::initializer_list<json>;
+json item(Nodes content) { return {{"type", "listItem"}, {"content", std::vector<json>(content)}}; }
+json bullets(Nodes items) { return {{"type", "bulletList"}, {"content", std::vector<json>(items)}}; }
+json doc(Nodes blocks) { return {{"type", "doc"}, {"content", std::vector<json>(blocks)}}; }
 
 void test_wikilinks() {
   auto l = extract_wikilinks("a [[One]] b [[Two|alias]] [[Three#h]] [[One]] [[\nno]]");
@@ -557,7 +559,7 @@ void test_history() {
   svc.update_note_markdown(plan, "Plan", broken);
   CHECK(text(plan).find("Text davor") != std::string::npos && svc.databases(plan)[0]["rows"].size() == 2);
   svc.update_note_markdown(plan, "Plan", "Text davor\n\n<!-- synapse-db [1] -->");
-  CHECK(svc.databases(plan).size() == 1);
+  CHECK(svc.databases(plan).empty() && text(plan).find("synapse-db [1]") != std::string::npos);  // no database at all: stays visible
 
   // only files that are in .trash can be named
   std::ofstream(dir / "vault/.trash/Alt.md") << "Von früher\n";
@@ -661,7 +663,7 @@ static void test_access() {
     std::thread t([&] { server.run(); });
     httplib::Client pc("127.0.0.1", server.wait_until_ready());
     CHECK(pc.Get("/api/notes")->status == 200);  // the computer itself needs no login
-    CHECK(pc.Get("/api/notes", {{"Host", "evil.example"}})->status == 403);
+    CHECK(pc.Get("/api/notes", httplib::Headers{{"Host", "evil.example"}})->status == 403);
     CHECK(pc.Post("/api/access/pair", "{}", J)->status == 409);  // off by default
     CHECK(pc.Put("/api/access", R"({"password":"long enough"})", J)->status == 409);
     auto on = json::parse(pc.Put("/api/access", R"({"lan":true})", J)->body);
@@ -675,8 +677,8 @@ static void test_access() {
     for (const char* p : {"/api/notes", "/mcp", "/api/access/pair", "/index.html"}) CHECK(phone.Post(p, "{}", J)->status == 401);
     CHECK(phone.Get("/")->status == 200);
     CHECK(phone.Get("/..%2foutside.png")->status != 200);
-    CHECK(phone.Get("/api/notes", {{"Cookie", "synapse_session="}})->status == 401);
-    CHECK(phone.Get("/api/notes", {{"Host", "localhost"}, {"X-Forwarded-For", "127.0.0.1"}})->status == 401);
+    CHECK(phone.Get("/api/notes", httplib::Headers{{"Cookie", "synapse_session="}})->status == 401);
+    CHECK(phone.Get("/api/notes", httplib::Headers{{"Host", "localhost"}, {"X-Forwarded-For", "127.0.0.1"}})->status == 401);
     CHECK(json::parse(phone.Get("/api/status")->body).contains("vault") == false);
 
     const std::string code = json::parse(pc.Post("/api/access/pair", "{}", J)->body)["code"];
@@ -742,7 +744,7 @@ static void test_access() {
     httplib::Client slow("127.0.0.1", port);
     std::atomic<bool> sending{false}, over{false};
     std::thread trickle([&] {
-      slow.Post("/api/auth/pair", 1000000, [&](size_t, size_t, httplib::DataSink& sink) {
+      slow.Post("/api/auth/pair", 10000, [&](size_t, size_t, httplib::DataSink& sink) {
         sending = true;
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         return !over && sink.write(" ", 1);
@@ -782,7 +784,7 @@ static void test_access() {
       CHECK(c.Post("/api/access/keys", phone, "{}", J)->status == 403);
       CHECK(c.Put("/api/access", me, R"({"lan":false})", J)->status == 200);
     }
-    CHECK(c.Get("/api/notes", {{"Host", "notes.example.com"}, *me.begin()})->status == 200);
+    CHECK(c.Get("/api/notes", httplib::Headers{{"Host", "notes.example.com"}, *me.begin()})->status == 200);
     auto login = c.Post("/api/auth/login", R"({"password":"correct horse","name":"Laptop"})", J);
     CHECK(login->status == 200);
     const auto laptop = cookie(login);
@@ -819,6 +821,151 @@ static void test_access() {
   }
   // value from Python's hashlib
   CHECK(secrets::base64_encode(secrets::pbkdf2_sha256("passwd", "salt", 1000)) == "+pwVjmeL/pQYmwsacHoJIWcv3J8R+peIBZad8xLCyO8=");
+  fs::remove_all(dir);
+}
+
+// Notes, imports and files that are broken or made to do harm. Most inputs were found with tests/fuzz.cpp.
+static void test_hostile_input() {
+  auto times = [](const char* s, int n) {
+    std::string out;
+    for (int i = 0; i < n; i++) out += s;
+    return out;
+  };
+  // Every Markdown file has to become a document that can be stored, read and written again.
+  std::string nested;
+  for (int i = 0; i < 300; i++) nested += std::string(static_cast<size_t>(i) * 2, ' ') + "- level " + std::to_string(i) + "\n";
+  const std::string deep = times("[", 100000) + times("]", 100000);
+  const std::vector<std::string> files = {
+      nested,
+      times("- ", 20000) + "x",
+      times("> - ", 20000) + "x",
+      times("> [!toggle]- a\n> ", 50) + "x",
+      times("*a **b ", 5000),
+      times("[", 50000),
+      times("![", 20000) + "](x)",
+      "| a |\n|---|\n" + times("| b |\n", 2000),
+      "<!-- synapse-db " + deep + " -->",
+      "<!-- synapse-db {\"rows\":" + deep + "} -->",
+      "<!-- synapse-db 5 -->\n\n| a |\n|---|\n| b |",
+      R"(<!-- synapse-db {"properties":[1,"x"],"rows":{"a":[]}} -->)",
+      "![a](attachments/x.png)\n\n<!-- synapse-occlusion " + deep + " -->",
+      "![a](attachments/x.png)\n\n<!-- synapse-occlusion {\"x\":1} -->",
+      "&#0; &#xD800; &#x110000; &#9999999; &#xFFFFFFF;",
+      "> [!tip] A title\n> text",
+      "```\n" + times("`", 50000),
+  };
+  for (const auto& f : files) {
+    try {
+      const auto start = std::chrono::steady_clock::now();
+      const json d = json::parse(markdown_to_doc(f).dump());
+      CHECK(!nested_deeper(d, 100));
+      check_doc(d);
+      check_doc(markdown_to_doc(doc_to_markdown(d)));
+      CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(20));  // generous: also runs with sanitizers
+    } catch (const std::exception& e) {
+      std::cerr << "input " << f.substr(0, 40) << "…: " << e.what() << "\n";
+      CHECK(false);
+    }
+  }
+  // too deep lists lose their indentation, never their text
+  const std::string all = plain_text(markdown_to_doc(nested));
+  CHECK(all.find("level 0\n") != std::string::npos && all.find("level 299") != std::string::npos);
+  CHECK(plain_text(markdown_to_doc("&#x1F600; &#xD800;")) == "\xF0\x9F\x98\x80 \xEF\xBF\xBD");
+  // a callout with a title used to become a broken document
+  const json callout = markdown_to_doc("> [!tip] A title\n> text")["content"][0];
+  CHECK(callout["type"] == "callout" && callout["content"][0]["type"] == "paragraph" && callout["content"].size() == 2);
+
+  // Attributes that are missing or of the wrong type: an error or a default, never the end of the program.
+  for (const char* node : {R"({"type":"image"})", R"({"type":"image","attrs":{"occlusions":[{"x":1}]}})", R"({"type":"image","attrs":{"src":5,"alt":[]}})",
+                           R"({"type":"orderedList","attrs":{"start":1e300},"content":[{"type":"listItem"}]})", R"({"type":"heading","attrs":{"level":-1e300}})",
+                           R"({"type":"orderedList","attrs":{"start":2147483647},"content":[{"type":"listItem"},{"type":"listItem"}]})",
+                           R"({"type":"database"})", R"({"type":"mermaid","attrs":{"code":7}})", R"({"type":5})", R"([1])", R"("x")"}) {
+    try {
+      check_doc(doc({json::parse(node)}));
+    } catch (const json::exception&) {
+    }
+  }
+}
+
+// What browsers are told, on the usual port and on the one for paired devices.
+static void test_headers() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-headers-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir / "public" / "assets");
+  fs::create_directories(dir / "vault" / "attachments");
+  std::ofstream(dir / "public" / "index.html") << "<html>";
+  std::ofstream(dir / "public" / "assets" / "a.js") << "1";
+  for (const char* f : {"x.png", "x.svg", "x.html", "x.js", "x.xml", "x.pdf", "x", "x.xhtml", "x.mp4"}) std::ofstream(dir / "vault" / "attachments" / f) << "x";
+  ServerOptions o;
+  o.port = 0;
+  o.lan_port = 0;
+  o.default_vault = dir / "vault";
+  o.settings_file = dir / "settings.json";
+  o.static_dir = (dir / "public").string();
+  SynapseServer server(o);
+  std::thread t([&] { server.run(); });
+  const char* J = "application/json";
+  httplib::Client pc("127.0.0.1", server.wait_until_ready());
+  const int port = json::parse(pc.Put("/api/access", R"({"lan":true})", J)->body)["lan"]["port"];
+  httplib::Client phone("127.0.0.1", port);
+  const std::string code = json::parse(pc.Post("/api/access/pair", "{}", J)->body)["code"];
+  // through a proxy that speaks HTTPS (Tailscale Serve, Caddy …) the cookie never travels unencrypted
+  auto paired = phone.Post("/api/auth/pair", httplib::Headers{{"Host", "pc.tail1234.ts.net"}, {"Origin", "https://pc.tail1234.ts.net"}, {"X-Forwarded-Proto", "https"}},
+                           json{{"code", code}}.dump(), J);
+  CHECK(paired->status == 200);
+  const std::string cookie = paired->get_header_value("Set-Cookie");
+  CHECK(cookie.find("; Secure") != std::string::npos);
+  const httplib::Headers me{{"Cookie", cookie.substr(0, cookie.find(';'))}};
+  // claiming to come through HTTPS does not open anything
+  CHECK(phone.Get("/api/notes", httplib::Headers{{"X-Forwarded-Proto", "https"}, {"X-Forwarded-For", "127.0.0.1"}, {"X-Forwarded-Host", "localhost"}, {"Tailscale-User-Login", "me@example.com"}})->status == 401);
+  CHECK(phone.Post("/api/notes", httplib::Headers{{"Host", "pc.tail1234.ts.net"}, {"Origin", "https://other.ts.net"}, *me.begin()}, "{}", J)->status == 403);
+
+  for (httplib::Client* c : {&pc, &phone}) {
+    auto get = [&](const std::string& path) { return c->Get(path, me); };
+    auto csp = [&](const std::string& path) { return get(path)->get_header_value("Content-Security-Policy"); };
+    for (const char* p : {"/", "/assets/a.js", "/api/notes", "/uploads/x.png", "/nothing", "/api/notes/999"}) {
+      auto r = get(p);
+      CHECK(r->get_header_value_count("Content-Security-Policy") == 1);
+      CHECK(r->get_header_value("Content-Security-Policy").find("frame-ancestors 'none'") != std::string::npos);
+      CHECK(r->get_header_value("X-Content-Type-Options") == "nosniff");
+      CHECK(r->get_header_value("X-Frame-Options") == "DENY");
+      CHECK(r->get_header_value("Referrer-Policy") == "same-origin");
+      CHECK(r->has_header("Permissions-Policy"));
+    }
+    const std::string page = csp("/");
+    CHECK(page.find("'unsafe-eval'") == std::string::npos && page.find("script-src 'self' 'wasm-unsafe-eval';") != std::string::npos);
+    CHECK(page.find(" https://api.github.com;") != std::string::npos);
+    CHECK(get("/")->get_header_value("Cache-Control") == "no-cache");
+    CHECK(get("/assets/a.js")->get_header_value("Cache-Control").find("immutable") != std::string::npos);
+    for (const char* p : {"/api/notes", "/api/settings", "/api/auth/session", "/api/notes/999", "/assets/none.js"})
+      CHECK(get(p)->get_header_value("Cache-Control") == "no-store");
+    // files of the vault are data
+    CHECK(get("/uploads/x.png")->get_header_value("Content-Type") == "image/png" && !get("/uploads/x.png")->has_header("Content-Disposition"));
+    CHECK(get("/uploads/x.pdf")->get_header_value("Content-Type") == "application/pdf" && csp("/uploads/x.pdf").find("script-src 'none'") == 0);
+    CHECK(get("/uploads/x.png")->get_header_value("Cache-Control") == "private, no-cache");
+    for (const char* p : {"/uploads/x.svg", "/uploads/x.html", "/uploads/x.js", "/uploads/x.xml", "/uploads/x", "/uploads/x.xhtml"}) {
+      auto r = get(p);
+      CHECK(r->status == 200 && r->get_header_value("Content-Disposition") == "attachment");
+      CHECK(r->get_header_value_count("Content-Type") == 1);
+      CHECK(r->get_header_value("Content-Type") == (std::string(p) == "/uploads/x.svg" ? "image/svg+xml" : "application/octet-stream"));
+      const std::string rules = r->get_header_value("Content-Security-Policy");
+      CHECK(rules.find("default-src 'none'") == 0 && rules.find("sandbox") != std::string::npos);
+    }
+  }
+  // strangers cannot make the server read large bodies
+  CHECK(phone.Post("/api/auth/pair", std::string(100000, 'x'), J)->status == 413);
+  // line breaks in a header value do not become headers of the answer
+  auto split = pc.Get("/api/status", httplib::Headers{{"Origin", "http://localhost%0d%0aSet-Cookie: a=b"}});
+  CHECK(!split || !split->has_header("Set-Cookie"));
+  // broken documents through the real server
+  CHECK(pc.Post("/api/notes", R"({"title":"x","content":{"type":"doc","content":[{"type":"image"}]}})", J)->status == 201);
+  CHECK(pc.Post("/api/notes", R"({"title":"x","content":{"type":"doc","content":[[1]]}})", J)->status == 400);
+  CHECK(pc.Post("/api/exams", R"({"name":"x","date":"99999999999-99-99"})", J)->status == 400);
+  CHECK(pc.Post("/api/markdown", json{{"markdown", std::string(200000, '-') + " " + std::string(200000, '[')}}.dump(), J)->status == 200);
+  CHECK(pc.Get("/api/status")->status == 200);
+  server.stop();
+  t.join();
   fs::remove_all(dir);
 }
 
@@ -1216,6 +1363,8 @@ static void test_ask() {
 }
 
 int main() {
+  test_headers();
+  test_hostile_input();
   test_templates();
   test_daily_notes();
   test_mock_exams();

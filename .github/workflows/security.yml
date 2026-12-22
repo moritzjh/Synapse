@@ -1,0 +1,96 @@
+name: Security
+
+# Runs beside CI, so it does not slow it down. The weekly run finds problems that became known later.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codeql:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [c-cpp, javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config: |
+            paths-ignore:
+              - backend/third_party
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+
+  # Memory errors and undefined behaviour: the normal tests, then random input for one minute per parser.
+  sanitizers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libsqlite3-dev libcurl4-openssl-dev clang-18 libclang-rt-18-dev
+      - name: ONNX Runtime
+        run: ./scripts/setup_onnxruntime.sh
+      - name: Build
+        run: |
+          cmake -S backend -B backend/build-fuzz -G Ninja -DSYNAPSE_FUZZ=ON -DSYNAPSE_ARCH_FLAGS= -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18
+          cmake --build backend/build-fuzz --target synapse_tests synapse_fuzz
+      - name: Test
+        run: ./backend/build-fuzz/synapse_tests
+      - name: Fuzz
+        run: |
+          for target in markdown content mcp; do
+            mkdir -p "corpus/$target" crashes
+            echo "::group::$target"
+            FUZZ_TARGET=$target ./backend/build-fuzz/synapse_fuzz -max_total_time=60 -timeout=10 -max_len=6000 -verbosity=0 -print_final_stats=1 -artifact_prefix="crashes/$target-" "corpus/$target" demo/vault
+            echo "::endgroup::"
+          done
+      - name: Input that crashed
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: crashes
+          path: crashes/
+          if-no-files-found: ignore
+
+  # Hostile notes, imports and AI answers in a real browser (scripts/security-check).
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libsqlite3-dev libcurl4-openssl-dev
+      - name: ONNX Runtime
+        run: ./scripts/setup_onnxruntime.sh
+      - name: Build
+        run: |
+          cmake -S backend -B backend/build -G Ninja -DSYNAPSE_ARCH_FLAGS= && cmake --build backend/build --target synapse
+          cd frontend && npm ci && npm run build && npm install --no-save playwright-core@1.63.0
+      - name: Check in Chrome
+        env:
+          CHANNEL: chrome  # installed on the runner
+        run: |
+          node scripts/security-check/run.mjs
+          WITHOUT_CSP=1 node scripts/security-check/run.mjs

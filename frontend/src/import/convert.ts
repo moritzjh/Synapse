@@ -6,8 +6,8 @@
  *   RemNote  .rem export (see remnote.ts) or Markdown export – its flashcard syntax is mapped to Synapse's
  *   Markdown any folder / zip of .md files (Bear, Logseq, Joplin, …)
  */
-import { unzipSync } from 'fflate'
 import { isRemExport, remnoteJson, tidyRemnoteMarkdown } from './remnote'
+import { unzip } from './unzip'
 
 export type Source = 'notion' | 'obsidian' | 'remnote' | 'markdown'
 
@@ -30,7 +30,7 @@ export function expand(files: InputFile[]): InputFile[] {
   const out: InputFile[] = []
   const walk = (f: InputFile, depth: number) => {
     if (/\.(zip|rem)$/i.test(f.path) && depth < 3) {
-      const entries = unzipSync(f.data)
+      const entries = unzip(f.data)
       const base = depth ? f.path.replace(/\.(zip|rem)$/i, '') + '/' : ''
       for (const [name, data] of Object.entries(entries)) {
         if (name.endsWith('/') || name.startsWith('__MACOSX/')) continue

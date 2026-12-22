@@ -25,10 +25,10 @@ export function PdfLinks() {
     const onClick = (e: MouseEvent) => {
       const a = e.target instanceof Element ? e.target.closest('a[href]') : null
       if (!(a instanceof HTMLAnchorElement) || e.button !== 0) return
-      const url = new URL(a.href, location.href)
-      if (url.origin !== location.origin || !/^\/uploads\/[^/]+\.pdf$/i.test(url.pathname) || a.closest('.pdf-viewer')) return
+      // the link's own parts: empty for an address that is not valid
+      if (a.origin !== location.origin || !/^\/uploads\/[^/]+\.pdf$/i.test(a.pathname) || a.closest('.pdf-viewer')) return
       e.preventDefault()
-      setTarget({ url: url.pathname, title: a.textContent || 'PDF', page: Number(/page=(\d+)/.exec(url.hash)?.[1]) || 1 })
+      setTarget({ url: a.pathname, title: a.textContent || 'PDF', page: Number(/page=(\d+)/.exec(a.hash)?.[1]) || 1 })
     }
     window.addEventListener(OPEN, onOpen)
     document.addEventListener('click', onClick)

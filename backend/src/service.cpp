@@ -28,7 +28,8 @@ int64_t parse_date(const json& v) {
   std::tm tm{};
   int y, mo, d, h = 8, mi = 0;  // exams default to 08:00 local time
   int n = std::sscanf(s.c_str(), "%d-%d-%dT%d:%d", &y, &mo, &d, &h, &mi);
-  if (n < 3) throw ServiceError(400, "date must be YYYY-MM-DD");
+  if (n < 3 || y < 1970 || y > 9999 || mo < 1 || mo > 12 || d < 1 || d > 31 || h < 0 || h > 24 || mi < 0 || mi > 59)
+    throw ServiceError(400, "date must be YYYY-MM-DD");
   tm.tm_year = y - 1900;
   tm.tm_mon = mo - 1;
   tm.tm_mday = d;
@@ -102,14 +103,6 @@ namespace {
 // walkers (text extraction, cards, Markdown export) off the end of the stack.
 constexpr int kMaxDepth = 100;
 
-bool too_deep(const json& node, int depth = 0) {
-  if (depth > kMaxDepth) return true;
-  if (!node.is_structured()) return false;
-  for (const auto& child : node)
-    if (too_deep(child, depth + 1)) return true;
-  return false;
-}
-
 // Rejects content that could not be mirrored to Markdown later (wrong attribute types, absurd nesting)
 // before anything is stored – otherwise the note would exist in the database but break every export.
 void validate_content(const std::string& title, const std::string& content) {
@@ -121,9 +114,9 @@ void validate_content(const std::string& title, const std::string& content) {
   } catch (const std::exception& e) {
     throw ServiceError(400, std::string("invalid content: ") + e.what());
   }
-  if (too_deep(doc)) throw ServiceError(400, "content is nested too deeply");
+  if (nested_deeper(doc, kMaxDepth)) throw ServiceError(400, "content is nested too deeply");
   try {
-    doc_to_markdown(doc);
+    check_doc(doc);
   } catch (const std::exception& e) {
     throw ServiceError(400, std::string("invalid content: ") + e.what());
   }

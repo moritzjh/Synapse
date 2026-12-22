@@ -412,7 +412,7 @@ void PassageIndex::sync_pdfs() {
     const auto size = it->file_size(e2);
     const auto time = it->last_write_time(e2);
     if (e2) continue;
-    const std::string version = std::to_string(size) + "-" + std::to_string(time.time_since_epoch().count());
+    const std::string version = std::to_string(size) + "-" + std::to_string(static_cast<long long>(time.time_since_epoch().count()));  // 128 bits wide on macOS
     auto k = known.find(name);
     if (k == known.end()) {
       Stmt(*db_, "INSERT INTO sources(kind, ref, version, status) VALUES ('pdf', ?, ?, 'new')").bind(1, name).bind(2, version).run();

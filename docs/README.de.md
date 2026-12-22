@@ -181,6 +181,8 @@ Dann **http://localhost:8080** öffnen. Die Oberfläche gibt es auf Deutsch und 
   Dateien in `data/` dir gehören.
 - Der Port ist absichtlich nur an `127.0.0.1` gebunden. Bevor du ihn öffnest (`8080:8080` oder über eine Domain), setze ein
   Passwort: **Einstellungen → Geräte** oder `SYNAPSE_PASSWORD`. Außerhalb des Heimnetzes nur mit HTTPS (Reverse Proxy, Tailscale).
+  Mit Tailscale geht das ohne eigenes Zertifikat: `tailscale serve --bg 8080` (Desktop-App: `47111`, danach das Gerät koppeln).
+- Sicherheitslücke gefunden? Bitte nicht als Issue, sondern vertraulich melden: [SECURITY.md](../SECURITY.md).
 
 **MCP mit Docker:** per HTTP an `http://localhost:8080/mcp`, oder über stdio, z. B. für Claude Desktop:
 

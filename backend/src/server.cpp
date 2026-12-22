@@ -14,6 +14,7 @@
 
 #include "access.hpp"
 #include "ask.hpp"
+#include "headers.hpp"
 #include "markdown.hpp"
 #include "mcp.hpp"
 #include "models.hpp"
@@ -169,7 +170,7 @@ std::string token_of(const httplib::Request& req) {
 
 void set_session(const httplib::Request& req, httplib::Response& res, const std::string& token) {
   std::string c = std::string(kCookie) + "=" + token + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + (token.empty() ? "0" : "31536000");
-  if (req.get_header_value("X-Forwarded-Proto") == "https") c += "; Secure";
+  if (came_through_https(req)) c += "; Secure";
   res.set_header("Set-Cookie", c);
 }
 
@@ -376,6 +377,9 @@ bool SynapseServer::serve_once(bool& restart) {
       return httplib::Server::HandlerResponse::Handled;
     };
     const bool login = remote || login_required;
+    // Nobody is known yet at these addresses: do not let strangers fill the memory.
+    if (req.path.rfind("/api/auth/", 0) == 0 && (req.has_header("Transfer-Encoding") || req.get_header_value_u64("Content-Length") > 16 * 1024))
+      return deny("request too large", 413);
     // With a login any name is fine: another website's page has no session for it.
     if (!login && !hosts.host_ok(req.get_header_value("Host"))) return deny("host not allowed (set SYNAPSE_ALLOWED_HOSTS)");
     if (req.has_header("Origin")) {
@@ -404,6 +408,11 @@ bool SynapseServer::serve_once(bool& restart) {
   };
   main_srv.set_pre_routing_handler([&](const httplib::Request& req, httplib::Response& res) { return guard(req, res, false); });
   lan_srv.set_pre_routing_handler([&](const httplib::Request& req, httplib::Response& res) { return guard(req, res, true); });
+  // Where to look for new versions. Overridable for testing (SYNAPSE_UPDATE_FEED).
+  const char* feed_env = std::getenv("SYNAPSE_UPDATE_FEED");
+  const std::string update_feed = feed_env && *feed_env ? feed_env : "https://api.github.com/repos/moritzjh/Synapse/releases/latest";
+  const ResponseHeaders headers(update_feed);
+  for (auto* s : {&main_srv, &lan_srv}) s->set_post_routing_handler([&](const httplib::Request& req, httplib::Response& res) { headers.apply(req, res); });
   srv.Options(R"(/(api|mcp).*)", [](const httplib::Request&, httplib::Response& res) { res.status = 204; });
 
   auto on_error = [](const httplib::Request&, httplib::Response& res, std::exception_ptr ep) {
@@ -436,9 +445,6 @@ bool SynapseServer::serve_once(bool& restart) {
   });
 
   // ---- settings ----
-  // Where to look for new versions. Overridable for testing (SYNAPSE_UPDATE_FEED).
-  const char* feed_env = std::getenv("SYNAPSE_UPDATE_FEED");
-  const std::string update_feed = feed_env && *feed_env ? feed_env : "https://api.github.com/repos/moritzjh/Synapse/releases/latest";
   auto view = [&] {
     json s = settings.get();
     json ai = s.value("ai", json::object());
@@ -605,7 +611,6 @@ bool SynapseServer::serve_once(bool& restart) {
   };
   srv.Get("/api/auth/session", [&](Req req, Res res) {
     const bool remote = is_remote(req), required = remote || login_required, in = !current_device(req).empty();
-    res.set_header("Cache-Control", "no-store");
     send_json(res, {{"required", required}, {"authenticated", in}, {"password", !remote && login_required}, {"remote", remote}, {"manage", !limited(req)}});
   });
   srv.Post("/api/auth/pair", [&](Req req, Res res) {
@@ -726,7 +731,6 @@ bool SynapseServer::serve_once(bool& restart) {
       if (role != "user" && role != "assistant") throw ServiceError(400, "role must be user or assistant");
       r.messages.push_back({{"role", role}, {"content", m["content"]}});
     }
-    res.set_header("Cache-Control", "no-store");
     res.set_chunked_content_provider("application/x-ndjson", [cfg, r](size_t, httplib::DataSink& sink) {
       auto line = [&](const json& j) {
         std::string l = j.dump(-1, ' ', false, json::error_handler_t::replace) + "\n";
@@ -934,11 +938,11 @@ bool SynapseServer::serve_once(bool& restart) {
 
   // ---- uploads (images live in the vault's attachments folder) ----
   srv.Post("/api/uploads", [&](Req req, Res res) {
-    if (!req.has_file("file")) throw ServiceError(400, "multipart field 'file' missing");
-    const auto& f = req.get_file_value("file");
+    if (!req.form.has_file("file")) throw ServiceError(400, "multipart field 'file' missing");
+    const auto f = req.form.get_file("file");
     send_json(res, {{"url", svc.save_upload(f.filename, f.content)}}, 201);
   });
-  srv.set_mount_point("/uploads/", vault.attachments().string());
+  srv.set_mount_point("/uploads/", paths::str(vault.attachments()));
 
   // ---- MCP (Streamable HTTP; responses are plain JSON, no SSE stream) ----
   srv.Post("/mcp", [&](Req req, Res res) {

@@ -2,6 +2,7 @@ import { InputRule, type Editor } from '@tiptap/core'
 import { BlockMath, InlineMath } from '@tiptap/extension-mathematics'
 import katex from 'katex'
 import { t } from '../i18n'
+import { katexOptions } from './katexOptions'
 
 /**
  * LaTeX formulas, written like in Obsidian:
@@ -41,7 +42,7 @@ export function editMath(editor: Editor, pos: number, block: boolean) {
 
   const render = () => {
     try {
-      katex.render(input.value || '\\;', preview, { throwOnError: true, displayMode: block })
+      katex.render(input.value || '\\;', preview, { ...katexOptions, throwOnError: true, displayMode: block })
       preview.classList.remove('error')
     } catch (e) {
       preview.textContent = (e as Error).message.replace(/^KaTeX parse error: /, '')
@@ -89,7 +90,7 @@ export function editMath(editor: Editor, pos: number, block: boolean) {
   })
 }
 
-export const katexOptions = { throwOnError: false }
+export { katexOptions }
 
 export const InlineFormula = InlineMath.extend({
   addInputRules() {
