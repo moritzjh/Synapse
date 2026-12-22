@@ -56,7 +56,7 @@ jobs:
         run: ./backend/build-fuzz/synapse_tests
       - name: Fuzz
         run: |
-          for target in markdown content mcp; do
+          for target in markdown content mcp sync; do
             mkdir -p "corpus/$target" crashes
             echo "::group::$target"
             FUZZ_TARGET=$target ./backend/build-fuzz/synapse_fuzz -max_total_time=60 -timeout=10 -max_len=6000 -verbosity=0 -print_final_stats=1 -artifact_prefix="crashes/$target-" "corpus/$target" demo/vault

@@ -26,6 +26,7 @@
 #include "sha256.hpp"
 #include "secrets.hpp"
 #include "wikilinks.hpp"
+#include "test_sync.hpp"
 
 namespace {
 int failures = 0;
@@ -1338,7 +1339,12 @@ static void test_ask() {
   fs::remove_all(dir);
 }
 
-int main() {
+int main(int argc, char** argv) {
+  if (argc > 1 && std::string(argv[1]) == "--sync") {
+    failures = test_sync(true, kSchema6);
+    std::cout << (failures ? "sync tests failed\n" : "sync tests passed\n");
+    return failures ? 1 : 0;
+  }
   test_headers();
   test_hostile_input();
   test_templates();
@@ -1361,6 +1367,7 @@ int main() {
   test_explain();
   test_vault_scopes();
   test_history();
+  failures += test_sync(false, kSchema6);
   if (failures) {
     std::cerr << failures << " check(s) failed\n";
     return 1;
