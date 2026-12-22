@@ -92,6 +92,7 @@ yet, the uid stays in the link until it is.
 | `sync_todo` | things to send although their row in the change log is older |
 | `sync_problems` | things that could not be transferred, and why |
 | `sync_wait` | notes of an exam that have not arrived yet |
+| `sync_seen` | the hashes of the last 100 states of each thing here, with their stamps (see "Stamps") |
 | `sync_canvas` | the canvases as last seen, to find out what changed |
 | `sync_copies` | notes and canvases that are a "second version" and wait for a decision |
 | `sync_texts` | with more than one partner: the last 20 common texts per note |
@@ -118,7 +119,17 @@ Applying an item twice has no effect, so an interruption at any point only means
 file that is refused (too large, damaged) is listed as a problem and does not stop the others.
 
 Things that a device just received are in its own change log, too. That is wanted: a third device can get them from there.
-To stop the echo, a thing is skipped if its hash equals the one in `sync_base`.
+To stop the echo, a thing is skipped if its hash equals the one in `sync_base`. As soon as a side has told the other a newer state, that
+entry no longer counts, otherwise going back to the old state (undo, moving a note back) would look like an echo.
+
+### Stamps
+
+Two devices only need the last common state. With three in a triangle that is not enough: A takes a new text from B while C still has the old
+one, C hands the old one to B, B to A, and so on. Each of them sees a partner whose state changed while its own did not, and the two states
+would go round for ever. So every state gets a *stamp*: the time of the change, but always higher than that of every state
+this device has seen before (a Lamport clock). It travels with the thing. "Not changed here, changed there, so take theirs" does not hold if theirs is
+a state this device already had **and** its stamp is lower: then ours came later and is sent instead. A state this device has never seen is
+always taken, whatever its stamp, so a wrong clock cannot make anybody's new text disappear.
 
 ### When
 
@@ -325,6 +336,7 @@ taken over:
 - A block that both devices *rewrote* is kept twice, but the history has only the versions that existed when an exchange happened or that History keeps
   anyway. Words that somebody typed and replaced within the same ten minutes are not in it, exactly as without sync.
 - With three or more devices, a note that was changed on two of them before it ever was the same on both can end up as two notes. Nothing is lost.
+- If the clock of a device is slow and somebody *undoes* a change there, the undo itself can be undone by another device. Text is not lost by it.
 - A canvas that was renamed on one device and changed on the other is there under both names.
 - The same sentence that was newly added on two devices at different places of a note is kept once.
 - If the program is killed between writing the database and the Markdown file of a *new* note, the note is complete but can be in
