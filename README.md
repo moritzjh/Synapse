@@ -390,8 +390,9 @@ and embeddings are verified against the Hugging Face reference implementation.
   libraries, a way to report vulnerabilities, a review before every release
 - [ ] Encrypted connection between phone and computer at home without extra software
 - [ ] Several users on one server, each with their own notes
-- [ ] Sync between devices, directly from one to the other without a server, or through your own server
+- [x] Sync between devices, end-to-end encrypted, directly from one to the other without a server, or through your own server
 - [ ] Offline use on the phone
+- [ ] Dictation: speak instead of typing, recognised on your own computer (optional download)
 - [x] Templates and daily notes, quick switcher, version history and trash, calendar and board views
 - [x] Publishing a note as a page, canvas
 - [x] PDF highlights → cards, OCR for scanned PDFs
