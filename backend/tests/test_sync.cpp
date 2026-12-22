@@ -1056,6 +1056,12 @@ void test_canvases(const fs::path& root) {
   file(b, "Neu/Woanders.canvas", boards(a)["Neu/Woanders.canvas"]);
   CHECK(sync(a) == "idle" && sync(a) == "idle");
 
+  // arrives there and is deleted at once, before that side has looked at its files again
+  a.call("POST", "/api/canvas", {{"folder", ""}, {"title", "Kurz"}, {"text", board({card("k", "kurz da")})}});
+  CHECK(sync(a) == "idle" && boards(b).count("Kurz.canvas"));
+  b.call("DELETE", "/api/canvas?path=Kurz.canvas");
+  CHECK(sync(a) == "idle" && !boards(a).count("Kurz.canvas"));
+
   // a whole folder of them gone: asks first
   for (int i = 0; i < 12; ++i) file(a, "Viele/" + std::to_string(i) + ".canvas", board({card("x", "Nr. " + std::to_string(i))}));
   CHECK(sync(a) == "idle" && boards(b).count("Viele/11.canvas"));
@@ -1132,7 +1138,11 @@ void test_random_canvases(const fs::path& root, unsigned seed, int steps) {
   for (const auto& w : written)
     if (!removed.count(w) && !there.count(w)) ++lost, std::cerr << "  lost: " << w << "\n";
   CHECK(end == "idle" && left == right && lost == 0 && a.peer()["problems"].empty());
-  if (end != "idle" || left != right || lost) std::cerr << "canvases, seed " << seed << "\n";
+  if (end == "idle" && left == right && !lost) return;
+  std::cerr << "canvases, seed " << seed << ": " << end << " " << a.peer()["problems"].dump() << "\n";
+  for (const auto* x : {&left, &right})
+    for (const auto& [path, text] : *x)
+      if (const auto& y = x == &left ? right : left; !y.count(path) || y.at(path) != text) std::cerr << "  only " << (x == &left ? a : b).name << ": " << path << " " << text.substr(0, 400) << "\n";
 }
 
 // A database from an older version, and a vault folder that was copied to another computer.

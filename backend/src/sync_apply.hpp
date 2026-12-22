@@ -68,6 +68,7 @@ class SyncApply {
   void drop_note(const std::string& uid);
   // The three return whether the partner's state is now one we have had, too.
   bool take_note(Partner& p, const std::string& key, nlohmann::json value, int64_t at, int64_t stamp, const nlohmann::json& files);
+  bool write_canvas(const std::string& path, const std::optional<std::string>& before, const std::optional<std::string>& after);
   bool take_canvas(Partner& p, const std::string& key, nlohmann::json value, int64_t at, int64_t stamp, const nlohmann::json& files);
   bool take_record(Partner& p, const std::string& key, const nlohmann::json& value, int64_t at, int64_t stamp);
   void take_log(Partner& p, const std::string& key, const nlohmann::json& value);

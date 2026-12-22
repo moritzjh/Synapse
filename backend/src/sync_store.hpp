@@ -69,6 +69,7 @@ class SyncStore {
   // The canvases there are now (path → hash), to find out what changed since the last call and note it in the change
   // log. `missing` is asked before one counts as deleted.
   void see_canvases(const std::string& root, const std::map<std::string, std::string>& now, const std::function<bool(const std::string&)>& missing);
+  void wrote_canvas(const std::string& path, const std::string& hash);  // sync itself did; "" = deleted it
   int count_canvases();
   // Reads a canvas; throws if it is there but cannot be read.
   std::function<std::optional<std::string>(const std::string& path)> canvas_text;

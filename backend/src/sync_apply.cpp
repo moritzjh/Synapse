@@ -127,6 +127,13 @@ SyncApply::SyncApply(Service& svc, SyncStore& store, CanvasFiles* canvases) : sv
   if (canvases_) store_.canvas_text = [this](const std::string& path) { return canvases_->text(path); };
 }
 
+bool SyncApply::write_canvas(const std::string& path, const std::optional<std::string>& before, const std::optional<std::string>& after) {
+  if (!canvases_ || !canvases_->replace(path, before, after)) return false;
+  // At once: deleted before the next look at the files, nobody would notice that it had been there.
+  store_.wrote_canvas(path, after ? Sha256::of(*after) : "");
+  return true;
+}
+
 void SyncApply::see_canvases() {
   if (!canvases_) return;
   if (const auto now = canvases_->all())
@@ -393,12 +400,12 @@ bool SyncApply::take_canvas(Partner& p, const std::string& key, json theirs, int
     if (theirs.is_null()) {
       if (!unchanged || p.keep_deleted) return done(true);  // changed here, deleted there: it goes back
       if (!p.allow_deleted && ++p.deleted >= kAskMin && p.deleted * kAskShare > p.notes_before) throw TooManyDeleted{};
-      if (canvases_->replace(path, mine, std::nullopt)) return done(false);
+      if (write_canvas(path, mine, std::nullopt)) return done(false);
       continue;
     }
     const std::string text = theirs["text"];
     if (!mine || unchanged || (!base && sync_canvas::same(*mine, text))) {
-      if (canvases_->replace(path, mine, text)) return done(renamed_here);
+      if (write_canvas(path, mine, text)) return done(renamed_here);
       continue;
     }
     std::string result = *mine, second;
@@ -408,7 +415,7 @@ bool SyncApply::take_canvas(Partner& p, const std::string& key, json theirs, int
     if (result.size() > kMaxNote) result = *mine, second = text;
     // The other version first: stopped in between, it is there once more, never lost.
     if (!second.empty()) store_.mark_copy("canvas:" + canvases_->add_beside(path, p.name, second)), ++p.conflicts;
-    if (result != *mine && !canvases_->replace(path, mine, result)) continue;
+    if (result != *mine && !write_canvas(path, mine, result)) continue;
     return done(true);
   }
   throw std::runtime_error("the canvas keeps changing");
@@ -601,7 +608,7 @@ json SyncApply::accept(const json& i) {
     bool ok = true;
     if (kind == "exam") ok = store_.write_exam(key, v, expect);
     else if (kind == "meta") ok = store_.write_meta(key, v, expect);
-    else if (kind == "canvas") ok = canvases_ && canvases_->replace(split_key(key).second, ours.value.is_null() ? std::nullopt : std::optional(ours.value.value("text", "")),
+    else if (kind == "canvas") ok = write_canvas(split_key(key).second, ours.value.is_null() ? std::nullopt : std::optional(ours.value.value("text", "")),
                                                                     v.is_null() ? std::nullopt : std::optional(v["text"].get<std::string>()));
     else if (v.is_null()) drop_note(split_key(key).second);
     else ok = put_note(split_key(key).second, v, ours, "", nullptr, true);
@@ -989,6 +996,6 @@ void SyncApply::offer_files(Partner& p, const std::string& key, SyncThing& t) {
   json v = t.value;
   v[field] = renamed(key, v[field], changed);
   if (std::string(field) == "text") {
-    if (canvases_->replace(split_key(key).second, t.value["text"].get<std::string>(), v["text"].get<std::string>())) t = store_.read(key);
+    if (write_canvas(split_key(key).second, t.value["text"].get<std::string>(), v["text"].get<std::string>())) t = store_.read(key);
   } else if (put_note(split_key(key).second, v, t, "", nullptr, false)) t = store_.read(key);
 }

@@ -241,6 +241,15 @@ void SyncStore::see_canvases(const std::string& root, const std::map<std::string
   tx.commit();
 }
 
+void SyncStore::wrote_canvas(const std::string& path, const std::string& hash) {
+  std::lock_guard lock(s_.mu_);
+  Tx tx(db_);
+  if (hash.empty()) Stmt(db_, "DELETE FROM sync_canvas WHERE path = ?").bind(1, path).run();
+  else Stmt(db_, "INSERT OR REPLACE INTO sync_canvas(path, hash) VALUES (?, ?)").bind(1, path).bind(2, hash).run();
+  log("canvas", path, hash.empty() ? "delete" : "put");
+  tx.commit();
+}
+
 int SyncStore::count_canvases() {
   std::lock_guard lock(s_.mu_);
   Stmt s(db_, "SELECT COUNT(*) FROM sync_canvas");
