@@ -81,6 +81,9 @@ export function canInstall(r: Release): boolean {
 const ERRORS: Record<string, string> = {
   url: 'Die Download-Adresse wurde abgelehnt.',
   checksum: 'Die heruntergeladene Datei ist beschädigt (Prüfsumme stimmt nicht).',
+  unsigned: 'Dieses Update hat noch keine Unterschrift und wurde deshalb nicht installiert. Bitte versuche es später noch einmal.',
+  signature: 'Die Unterschrift des Updates stimmt nicht. Es wurde nicht installiert und könnte gefälscht sein.',
+  old: 'Dieses Update ist nicht neuer als deine Version.',
   download: 'Der Download ist fehlgeschlagen. Bist du online?',
   'not-writable': 'Synapse darf seinen eigenen Ordner nicht ändern. Bitte das Update manuell installieren.',
   cancelled: 'Abgebrochen.',

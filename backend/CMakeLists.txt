@@ -109,6 +109,8 @@ add_library(synapse_core STATIC
   src/wiki.cpp
   src/settings.cpp
   src/sha256.cpp
+  src/backups.cpp
+  src/update_signature.cpp
   src/access.cpp
   src/headers.cpp
   src/unzip.cpp
@@ -124,6 +126,7 @@ add_library(synapse_core STATIC
   src/server.cpp
   third_party/md4c/md4c.c
   third_party/monocypher/monocypher.c
+  third_party/monocypher/monocypher-ed25519.c
 )
 target_include_directories(synapse_core PUBLIC src)
 target_compile_definitions(synapse_core PUBLIC SYNAPSE_VERSION=\"${SYNAPSE_VERSION_STRING}\")

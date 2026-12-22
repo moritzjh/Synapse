@@ -8,6 +8,7 @@ import Exams from './components/Exams'
 import MockExam from './components/MockExam'
 import FolderPage from './components/FolderPage'
 import ImportHub from './import/ImportHub'
+import { RecoveredNotice } from './backups/BackupSection'
 import UpdateBanner from './components/UpdateBanner'
 import Home from './home/Home'
 import Settings, { type SettingsTab } from './components/Settings'
@@ -293,6 +294,7 @@ export default function App() {
         )}
         <OfflineLine />
         <UpdateBanner />
+        <RecoveredNotice />
         {error && <div className="error-bar">{error}</div>}
         {local && view.kind === 'note' ? (
           <OfflineNote key={view.id} id={view.id} tree={tree} onOpenNote={openNote} />

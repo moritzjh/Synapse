@@ -1,0 +1,126 @@
+<!doctype html>
+<!--
+  Signs the files of a release, so that installed copies of Synapse accept them as an update
+  (backend/src/update_signature.hpp). Runs entirely in the browser: open it from your own disk, it loads and sends nothing.
+
+  Keep your own copy of this file and of the key somewhere outside GitHub. The key must not depend on the account
+  that it protects against.
+-->
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Synapse-Version unterschreiben</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.55 system-ui, sans-serif; max-width: 620px; margin: 40px auto; padding: 0 16px 60px; }
+  h1 { font-size: 26px; } h2 { font-size: 18px; margin-top: 0; }
+  section { border: 1px solid #8885; border-radius: 12px; padding: 18px 20px; margin: 20px 0; }
+  label { display: block; margin: 12px 0; } input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px; font: inherit; }
+  button { font: inherit; padding: 9px 16px; cursor: pointer; }
+  code { display: block; overflow-wrap: anywhere; padding: 10px; background: #8882; border-radius: 8px; user-select: all; }
+  .out { white-space: pre-wrap; } .bad { color: #d33; }
+</style>
+<h1>Synapse-Version unterschreiben</h1>
+<p>Alles passiert nur in diesem Browser. Es wird nichts geladen und nichts gesendet.</p>
+
+<section>
+  <h2>1. Schlüssel erstellen (nur einmal)</h2>
+  <p>Du bekommst eine Datei. Bewahre sie und das Passwort an zwei sicheren Orten auf, zum Beispiel im Passwort-Manager und auf einem USB-Stick. Lade sie nie bei GitHub hoch. Ohne sie können installierte Apps sich nicht mehr selbst aktualisieren.</p>
+  <form id="make">
+    <label>Neues Passwort (mindestens 12 Zeichen) <input type="password" name="pw" minlength="12" required autocomplete="new-password"></label>
+    <label>Noch einmal <input type="password" name="pw2" required autocomplete="new-password"></label>
+    <button>Schlüssel erstellen</button>
+  </form>
+  <div class="out" id="made"></div>
+</section>
+
+<section>
+  <h2>2. Eine Version unterschreiben</h2>
+  <p>Lade alle Dateien aus dem Entwurf der Version auf GitHub herunter und wähle sie hier zusammen aus. Unterschreibe nur, was du selbst veröffentlichen willst.</p>
+  <form id="sign">
+    <label>Schlüsseldatei <input type="file" name="key" accept=".json" required></label>
+    <label>Passwort <input type="password" name="pw" required autocomplete="off"></label>
+    <label>Version, zum Beispiel 0.4.0 <input name="version" pattern="\d+\.\d+\.\d+" required autocomplete="off"></label>
+    <label>Dateien der Version <input type="file" name="files" multiple required></label>
+    <button>Unterschreiben</button>
+  </form>
+  <div class="out" id="signed"></div>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id)
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
+const bytes = (h) => new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)))
+const text = (s) => new TextEncoder().encode(s)
+
+function save(name, content) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([content], { type: 'application/octet-stream' }))
+  a.download = name
+  a.click()
+}
+
+async function lock(password, salt) {
+  const base = await crypto.subtle.importKey('raw', text(password), 'PBKDF2', false, ['deriveKey'])
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 1_000_000 }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
+}
+
+/** Runs the form's work and shows what went wrong. */
+function on(form, out, work) {
+  $(form).addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const button = $(form).querySelector('button')
+    button.disabled = true
+    $(out).className = 'out'
+    $(out).textContent = 'Einen Moment …'
+    try {
+      $(out).replaceChildren(...(await work($(form).elements)))
+    } catch (err) {
+      $(out).className = 'out bad'
+      $(out).textContent = err.name === 'NotSupportedError' ? 'Dieser Browser ist zu alt dafür. Bitte nimm die neueste Version von Chrome, Firefox oder Safari.' : err.message
+    }
+    button.disabled = false
+  })
+}
+
+on('make', 'made', async (f) => {
+  if (f.pw.value !== f.pw2.value) throw new Error('Die beiden Passwörter sind verschieden.')
+  const pair = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify'])
+  const publicKey = hex(await crypto.subtle.exportKey('raw', pair.publicKey))
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12))
+  const secret = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await lock(f.pw.value, salt), await crypto.subtle.exportKey('pkcs8', pair.privateKey))
+  save('synapse-schluessel.json', JSON.stringify({ use: 'signs releases of Synapse, keep it secret', public: publicKey, salt: hex(salt), iv: hex(iv), secret: hex(secret) }, null, 2) + '\n')
+  $('make').reset()
+  const code = document.createElement('code')
+  code.id = 'public'
+  code.textContent = publicKey
+  return ['\nDie Datei synapse-schluessel.json wurde gespeichert. Dieser öffentliche Teil ist nicht geheim und kommt in den Code von Synapse:\n', code]
+})
+
+on('sign', 'signed', async (f) => {
+  const saved = JSON.parse(await f.key.files[0].text())
+  let secret
+  try {
+    secret = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(saved.iv) }, await lock(f.pw.value, bytes(saved.salt)), bytes(saved.secret))
+  } catch {
+    throw new Error('Das Passwort passt nicht zu dieser Schlüsseldatei.')
+  }
+  const key = await crypto.subtle.importKey('pkcs8', secret, 'Ed25519', false, ['sign'])
+  const version = f.version.value, files = [...f.files.files].filter((x) => x.name !== 'SIGNATURES.txt').sort((a, b) => (a.name < b.name ? -1 : 1))
+  const lines = []
+  for (const file of files) {
+    if (!/^[\w.-]+$/.test(file.name)) throw new Error(`„${file.name}“: Der Name der Datei wurde beim Herunterladen verändert. Bitte noch einmal in einen leeren Ordner laden.`)
+    if (!file.name.split(/[-_]/).some((part) => part === version || part.startsWith(version + '.'))) throw new Error(`„${file.name}“ gehört nicht zur Version ${version}.`)
+    lines.push(`file ${hex(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))} ${file.name}`)
+  }
+  const content = `synapse-release 1\nversion ${version}\n${lines.join('\n')}\n`
+  const signature = await crypto.subtle.sign('Ed25519', key, text(content))
+  const check = await crypto.subtle.importKey('raw', bytes(saved.public), 'Ed25519', false, ['verify'])
+  if (!(await crypto.subtle.verify('Ed25519', check, signature, text(content)))) throw new Error('Die Schlüsseldatei ist beschädigt.')
+  save('SIGNATURES.txt', `${content}signature ${hex(signature)}\n`)
+  f.pw.value = ''
+  return [`\nSIGNATURES.txt wurde gespeichert, mit ${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'}. Lade sie auf GitHub zu den anderen Dateien im Entwurf hoch und veröffentliche dann.\n\n${files.map((x) => x.name).join('\n')}`]
+})
+</script>
+</html>

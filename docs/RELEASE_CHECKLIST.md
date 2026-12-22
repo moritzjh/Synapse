@@ -14,7 +14,7 @@ About 20 minutes. Do not release while a point under *Must* is open.
   |---|---|---|
   | [cpp-httplib](https://github.com/yhirose/cpp-httplib/security/advisories) 0.70.0 | `backend/third_party/httplib.h` | `close_connections()`, marked `Synapse` |
   | [md4c](https://github.com/mity/md4c/releases) 0.5.3 | `backend/third_party/md4c/` | no |
-  | [Monocypher](https://monocypher.org/changelog) 4.0.2, release archive SHA-256 `38d07179738c0c90677dba3ceb7a7b8496bcfea758ba1a53e803fed30ae0879c` | `backend/third_party/monocypher/` | no |
+  | [Monocypher](https://monocypher.org/changelog) 4.0.2, release archive SHA-256 `38d07179738c0c90677dba3ceb7a7b8496bcfea758ba1a53e803fed30ae0879c` | `backend/third_party/monocypher/` (with `src/optional/monocypher-ed25519`) | no |
   | [nlohmann/json](https://github.com/nlohmann/json/releases) 3.11.3 | `backend/third_party/json.hpp` | a missing key throws, marked `Synapse` |
   | [ONNX Runtime](https://github.com/microsoft/onnxruntime/releases) 1.22.0 | `scripts/setup_onnxruntime.sh` | no |
   | [webview](https://github.com/webview/webview/releases) 0.12.0 | `backend/CMakeLists.txt` | no |
@@ -28,6 +28,14 @@ About 20 minutes. Do not release while a point under *Must* is open.
   - new places that show notes, imports or AI text are part of `scripts/security-check/run.mjs`
 - [ ] **By hand**, with the packages of the draft release: start, open an old vault, pair a phone, log in with a password,
       update from the previous version.
+
+- [ ] **Sign it**, once a key is set in `backend/src/update_signature.cpp`. Without this, installed copies refuse the update:
+  1. Download all files of the draft release into an empty folder.
+  2. Open your own copy of `scripts/sign-release.html` from your disk (not from GitHub), choose key, version and files.
+  3. Upload the `SIGNATURES.txt` it makes to the draft, then publish.
+
+  The key and its password never go to GitHub, into a chat or into this repository. To replace a key, first release a
+  version that knows both, signed with the old one.
 
 ## If something was found
 

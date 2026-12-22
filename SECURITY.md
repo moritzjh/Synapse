@@ -30,7 +30,8 @@ Only the latest release gets security fixes. The app shows when there is a new o
 | Visitors of a shared page | Links are off until you switch them on, and only exist on a server with a password. A link has a long random address and shows a saved copy of exactly one note, with its own images. It runs no scripts, sets no cookies, tells search engines to stay away unless you allow them, and slows down password guessing |
 | Old copies on a phone | The copy for studying without a connection is deleted when you sign out, when the device was removed or the password changed (at its next contact with Synapse), and with a button in the settings. The part that starts the app offline keeps only the app itself, never notes or answers of the server |
 | AI providers | Keys stay on the server and are never sent to the browser. Text only goes to the provider you set up |
-| Manipulated updates | Updates come from the GitHub releases of this project, and the SHA-256 checksum has to match |
+| Manipulated updates | Updates come from the GitHub releases of this project, and the SHA-256 checksum has to match. As soon as a signing key is set in `update_signature.cpp`, the app also asks for a signature made on the maintainer's own computer, so a stolen GitHub account is not enough, and never installs an older version |
+| A damaged database | What was learned, exams and chats are copied every day into the config folder. A damaged database is replaced by its last good copy at the start. The copies contain your notes, are not encrypted and stay on the same computer |
 
 ## What is not protected
 

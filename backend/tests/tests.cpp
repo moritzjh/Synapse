@@ -14,6 +14,8 @@
 #include <httplib.h>
 
 #include "access.hpp"
+#include "backups.hpp"
+#include "update_signature.hpp"
 #include "ask.hpp"
 #include "brain.hpp"
 #include "canvas_files.hpp"
@@ -988,6 +990,163 @@ static void test_headers() {
 }
 
 // Ratings and thoughts of a phone that had no connection for a while
+static void test_update_signature() {
+  using update_signature::check;
+  // made with scripts/sign-release.html and a key that is used nowhere else
+  const std::vector<std::string> keys = {"4aedcc9ce044513ef427adb6968948fc0c91e2ee8849de1b5116d0b049899d53"};
+  const std::string text = R"(synapse-release 1
+version 0.4.0
+file 8ba56c7e78c98c2c1a13511aa8a9aceb0e1b73f714ca3c3c70da0d047e33017d Synapse-0.4.0-macos-arm64.dmg
+file d9ccc60a51e076e53b8fe3c1e7d402ee7beee576653ae07161b650b301e77d4b Synapse-Setup-0.4.0-windows-x64.exe
+file c81d9b9ed4bbecb8ceb28d09559a4e1401f53a07ee2b9cd22b612643b0e54bca synapse_0.4.0_amd64.deb
+signature 727976014412ae29486708852aca5ba35f526019df3b2c704d9a998ae39cf77c3ca8fb9877bd8d2e577b0f3fdcf956b7f882371a9a51d238cfc0487d40314f0d
+)";
+  const std::string file = "Synapse-Setup-0.4.0-windows-x64.exe", sum = "d9ccc60a51e076e53b8fe3c1e7d402ee7beee576653ae07161b650b301e77d4b";
+  CHECK(check(text, file, sum, "0.3.2", keys) == "" && check(text, file, sum, "0.3.2-91-gabcdef0", keys) == "");
+  const std::string other(64, '1');
+  CHECK((check(text, file, sum, "0.3.2", {other, keys[0]}) == ""));
+  // somebody else's key, none, or nonsense
+  CHECK((check(text, file, sum, "0.3.2", {other}) == "signature" && check(text, file, sum, "0.3.2", {}) == "signature" && check(text, file, sum, "0.3.2", {"", "xyz"}) == "signature"));
+  // another file, or the checksum of another one
+  CHECK(check(text, file, other, "0.3.2", keys) == "checksum" && check(text, "Synapse-Setup.exe", sum, "0.3.2", keys) == "checksum" && check(text, "synapse_0.4.0_amd64.deb", sum, "0.3.2", keys) == "checksum");
+  // never back to an older version
+  CHECK(check(text, file, sum, "0.4.0", keys) == "old" && check(text, file, sum, "0.10.0", keys) == "old" && check(text, file, sum, "1.0.0", keys) == "old");
+  for (const auto& [from, to] : std::vector<std::pair<std::string, std::string>>{{"version 0.4.0", "version 9.4.0"}, {"d9ccc6", "e9ccc6"}, {"signature 7", "signature 8"}, {"synapse-release 1", "synapse-release 2"}, {"file 8ba", "file " + other + " " + file + "\nfile 8ba"}}) {
+    std::string t = text;
+    CHECK(t.find(from) != std::string::npos);
+    CHECK(check(t.replace(t.find(from), from.size(), to), file, sum, "0.3.2", keys) == "signature");
+  }
+  CHECK(check(text + "file " + other + " " + file + "\n", file, other, "0.3.2", keys) == "signature");
+  for (const char* bad : {"", "signature ", "\nsignature ", "\nsignature zz", "synapse-release 1\nversion 1\n"}) CHECK(check(bad, file, sum, "0.3.2", keys) == "signature");
+  for (const auto& k : update_signature::trusted_keys()) CHECK(k.size() == 64 && k.find_first_not_of("0123456789abcdef") == std::string::npos);
+}
+
+static void test_backups() {
+  namespace fs = std::filesystem;
+  // which ones stay
+  const int64_t day = Backups::kEvery, base = 20'000 * day;
+  std::vector<int64_t> many;
+  for (int i = 0; i < 60; i++) many.push_back(base - i * day);
+  many.insert(many.begin(), {base + 3000, base + 2000, base + 1000});
+  const auto keep = Backups::keep(many);
+  CHECK(keep[0] && keep[1] && !keep[2] && !keep[3] && keep[4] && keep[9] && !keep[62] && std::count(keep.begin(), keep.end(), true) >= 10 && std::count(keep.begin(), keep.end(), true) <= 13);
+  CHECK(Backups::keep({}).empty());
+
+  const fs::path dir = fs::temp_directory_path() / ("synapse-backups-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  const fs::path vault = dir / "vault", db = vault / ".synapse" / "synapse.db";
+  fs::create_directories(vault);
+  const char* J = "application/json";
+  // One run of Synapse; `work` gets a client.
+  auto run = [&](const std::function<void(httplib::Client&)>& work) {
+    ServerOptions o;
+    o.port = 0;
+    o.lan_port = 0;
+    o.default_vault = vault;
+    o.settings_file = dir / "config" / "settings.json";
+    SynapseServer server(o);
+    std::thread t([&] { server.run(); });
+    httplib::Client c("127.0.0.1", server.wait_until_ready());
+    work(c);
+    server.stop();
+    t.join();
+  };
+  auto get = [](httplib::Client& c, const std::string& path) { return json::parse(c.Get(path)->body); };
+  auto reps = [&](httplib::Client& c) {
+    std::map<std::string, int> out;
+    for (const auto& n : get(c, "/api/notes"))
+      for (const auto& card : get(c, "/api/notes/" + std::to_string(n["id"].get<int64_t>()) + "/cards")) out[card["front"]] = card["reps"];
+    return out;
+  };
+  auto rate = [&](httplib::Client& c, const std::string& front) {
+    for (const auto& card : get(c, "/api/review/queue"))
+      if (card["front"] == front) CHECK(c.Post("/api/cards/" + std::to_string(card["id"].get<int64_t>()) + "/review", R"({"rating":4})", J)->status == 200);
+  };
+  auto spit = [](const fs::path& p, const std::string& text) { std::ofstream(p, std::ios::binary | std::ios::trunc) << text; };
+  auto slurp = [](const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
+  std::string id;
+
+  run([&](httplib::Client& c) {
+    for (const char* n : {"A", "B", "C"})
+      CHECK(c.Post("/api/notes", json{{"title", n}, {"markdown", std::string("Frage ") + n + " >> Antwort"}}.dump(), J)->status == 201);
+    rate(c, "Frage A");
+    CHECK(get(c, "/api/backups")["items"].empty() && get(c, "/api/backups")["recovered"].is_null());
+    const json made = json::parse(c.Post("/api/backups", "{}", J)->body);
+    CHECK(made["items"].size() == 1 && made["items"][0]["bytes"].get<int64_t>() > 1000);
+    id = made["items"][0]["id"];
+    // after the copy: more is learned, a note changes, one goes, one is new
+    rate(c, "Frage B");
+    std::map<std::string, int64_t> ids;
+    for (const auto& n : get(c, "/api/notes")) ids[n["title"]] = n["id"];
+    CHECK(c.Put("/api/notes/" + std::to_string(ids["B"]), json{{"markdown", "Frage B >> Antwort\n\nspaeter geschrieben"}}.dump(), J)->status == 200);
+    CHECK(c.Delete("/api/notes/" + std::to_string(ids["C"]))->status == 204);
+    CHECK(c.Post("/api/notes", json{{"title", "D"}, {"markdown", "Frage D >> Antwort"}}.dump(), J)->status == 201);
+    CHECK(c.Post("/api/notes", json{{"title", "E"}, {"markdown", "Frage E >> Antwort"}}.dump(), J)->status == 201);
+    for (const char* bad : {R"({"id":"1"})", R"({"id":"../.."})", R"({"id":5})", "{}", R"({"id":"99999999999999999999"})"}) CHECK(c.Post("/api/backups/restore", bad, J)->status == 404);
+  });
+  const std::string b_now = slurp(vault / "B.md");
+
+  // Everything that was written is still there, what was learned is as it was at the time of the copy.
+  auto as_before = [&](httplib::Client& c) {
+    for (int i = 0; i < 100 && get(c, "/api/notes").size() != 4; i++) std::this_thread::sleep_for(std::chrono::milliseconds(200));  // C goes after a few scans
+    std::set<std::string> titles;
+    for (const auto& n : get(c, "/api/notes")) titles.insert(n["title"].get<std::string>());
+    CHECK((titles == std::set<std::string>({"A", "B", "D", "E"})));
+    CHECK((reps(c) == std::map<std::string, int>({{"Frage A", 1}, {"Frage B", 0}, {"Frage D", 0}, {"Frage E", 0}})));
+    CHECK(slurp(vault / "B.md") == b_now && !fs::exists(vault / "C.md"));
+    for (const char* n : {"D", "E"}) CHECK(slurp(vault / (std::string(n) + ".md")).find(std::string("Frage ") + n) != std::string::npos);
+    size_t files = 0;
+    for (const auto& f : fs::directory_iterator(vault)) files += f.path().extension() == ".md";
+    CHECK(files == 4);
+  };
+
+  // a damaged database
+  {
+    std::string broken = slurp(db);
+    CHECK(broken.size() > 20'000);
+    for (size_t i = 5000; i < broken.size(); i++) broken[i] = static_cast<char>(i * 7);
+    spit(db, broken);
+  }
+  run([&](httplib::Client& c) {
+    CHECK(get(c, "/api/backups")["recovered"]["from"].get<int64_t>() == std::stoll(id));
+    as_before(c);
+    rate(c, "Frage D");
+  });
+  size_t aside = 0;
+  for (const auto& f : fs::directory_iterator(db.parent_path())) aside += f.path().filename().string().find("damaged") != std::string::npos;
+  CHECK(aside >= 1);
+
+  // it is gone altogether; without notes it is taken for a new folder
+  fs::remove(db);
+  run([&](httplib::Client& c) { as_before(c); });
+
+  // going back by hand restarts the server; the state before that is a copy, too
+  run([&](httplib::Client& c) {
+    rate(c, "Frage B");
+    CHECK(reps(c)["Frage B"] == 1);
+    CHECK(c.Post("/api/backups/restore", json{{"id", id}}.dump(), J)->status == 200);
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    for (int i = 0; i < 100 && !c.Get("/api/status"); i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    as_before(c);
+    const json items = get(c, "/api/backups")["items"];
+    CHECK(items.size() == 2 && items[1]["id"] == id);
+    CHECK(c.Post("/api/backups/restore", json{{"id", items[0]["id"]}}.dump(), J)->status == 200);
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    for (int i = 0; i < 100 && !c.Get("/api/status"); i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    CHECK(reps(c)["Frage B"] == 1);
+  });
+  fs::remove(db);
+  for (const char* n : {"A.md", "B.md", "D.md", "E.md"}) fs::remove(vault / n);
+  run([&](httplib::Client& c) { CHECK(get(c, "/api/notes").empty()); });
+
+  // no copy: nothing is touched, as before
+  CHECK(Backups(dir / "elsewhere", dir / "none.db", vault).restore("123") == false);
+  fs::remove_all(dir);
+}
+
 static void test_offline() {
   namespace fs = std::filesystem;
   const fs::path dir = fs::temp_directory_path() / ("synapse-offline-" + std::to_string(getpid()));
@@ -2163,6 +2322,8 @@ int main(int argc, char** argv) {
   test_shares();
   test_headers();
   test_offline();
+  test_update_signature();
+  test_backups();
   test_hostile_input();
   test_templates();
   test_daily_notes();

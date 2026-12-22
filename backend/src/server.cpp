@@ -14,6 +14,7 @@
 
 #include "access.hpp"
 #include "ask.hpp"
+#include "backups.hpp"
 #include "brain.hpp"
 #include "canvas_files.hpp"
 #include "headers.hpp"
@@ -202,6 +203,7 @@ bool is_public(const httplib::Request& req) {
 bool only_local(const httplib::Request& req) {
   const std::string& p = req.path;
   if (p.rfind("/api/peers", 0) == 0) return true;  // which devices sync, and with whom
+  if (p.rfind("/api/backups", 0) == 0) return true;
   if (p.rfind("/api/access", 0) == 0 || p.rfind("/api/fs/", 0) == 0 || p.rfind("/mcp", 0) == 0) return true;
   // a device may have a page read, but not download, remove or switch the text recognition
   if (p.rfind("/api/ocr", 0) == 0 && p != "/api/ocr/page" && req.method != "GET") return true;
@@ -266,7 +268,7 @@ bool SynapseServer::run() {
     bool restart = false;
     if (!serve_once(restart)) return false;
     if (!restart) return true;
-    std::cout << "restarting with the new vault" << std::endl;
+    std::cout << "restarting" << std::endl;
   }
 }
 
@@ -328,6 +330,8 @@ bool SynapseServer::serve_once(bool& restart) {
     db_path = paths::str(dir / "synapse.db");
   }
 
+  Backups backups(config_dir, paths::from(db_path), vault_dir);
+  if (db_path != ":memory:") backups.before_open();
   NoteStore store(db_path);
   // "Similar notes" model: the shipped one, or a larger one the user downloaded in the settings
   ModelManager models(config_dir / "models", opts_.model_dir);
@@ -579,6 +583,13 @@ bool SynapseServer::serve_once(bool& restart) {
     return s;
   };
   srv.Get("/api/settings", [&](Req req, Res res) { send_json(res, view_for(req)); });
+  // the response goes out first, then everything restarts on the same port
+  auto restart_soon = [this] {
+    std::thread([this] {
+      std::this_thread::sleep_for(std::chrono::milliseconds(300));
+      request_restart();
+    }).detach();
+  };
   srv.Put("/api/settings", [&](Req req, Res res) {
     json body = parse_body(req);
     if (limited(req))
@@ -665,12 +676,19 @@ bool SynapseServer::serve_once(bool& restart) {
     json out = view_for(req);
     out["restart"] = switch_vault;
     send_json(res, out);
-    // the response goes out first, then everything restarts on the same port
-    if (switch_vault)
-      std::thread([this] {
-        std::this_thread::sleep_for(std::chrono::milliseconds(300));
-        request_restart();
-      }).detach();
+    if (switch_vault) restart_soon();
+  });
+
+  // ---- daily copies of the database ----
+  srv.Get("/api/backups", [&](Req, Res res) { send_json(res, backups.list()); });
+  srv.Post("/api/backups", [&](Req, Res res) {
+    backups.make();
+    send_json(res, backups.list());
+  });
+  srv.Post("/api/backups/restore", [&](Req req, Res res) {
+    if (!backups.restore(str(parse_body(req), "id"))) throw ServiceError(404, "there is no such copy");
+    send_json(res, {{"restart", true}});
+    restart_soon();
   });
 
   // ---- access from other devices ----
@@ -1306,6 +1324,7 @@ bool SynapseServer::serve_once(bool& restart) {
       std::cerr << e.what() << "\n";
     }
   }
+  if (db_path != ":memory:") backups.start();
   main_srv.listen_after_bind();
   stop_lan();
   std::lock_guard lock(mu_);

@@ -11,6 +11,7 @@ import NotesSection, { type NoteFolders } from './NotesSection'
 import type { Tree } from '../api'
 import { Icon } from './Icons'
 import OfflineSection from '../offline/OfflineSection'
+import BackupSection from '../backups/BackupSection'
 import { lang, setLang, t } from '../i18n'
 import { checkForUpdate, type Release, type UpdateInfo } from '../update'
 import { UpdateActions } from './UpdateBanner'
@@ -90,6 +91,7 @@ export default function Settings({ tab: first, tree, onChanged, onImport, onOpen
         {tab === 'general' && <>
         {data.remote ? <RemoteSection /> : <VaultSection data={data} />}
         <OfflineSection />
+        {!data.remote && <BackupSection onRestart={waitForRestart} />}
         <section className="set-section">
           <h2>{t('Sprache')}</h2>
           <div className="seg">

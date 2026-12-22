@@ -4,12 +4,16 @@
 #include <cctype>
 #include <cerrno>
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
 #include <mutex>
 #include <system_error>
 #include <vector>
 
 #include "settings.hpp"
 #include "sha256.hpp"
+#include "update_signature.hpp"
+#include "version.hpp"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -158,6 +162,19 @@ std::string prepare(const std::string& url, const std::string& sha256) {
   if (Sha256::of_file(file) != expected) {
     fs::remove(file, ec);
     return "checksum";
+  }
+  if (const auto keys = update_signature::trusted_keys(); !keys.empty()) {
+    const fs::path list = dir / "SIGNATURES.txt";
+    std::string text;
+    if (download(url.substr(0, url.rfind('/') + 1) + "SIGNATURES.txt", list).empty()) {
+      std::ifstream in(list, std::ios::binary);
+      text.assign(std::istreambuf_iterator<char>(in), {});
+    }
+    const std::string err = text.empty() ? "unsigned" : update_signature::check(text, name, expected, SYNAPSE_VERSION, keys);
+    if (!err.empty()) {
+      fs::remove(file, ec);
+      return err == "checksum" ? "signature" : err;
+    }
   }
 
 #if defined(_WIN32)

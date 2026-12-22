@@ -163,6 +163,10 @@ wählst du unter **Einstellungen → Vault**. MCP-Clients erreichen die laufende
 sie herunter, prüft die SHA-256-Prüfsumme, installiert sie und startet Synapse neu (Windows-Installer, macOS-App,
 Linux-`.deb` mit deinem Passwort). Notizen und Einstellungen bleiben erhalten. Abschalten unter **Einstellungen → Updates**.
 
+**Sicherungen:** Notizen sind normale Dateien. Lernfortschritt, Prüfungen und Chats liegen in einer Datenbank, die Synapse jeden Tag
+in seinen Einstellungsordner kopiert. Ist sie beschädigt, wird beim nächsten Start die letzte gute Kopie zurückgeholt; von Hand geht das
+unter **Einstellungen → Allgemein**. Die Kopien liegen auf demselben Computer, hebe also auch eine an einem anderen Ort auf.
+
 ## Mit Docker starten (Server, z. B. NAS)
 
 Voraussetzung: [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows/macOS) oder Docker Engine (Linux).

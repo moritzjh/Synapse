@@ -518,8 +518,9 @@ void Vault::scan() {
       if (!text) continue;
       std::optional<int64_t> target;
       if (auto id = parse_file(*text).id) {
-        auto e = by_id.find(*id);
-        bool old_file_gone = e == by_id.end() || !fs::exists(root_ / e->second.path);
+        // Asked anew, not from `entries`: with an older database put back, this id may just have been given to another new file.
+        const auto e = store_.vault_entry(*id);
+        bool old_file_gone = !e || !fs::exists(root_ / e->path);
         if (old_file_gone && store_.get(*id)) {
           target = *id;
           moved.insert(*id);
