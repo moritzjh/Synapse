@@ -179,7 +179,7 @@
       <p><a class="btn primary" href="https://github.com/moritzjh/Synapse/releases/latest">Download the desktop app</a></p>
       <p style="color:var(--text-2);margin:0"><b>Server</b> with <a href="https://www.docker.com/products/docker-desktop/">Docker</a>, for example on a NAS or Raspberry Pi:</p>
       <div class="cmd"><code id="cmd">docker run -d --name synapse -p 127.0.0.1:8080:8080 -v ./synapse-data:/data ghcr.io/moritzjh/synapse</code><button onclick="navigator.clipboard.writeText(document.getElementById('cmd').textContent).then(()=>{this.textContent='Copied';setTimeout(()=>this.textContent='Copy',1200)})">Copy</button></div>
-      <p class="note">Then open <b>http://localhost:8080</b>. The first start includes demo notes. Your data lives in <code class="inl">./synapse-data</code>. Docker Compose and building from source are described in the <a href="https://github.com/moritzjh/Synapse#quick-start">README</a>.</p>
+      <p class="note">Then open <b>http://localhost:8080</b>. The first page offers an example, a PDF or an import to begin with. Your data lives in <code class="inl">./synapse-data</code>. Docker Compose and building from source are described in the <a href="https://github.com/moritzjh/Synapse#quick-start">README</a>.</p>
     </div>
   </section>
 

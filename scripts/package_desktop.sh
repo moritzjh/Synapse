@@ -19,13 +19,12 @@ ORT="$ROOT/backend/third_party/onnxruntime/lib"
 OUT="$ROOT/dist-desktop"
 rm -rf "$OUT" && mkdir -p "$OUT"
 
-# public/ (frontend), models/<name>/, demo/ – the same layout on every platform
+# public/ (frontend), models/<name>/ – the same layout on every platform
 resources() {
   local dest="$1"
   mkdir -p "$dest/models"
   cp -R "$ROOT/frontend/dist" "$dest/public"
   cp -R "$MODEL" "$dest/models/$(basename "$MODEL")"
-  cp -R "$ROOT/demo/vault" "$dest/demo"
 }
 
 case "$(uname -s)" in

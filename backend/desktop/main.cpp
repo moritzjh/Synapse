@@ -3,9 +3,9 @@
 // Linux, WebView2 on Windows). No Electron, no bundled browser – a few MB.
 //
 // Resources are looked up next to the executable:
-//   Windows / portable:  synapse.exe, public/, models/, demo/
-//   Linux (AppImage):    usr/bin/synapse-desktop, usr/share/synapse/{public,models,demo}
-//   macOS (.app):        Contents/MacOS/Synapse, Contents/Resources/{public,models,demo}
+//   Windows / portable:  synapse.exe, public/, models/
+//   Linux (AppImage):    usr/bin/synapse-desktop, usr/share/synapse/{public,models}
+//   macOS (.app):        Contents/MacOS/Synapse, Contents/Resources/{public,models}
 
 #include <webview/webview.h>
 
@@ -107,16 +107,6 @@ void open_external(const std::string& url) {
 #endif
 }
 
-// First start: put the demo notes into the new vault so there is something to explore.
-void seed_demo(const fs::path& resources, const fs::path& settings_file) {
-  std::error_code ec;
-  if (fs::exists(settings_file, ec)) return;
-  fs::path vault = paths::default_vault();
-  if (fs::exists(vault, ec) || !fs::is_directory(resources / "demo", ec)) return;
-  fs::create_directories(vault, ec);
-  fs::copy(resources / "demo", vault, fs::copy_options::recursive, ec);
-}
-
 int run() {
   fs::path res = find_resources();
   ServerOptions o;
@@ -129,7 +119,6 @@ int run() {
   o.settings_file = paths::config_dir() / "settings.json";
   o.static_dir = paths::str(fs::exists(res / "public") ? res / "public" : res / "dist");
   o.model_dir = first_model(res / "models");
-  seed_demo(res, o.settings_file);
 
   auto server = std::make_unique<SynapseServer>(o);
   std::thread thread([&] { server->run(); });

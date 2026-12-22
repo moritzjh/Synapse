@@ -156,7 +156,7 @@ Die App für dein System gibt es beim [neuesten Release](https://github.com/mori
 | Linux | `synapse_<version>_amd64.deb` (`sudo apt install ./synapse_*.deb`) oder `synapse-<version>-linux-x64.tar.gz` |
 
 Die App ist natives C++ und nutzt die Web-Ansicht des Systems (WebView2 bzw. WebKit) – kein Electron, kein
-mitgelieferter Browser. Beim ersten Start liegen ein paar Demo-Notizen in `Dokumente/Synapse`; einen anderen Ordner
+mitgelieferter Browser. Deine Notizen liegen in `Dokumente/Synapse`, die Startseite bietet ein Beispiel, ein PDF oder einen Import an. Einen anderen Ordner
 wählst du unter **Einstellungen → Vault**. MCP-Clients erreichen die laufende App unter `http://127.0.0.1:47110/mcp`.
 
 **Updates:** Die App prüft beim Start, ob es eine neue Version gibt, und zeigt dann oben einen Hinweis. Ein Klick lädt
@@ -174,8 +174,8 @@ docker compose up -d
 ```
 
 Das fertige Image (x86-64 und ARM) kommt von `ghcr.io/moritzjh/synapse`. Selbst bauen geht weiterhin mit
-`git clone …` und `docker compose up -d --build`. Beim allerersten Start werden Demo-Notizen angelegt
-(`SYNAPSE_DEMO=0` startet leer).
+`git clone …` und `docker compose up -d --build`. Mit `SYNAPSE_DEMO=1` werden beim allerersten Start
+Demo-Notizen angelegt.
 
 Dann **http://localhost:8080** öffnen. Die Oberfläche gibt es auf Deutsch und Englisch (unten links umschalten).
 

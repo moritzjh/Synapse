@@ -15,6 +15,6 @@ services:
     environment:
       PUID: "1000"                           # Linux: output of `id -u` / `id -g`, so the files belong to you
       PGID: "1000"
-      SYNAPSE_DEMO: "1"                      # 0 = start empty instead of with the demo notes
+      SYNAPSE_DEMO: "0"                      # 1 = put demo notes into the empty folder on the first start
       # SYNAPSE_PASSWORD: "a long password"          # or set one in Settings → Devices
       # SYNAPSE_ALLOWED_HOSTS: "notes.example.com"   # needed when you open Synapse under another name than localhost

@@ -40,7 +40,7 @@ Download the app for your system from the [latest release](https://github.com/mo
 | Linux | `synapse_<version>_amd64.deb` (`sudo apt install ./synapse_*.deb`) or `synapse-<version>-linux-x64.tar.gz` |
 
 The app is native C++ and uses the web view of your system (WebView2, WebKit), with no Electron and no bundled browser.
-It starts with a few demo notes in `Documents/Synapse`; choose another folder under **Settings → Vault**.
+Your notes are in `Documents/Synapse`. The first page offers an example, a PDF or an import to begin with. Choose another folder under **Settings → Vault**.
 While it runs, MCP clients can connect to `http://127.0.0.1:47110/mcp`.
 
 **Updates:** the app checks for new versions on start and shows a bar when one is out. One click downloads it, checks its
@@ -63,8 +63,8 @@ docker compose up -d
 docker run -d --name synapse -p 127.0.0.1:8080:8080 -v ./synapse-data:/data --restart unless-stopped ghcr.io/moritzjh/synapse:latest
 ```
 
-Open **http://localhost:8080**. The first start comes with a few demo notes so you can try everything right away
-(set `SYNAPSE_DEMO=0` to start empty). Updating is `docker compose pull && docker compose up -d`; **Settings → Updates** can tell you when there is a new version.
+Open **http://localhost:8080**. The first page offers an example, a PDF or an import to begin with
+(set `SYNAPSE_DEMO=1` before the first start for a whole set of demo notes). Updating is `docker compose pull && docker compose up -d`; **Settings → Updates** can tell you when there is a new version.
 
 ### Phone and other devices
 
@@ -352,7 +352,7 @@ Tools: `list_notes`, `read_note`, `search_notes` (full-text + semantic),
 | `SYNAPSE_LAN_PORT` | `47111` | port for paired devices in the same network (only open while turned on in the settings) |
 | `SYNAPSE_ALLOWED_HOSTS` | – | extra host names the server answers to, e.g. `notes.example.com,192.168.1.20` (`*` = any). By default only `localhost` / `127.0.0.1`, which blocks other websites and DNS-rebinding from reaching your notes |
 | `SYNAPSE_STATIC` | – | serve the built frontend |
-| `SYNAPSE_DEMO` | `1` (Docker) | copy the demo notes on the very first start |
+| `SYNAPSE_DEMO` | `0` (Docker) | copy the demo notes on the very first start |
 
 ## Architecture
 
