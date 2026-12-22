@@ -25,6 +25,7 @@ struct SyncThing {
   nlohmann::json value;  // null = does not exist
   std::string hash;      // of what counts in it; "" = does not exist
   int64_t at = 0;        // when it last changed, from the change log
+  int64_t stamp = 0;     // logical time of this state, see `adopt`
   int64_t version = 0;   // notes: updated_at, to notice a change in between
 };
 
@@ -109,7 +110,13 @@ class SyncStore {
   void set_base(const std::string& peer, const std::string& key, const std::optional<SyncBase>& b);
   // The partner is being told what this is now, so it no longer has what is in the base. Without this, going back to
   // that state (undo) would look like an echo and never be sent.
-  void handed_out(const std::string& peer, const std::string& key);
+  void handed_out(const std::string& peer, const std::string& key, const SyncThing& t);
+  // Every state a thing had here is remembered by its hash, with a stamp that is higher than that of all states before
+  // it and that travels along. With three devices, a state everybody has left behind could otherwise go round for ever,
+  // as each of them takes it for a change. `adopt`: this state of the partner is known here from now on.
+  void adopt(const std::string& key, const std::string& hash, int64_t stamp);
+  // We had `hash` before, and `ours` came after it.
+  bool left_behind(const std::string& key, const SyncThing& ours, const std::string& hash, int64_t stamp);
   void tidy();  // after a round
   // things to send although nothing in them changed here
   std::vector<std::string> todo(const std::string& peer);
@@ -133,6 +140,9 @@ class SyncStore {
   int64_t id_locked(const std::string& uid);
   std::string state(const std::string& key);
   void set_state(const std::string& key, const std::string& value);
+  int64_t stamp_locked(const std::string& key, const std::string& hash, int64_t at);
+  void see_locked(const std::string& key, const std::string& hash, int64_t stamp);
+  void remember_text_locked(const std::string& key, const nlohmann::json& value);
   void set_base_locked(const std::string& peer, const std::string& key, const std::optional<SyncBase>& b);
   void log(const std::string& kind, const std::string& uid, const std::string& op);
 

@@ -52,6 +52,7 @@ constexpr const char* kSchema = R"sql(
     content TEXT NOT NULL,
     PRIMARY KEY (key, hash)
   ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS sync_seen (key TEXT NOT NULL, hash TEXT NOT NULL, stamp INTEGER NOT NULL, PRIMARY KEY (key, hash)) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS sync_canvas (path TEXT PRIMARY KEY, hash TEXT NOT NULL) WITHOUT ROWID;  -- as last seen
   CREATE TABLE IF NOT EXISTS sync_todo (peer TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (peer, key)) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS sync_problems (peer TEXT NOT NULL, key TEXT NOT NULL, why TEXT NOT NULL, PRIMARY KEY (peer, key)) WITHOUT ROWID;
@@ -330,7 +331,44 @@ std::vector<int64_t> SyncStore::resolve_links() {
 
 SyncThing SyncStore::read(const std::string& key) {
   std::lock_guard lock(s_.mu_);
-  return read_locked(key);
+  SyncThing t = read_locked(key);
+  if (key.rfind("card:", 0) != 0 && key.rfind("explain:", 0) != 0) t.stamp = stamp_locked(key, t.hash, t.at);  // those are only added to
+  return t;
+}
+
+int64_t SyncStore::stamp_locked(const std::string& key, const std::string& hash, int64_t at) {
+  int64_t last = 0;
+  {
+    Stmt s(db_, "SELECT hash, stamp FROM sync_seen WHERE key = ? ORDER BY stamp DESC LIMIT 1");
+    s.bind(1, key);
+    if (s.step()) {
+      last = s.col_int(1);
+      if (s.col_text(0) == hash) return last;
+    } else if (hash.empty() && !at) {
+      return 0;  // there never was such a thing
+    }
+  }
+  const int64_t now = std::max(last + 1, at);
+  see_locked(key, hash, now);
+  return now;
+}
+
+void SyncStore::see_locked(const std::string& key, const std::string& hash, int64_t stamp) {
+  Stmt(db_, "INSERT OR REPLACE INTO sync_seen(key, hash, stamp) VALUES (?, ?, ?)").bind(1, key).bind(2, hash).bind(3, stamp).run();
+  Stmt(db_, "DELETE FROM sync_seen WHERE key = ?1 AND hash NOT IN (SELECT hash FROM sync_seen WHERE key = ?1 ORDER BY stamp DESC LIMIT 100)").bind(1, key).run();
+}
+
+void SyncStore::adopt(const std::string& key, const std::string& hash, int64_t stamp) {
+  std::lock_guard lock(s_.mu_);
+  Stmt s(db_, "SELECT COALESCE(MAX(stamp), 0) FROM sync_seen WHERE key = ? AND hash <> ?");
+  s.bind(1, key).bind(2, hash).step();
+  see_locked(key, hash, std::max(stamp, s.col_int(0) + 1));
+}
+
+bool SyncStore::left_behind(const std::string& key, const SyncThing& ours, const std::string& hash, int64_t stamp) {
+  std::lock_guard lock(s_.mu_);
+  Stmt s(db_, "SELECT 1 FROM sync_seen WHERE key = ? AND hash = ?");
+  return s.bind(1, key).bind(2, hash).step() && std::pair(stamp, hash) < std::pair(ours.stamp, ours.hash);
 }
 
 SyncThing SyncStore::read_locked(const std::string& key) {
@@ -677,18 +715,23 @@ void SyncStore::set_base_locked(const std::string& peer, const std::string& key,
   }
   Stmt(db_, "INSERT OR REPLACE INTO sync_base(peer, key, mine, theirs, value, at) VALUES (?, ?, ?, ?, ?, ?)")
       .bind(1, peer).bind(2, key).bind(3, b->mine).bind(4, b->theirs).bind(5, dump(b->value)).bind(6, now_ms()).run();
-  if (key.rfind("note:", 0) != 0 || !b->value.is_object()) return;
+  remember_text_locked(key, b->value);
+}
+
+void SyncStore::remember_text_locked(const std::string& key, const json& value) {
+  if (key.rfind("note:", 0) != 0 || !value.is_object()) return;
   Stmt many(db_, "SELECT COUNT(*) FROM sync_peers");
   many.step();
   if (many.col_int(0) < 2) return;
-  const std::string title = b->value["title"], content = b->value["content"];
+  const std::string title = value["title"], content = value["content"];
   Stmt(db_, "INSERT OR REPLACE INTO sync_texts(key, hash, at, title, content) VALUES (?, ?, ?, ?, ?)")
       .bind(1, key).bind(2, text_hash(title, content)).bind(3, now_ms()).bind(4, title).bind(5, content).run();
   Stmt(db_, "DELETE FROM sync_texts WHERE key = ?1 AND hash NOT IN (SELECT hash FROM sync_texts WHERE key = ?1 ORDER BY at DESC LIMIT 20)").bind(1, key).run();
 }
 
-void SyncStore::handed_out(const std::string& peer, const std::string& key) {
+void SyncStore::handed_out(const std::string& peer, const std::string& key, const SyncThing& t) {
   std::lock_guard lock(s_.mu_);
+  remember_text_locked(key, t.value);
   Stmt(db_, "UPDATE sync_base SET mine = 'told' WHERE peer = ? AND key = ?").bind(1, peer).bind(2, key).run();
 }
 

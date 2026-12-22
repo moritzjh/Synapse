@@ -66,9 +66,10 @@ class SyncApply {
   nlohmann::json item(const std::string& key, const SyncThing& t);
   bool put_note(const std::string& uid, const nlohmann::json& v, const SyncThing& old, const std::string& peer, const SyncBase* base, bool follow);
   void drop_note(const std::string& uid);
-  void take_note(Partner& p, const std::string& key, nlohmann::json value, int64_t at, const nlohmann::json& files);
-  void take_canvas(Partner& p, const std::string& key, nlohmann::json value, int64_t at, const nlohmann::json& files);
-  void take_record(Partner& p, const std::string& key, const nlohmann::json& value, int64_t at);
+  // The three return whether the partner's state is now one we have had, too.
+  bool take_note(Partner& p, const std::string& key, nlohmann::json value, int64_t at, int64_t stamp, const nlohmann::json& files);
+  bool take_canvas(Partner& p, const std::string& key, nlohmann::json value, int64_t at, int64_t stamp, const nlohmann::json& files);
+  bool take_record(Partner& p, const std::string& key, const nlohmann::json& value, int64_t at, int64_t stamp);
   void take_log(Partner& p, const std::string& key, const nlohmann::json& value);
   // The newest text both devices once had, but not older than `since`. Usually that is what they had after their
   // last exchange; with three devices, something newer may have reached both by way of the third.
