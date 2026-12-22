@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { gzipSync } from 'node:zlib'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -22,6 +23,12 @@ function worker(): Plugin {
         c.imports.forEach(add)
       }
       add(entry.fileName)
+      // loaded later, but learning and reading have to work without a connection
+      for (const part of ['src/components/Review.tsx', 'src/editor/RichEditor.tsx']) {
+        const chunk = chunks.find((c) => c.type === 'chunk' && c.moduleIds.some((id) => id.endsWith(part)))
+        if (!chunk) throw new Error(`sw.js: ${part} is missing`)
+        add(chunk.fileName)
+      }
       // styles of parts that are loaded later are not in the page
       for (const c of chunks) if (String(page.source).includes(c.fileName) || c.fileName.endsWith('.woff2')) files.add(c.fileName)
       files.delete('index.html')
@@ -34,8 +41,27 @@ function worker(): Plugin {
   }
 }
 
+/** Compressed copies of the large files; the server sends them to browsers that understand them. */
+function compressed(): Plugin {
+  return {
+    name: 'synapse-compressed',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        for (const c of Object.values(bundle)) {
+          if (!/^assets\/[\w.-]+\.(m?js|css|wasm)$/.test(c.fileName)) continue
+          const data = c.type === 'chunk' ? Buffer.from(c.code) : Buffer.from(c.source)
+          if (data.length > 8_000) this.emitFile({ type: 'asset', fileName: `${c.fileName}.gz`, source: gzipSync(data, { level: 9 }) })
+        }
+      },
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), worker()],
+  plugins: [react(), worker(), compressed()],
   server: {
     proxy: { '/api': 'http://localhost:8080' },
   },

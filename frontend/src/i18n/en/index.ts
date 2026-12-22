@@ -7,6 +7,7 @@ import editor from './editor'
 import features from './features'
 import home from './home'
 import history from './history'
+import imports from './imports'
 import offline from './offline'
 import pdf from './pdf'
 import publish from './publish'
@@ -16,4 +17,4 @@ import study from './study'
 import sync from './sync'
 import views from './views'
 
-export const EN: Record<string, string> = { ...app, ...views, ...editor, ...database, ...features, ...access, ...history, ...home, ...study, ...sources, ...security, ...pdf, ...brain, ...publish, ...sync, ...offline, ...backups }
+export const EN: Record<string, string> = { ...app, ...views, ...editor, ...database, ...features, ...access, ...history, ...imports, ...home, ...study, ...sources, ...security, ...pdf, ...brain, ...publish, ...sync, ...offline, ...backups }

@@ -250,7 +250,7 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
   return (
     <div className="ask">
       <div className="ask-top">
-        <h1>{t('Fragen')}</h1>
+        <h1>{t('Notizen fragen')}</h1>
         <button className="btn ghost" aria-expanded={!!chats} onClick={() => (chats ? setChats(null) : askApi.chats().then(setChats).catch((e) => setError(e.message)))}>
           <Icon name="clock" /> {t('Verlauf')}
         </button>

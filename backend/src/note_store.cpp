@@ -736,6 +736,14 @@ std::optional<Card> NoteStore::review_card(int64_t id, fsrs::Rating rating, int6
   return c;
 }
 
+bool NoteStore::start_with(int64_t id, const fsrs::CardState& p) {
+  std::lock_guard lock(mu_);
+  Stmt(db_, "UPDATE cards SET state = ?, stability = ?, difficulty = ?, due = ?, last_review = ?, reps = ?, lapses = ? WHERE id = ? AND state = 0 AND reps = 0")
+      .bind(1, static_cast<int64_t>(p.state)).bind(2, p.stability).bind(3, p.difficulty).bind(4, p.due).bind(5, p.last_review)
+      .bind(6, static_cast<int64_t>(p.reps)).bind(7, static_cast<int64_t>(p.lapses)).bind(8, id).run();
+  return sqlite3_changes(db_.handle()) > 0;
+}
+
 ReviewStats NoteStore::review_stats(int64_t now, int new_per_day, const CardScope& scope) {
   std::lock_guard lock(mu_);
   ReviewStats st;

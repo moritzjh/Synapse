@@ -17,3 +17,15 @@ export function unzip(data: Uint8Array): Record<string, Uint8Array> {
     },
   })
 }
+
+/** Names of the files in a zip, without unpacking it. */
+export function zipNames(data: Uint8Array): string[] {
+  const names: string[] = []
+  unzipSync(data, {
+    filter: (f) => {
+      if (names.length < MAX_FILES) names.push(f.name)
+      return false
+    },
+  })
+  return names
+}

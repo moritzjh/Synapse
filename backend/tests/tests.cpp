@@ -1147,6 +1147,90 @@ static void test_backups() {
   fs::remove_all(dir);
 }
 
+static void test_app_files_and_progress() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-app-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir / "static" / "assets" / "deep");
+  auto spit = [](const fs::path& p, const std::string& text) { std::ofstream(p, std::ios::binary) << text; };
+  spit(dir / "static" / "index.html", "page");
+  spit(dir / "static" / "assets" / "a.js", "plain");
+  spit(dir / "static" / "assets" / "a.js.gz", "packed");
+  spit(dir / "static" / "assets" / "b.js", "only plain");
+  spit(dir / "static" / "assets" / "deep" / "c.js.gz", "packed");
+  spit(dir / "static" / "secret.js.gz", "packed");
+  ServerOptions o;
+  o.port = 0;
+  o.lan_port = 0;
+  o.default_vault = dir / "vault";
+  o.settings_file = dir / "config" / "settings.json";
+  o.static_dir = (dir / "static").string();
+  fs::create_directories(o.default_vault);
+  SynapseServer server(o);
+  std::thread t([&] { server.run(); });
+  httplib::Client c("127.0.0.1", server.wait_until_ready());
+  const char* J = "application/json";
+
+  // a compressed copy only for browsers that can read it, and only where there is one
+  const httplib::Headers gz = {{"Accept-Encoding", "gzip, deflate, br"}};
+  c.set_decompress(false);
+  auto r = c.Get("/assets/a.js", gz);
+  CHECK(r && r->status == 200 && r->body == "packed" && r->get_header_value("Content-Encoding") == "gzip" && r->get_header_value("Content-Type") == "text/javascript" && r->get_header_value("Vary") == "Accept-Encoding");
+  CHECK(r->get_header_value("Cache-Control").find("immutable") != std::string::npos && r->has_header("Content-Security-Policy") && r->get_header_value("X-Content-Type-Options") == "nosniff");
+  r = c.Get("/assets/a.js", httplib::Headers{{"Accept-Encoding", "identity"}});
+  CHECK(r && r->body == "plain" && !r->has_header("Content-Encoding"));
+  r = c.Get("/assets/b.js", gz);
+  CHECK(r && r->body == "only plain" && !r->has_header("Content-Encoding"));
+  for (const char* p : {"/assets/../secret.js", "/assets/..%2Fsecret.js", "/assets/deep/c.js", "/assets/none.js"}) {
+    r = c.Get(p, gz);
+    CHECK(r && r->body != "packed");
+  }
+
+  // the list of notes is only sent again when it changed
+  r = c.Get("/api/tree");
+  const std::string tag = r->get_header_value("ETag");
+  CHECK(tag.size() == 34);
+  r = c.Get("/api/tree", httplib::Headers{{"If-None-Match", tag}});
+  CHECK(r && r->status == 304 && r->body.empty());
+  CHECK(c.Post("/api/notes", R"({"title":"A","markdown":"Eins >> 1\n\nZwei :: 2\n\nDrei >> 3"})", J)->status == 201);
+  r = c.Get("/api/tree", httplib::Headers{{"If-None-Match", tag}});
+  CHECK(r && r->status == 200 && r->get_header_value("ETag") != tag && json::parse(r->body)["notes"].size() == 1);
+
+  // cards go on where they were in the other app
+  const int64_t note = json::parse(c.Get("/api/notes")->body)[0]["id"], now = now_ms(), day = 86'400'000;
+  auto cards = [&] { return json::parse(c.Get("/api/notes/" + std::to_string(note) + "/cards")->body); };
+  const json before = cards();
+  CHECK(before.size() == 4);
+  auto progress = [&](const json& id, double stability, int64_t due) {
+    return json{{"id", id}, {"state", 2}, {"stability", stability}, {"difficulty", 5.5}, {"due", due}, {"last_review", now - 10 * day}, {"reps", 7}, {"lapses", 1}};
+  };
+  auto send = [&](const json& list) { return c.Post("/api/cards/progress", json{{"cards", list}}.dump(), J); };
+  CHECK(c.Post("/api/cards/" + std::to_string(before[3]["id"].get<int64_t>()) + "/review", R"({"rating":3})", J)->status == 200);
+  r = send({progress(before[0]["id"], 40, now + 30 * day), progress(before[1]["id"], 1e12, now - day), progress(before[3]["id"], 99, now), progress(987654, 5, now)});
+  CHECK(r->status == 200 && json::parse(r->body)["updated"] == 2);
+  const json after = cards();
+  CHECK(after[0]["state"] == 2 && after[0]["stability"] == 40.0 && after[0]["reps"] == 7 && after[0]["lapses"] == 1 && after[0]["due"] == now + 30 * day);
+  CHECK(after[1]["stability"] == 36500.0 && after[2]["state"] == 0 && after[3]["reps"] == 1);
+  // only what was not learned here yet
+  CHECK(json::parse(send(json::array({progress(before[0]["id"], 1, now)}))->body)["updated"] == 0 && cards()[0]["stability"] == 40.0);
+  // due today: the one from yesterday, and it can be rated as usual
+  const json queue = json::parse(c.Get("/api/review/queue")->body);
+  CHECK(std::any_of(queue.begin(), queue.end(), [&](const json& q) { return q["id"] == before[1]["id"]; }) && std::none_of(queue.begin(), queue.end(), [&](const json& q) { return q["id"] == before[0]["id"]; }));
+  CHECK(c.Post("/api/cards/" + std::to_string(before[1]["id"].get<int64_t>()) + "/review", R"({"rating":3})", J)->status == 200);
+  // nonsense is refused as a whole
+  json bad = progress(before[2]["id"], 3, now);
+  for (const auto& [key, value] : std::vector<std::pair<const char*, json>>{{"state", "2"}, {"stability", nullptr}, {"id", json::array()}, {"due", "x"}}) {
+    json one = bad;
+    one[key] = value;
+    CHECK(send({bad, one})->status == 400);
+  }
+  CHECK(cards()[2]["state"] == 0);
+  CHECK(send(json(2001, bad))->status == 400 && c.Post("/api/cards/progress", "[]", J)->status == 400 && c.Post("/api/cards/progress", "{}", J)->status == 400 && send({1})->status == 400);
+  server.stop();
+  t.join();
+  fs::remove_all(dir);
+}
+
 static void test_offline() {
   namespace fs = std::filesystem;
   const fs::path dir = fs::temp_directory_path() / ("synapse-offline-" + std::to_string(getpid()));
@@ -2324,6 +2408,7 @@ int main(int argc, char** argv) {
   test_offline();
   test_update_signature();
   test_backups();
+  test_app_files_and_progress();
   test_hostile_input();
   test_templates();
   test_daily_notes();

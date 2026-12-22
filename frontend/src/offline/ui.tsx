@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { titleOf, type Tree } from '../api'
 import { openCapture } from '../brain/Capture'
 import { Icon } from '../components/Icons'
 import { baseOf } from '../components/tree'
-import RichEditor, { toDoc, type Doc } from '../editor/RichEditor'
+import { toDoc, type Doc } from '../editor/doc'
 import { Dialog } from '../history/shared'
 import { t } from '../i18n'
+import { later } from '../later'
 import { ago, inWords } from '.'
 import * as outbox from './outbox'
 import type { Thought } from './outbox'
 import { exchange, isOurs, localImage, localNote, localQueue } from './pack'
 import { canStartOffline, useOffline } from './state'
+
+const RichEditor = later(() => import('../editor/RichEditor'))
 
 /** One quiet line at the top while there is no connection, or something still waits to be sent. */
 export function OfflineLine() {
@@ -59,7 +62,7 @@ function Details({ onClose }: { onClose: () => void }) {
         {own.ratings + own.thoughts > 0 && <p>{t('Noch nicht gesendet: {what}. Das passiert von selbst, sobald Synapse wieder erreichbar ist.', { what: inWords(own) })}</p>}
         {foreign.length > 0 && (
           <p>
-            {t('Zu einem anderen Vault gehören: {what}. Das wird gesendet, wenn er wieder geöffnet ist.', { what: inWords({ ratings: foreign.filter((i) => i.kind === 'rating').length, thoughts: foreign.filter((i) => i.kind === 'thought').length }) })}{' '}
+            {t('Zu einem anderen Notizordner gehören: {what}. Das wird gesendet, wenn er wieder geöffnet ist.', { what: inWords({ ratings: foreign.filter((i) => i.kind === 'rating').length, thoughts: foreign.filter((i) => i.kind === 'thought').length }) })}{' '}
             <button className="md-link" onClick={() => confirm(t('Wirklich löschen? Das lässt sich nicht rückgängig machen.')) && void outbox.drop(foreign)}>{t('Löschen')}</button>
           </p>
         )}
@@ -180,7 +183,7 @@ export function OfflineNote({ id, tree, onOpenNote }: { id: number; tree: Tree; 
         {doc ? (
           <>
             <p className="offline-hint">{t('Nur zum Lesen. Ändern kannst du die Notiz wieder, sobald Synapse erreichbar ist.')}</p>
-            <RichEditor
+            <Suspense><RichEditor
               readOnly
               initial={doc}
               onChange={() => {}}
@@ -192,7 +195,7 @@ export function OfflineNote({ id, tree, onOpenNote }: { id: number; tree: Tree; 
               onCreateSubpage={() => Promise.reject(new Error('read only'))}
               getNotes={() => tree.notes}
               templates={{ getTemplates: () => [], renderTemplate: async () => [], setUpTemplates: () => {} }}
-            />
+            /></Suspense>
           </>
         ) : (
           <p className="muted">{t('Diese Notiz liegt nicht auf diesem Gerät.')}</p>

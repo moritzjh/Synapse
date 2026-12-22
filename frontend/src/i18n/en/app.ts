@@ -24,7 +24,6 @@ export default {
   Graph: 'Graph',
   Treffer: 'Results',
   Notizen: 'Notes',
-  'Aus Anki importieren (.apkg)': 'Import from Anki (.apkg)',
   'Neuer Ordner': 'New folder',
   'ähnlicher Inhalt': 'similar content',
   'Nichts gefunden': 'Nothing found',
@@ -39,7 +38,6 @@ export default {
   'Notizen werden verknüpft … {n} übrig': 'Linking notes … {n} left',
   'Seitenleiste einblenden (Strg+\\)': 'Show sidebar (Ctrl+\\)',
   'Seitenleiste ausblenden (Strg+\\)': 'Hide sidebar (Ctrl+\\)',
-  'Vault: {path}': 'Vault: {path}',
   Sprache: 'Language',
 
   // FolderPage
@@ -96,25 +94,12 @@ export default {
     'No Anki collection found in the file (expected .apkg or .colpkg).',
   'Lese Anki-Datei…': 'Reading Anki file…',
   'Die Datei enthält keine Karten.': 'The file contains no cards.',
-  'Lade Bilder hoch…': 'Uploading images…',
-  'Lege Karten an: {path}': 'Creating cards: {path}',
-  'Aus Anki importieren': 'Import from Anki',
   Schließen: 'Close',
-  '.apkg oder .colpkg hierher ziehen': 'Drop an .apkg or .colpkg here',
-  'oder klicken, um eine Datei zu wählen': 'or click to choose a file',
-  'Jeder Stapel wird zu einer Notiz im Ordner {folder}, Unterstapel zu Unterseiten.':
-    'Each deck becomes a note in the {folder} folder, subdecks become subpages.',
   'Basis-Karten werden zu {basic}, „mit Rückrichtung" zu {reverse}, Lückentexte zu {cloze}.':
     'Basic cards become {basic}, “and reversed” cards {reverse}, cloze deletions {cloze}.',
   'Frage >> Antwort': 'Question >> Answer',
   'Bilder und MathJax-Formeln werden übernommen, Audio nicht. Alle Karten starten als neu.':
     'Images and MathJax formulas are kept, audio is not. All cards start as new.',
-  'In Anki: Datei → Exportieren → „Anki Deck Package (.apkg)".': 'In Anki: File → Export → “Anki Deck Package (.apkg)”.',
-  '{cards} aus {decks} importiert – in {notes}{images}.': '{cards} imported from {decks} – into {notes}{images}.',
-  '1 Stapel': '1 deck',
-  '{n} Stapeln': '{n} decks',
-  ', mit 1 Bild': ', with 1 image',
-  ', mit {n} Bildern': ', with {n} images',
   'Ordner öffnen': 'Open folder',
   'Andere Datei wählen': 'Choose another file',
 } as Record<string, string>

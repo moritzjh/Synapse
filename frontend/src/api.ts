@@ -69,6 +69,19 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.status === 204 ? (undefined as T) : res.json()
 }
 
+let known: { tag: string; tree: Tree } | null = null
+
+/** The list of notes. The same object as before while nothing has changed, so nothing has to be drawn again either. */
+async function tree(): Promise<Tree> {
+  const res = await fetch('/api/tree', { headers: known ? { 'If-None-Match': known.tag } : {}, cache: 'no-store' })
+  if (res.status === 304 && known) return known.tree
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`)
+  const next: Tree = await res.json()
+  const tag = res.headers.get('ETag')
+  known = tag ? { tag, tree: next } : null
+  return next
+}
+
 export const api = {
   listNotes: () => request<NoteSummary[]>('/notes'),
   getNote: (id: number) => request<Note>(`/notes/${id}`),
@@ -85,7 +98,7 @@ export const api = {
   openDaily: (date: string, time: string) => request<{ id: number; created: boolean }>(`/daily/${date}`, { method: 'POST', body: JSON.stringify({ lang, time }) }),
   moveNote: (id: number, folder: string) =>
     request<NoteSummary>(`/notes/${id}/move`, { method: 'PUT', body: JSON.stringify({ folder }) }),
-  tree: () => request<Tree>('/tree'),
+  tree,
   createFolder: (path: string) => request<{ path: string }>('/folders', { method: 'POST', body: JSON.stringify({ path }) }),
   renameFolder: (from: string, to: string) =>
     request<{ path: string }>('/folders', { method: 'PUT', body: JSON.stringify({ from, to }) }),

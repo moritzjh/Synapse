@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import RichEditor, { type Doc } from '../editor/RichEditor'
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { Doc } from '../editor/doc'
 import { locale, t } from '../i18n'
+import { later } from '../later'
+
+const RichEditor = later(() => import('../editor/RichEditor'))
 
 const dayFmt = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' })
 const yearFmt = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' })
@@ -20,7 +23,7 @@ export function dayOf(ms: number): string {
 /** The note as it looked, not editable. */
 export function Preview({ doc }: { doc: Doc }) {
   return (
-    <RichEditor
+    <Suspense><RichEditor
       readOnly
       initial={doc}
       onChange={() => {}}
@@ -29,7 +32,7 @@ export function Preview({ doc }: { doc: Doc }) {
       onCreateSubpage={() => Promise.reject(new Error('read only'))}
       getNotes={() => []}
       templates={{ getTemplates: () => [], renderTemplate: async () => [], setUpTemplates: () => {} }}
-    />
+    /></Suspense>
   )
 }
 

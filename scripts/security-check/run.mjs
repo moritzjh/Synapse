@@ -27,6 +27,18 @@ if (!playwright) throw new Error('Playwright not found: npm install --no-save pl
 
 const bin = resolve(process.argv[2] ?? join(root, 'backend/build/synapse'))
 const port = Number(process.env.PORT ?? 9440)
+const word = () => {
+  const { zipSync, strToU8 } = require('fflate')
+  const w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+  const p = (inner) => `<w:p>${inner}</w:p>`
+  const text = (s) => `<w:r><w:t>${s.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</w:t></w:r>`
+  return Buffer.from(
+    zipSync({
+      'word/document.xml': strToU8(`<w:document ${w}><w:body>${p(text(`<img src=x onerror=${JS}> <script>${JS}</script> [x](javascript:${JS})`))}${p(`<w:hyperlink r:id="a">${text('click')}</w:hyperlink>`)}</w:body></w:document>`),
+      'word/_rels/document.xml.rels': strToU8(`<Relationships><Relationship Id="a" Target="javascript:${JS}" TargetMode="External"/></Relationships>`),
+    }),
+  )
+}
 const base = `http://127.0.0.1:${port}`
 const dir = mkdtempSync(join(tmpdir(), 'synapse-security-'))
 const problems = []
@@ -659,12 +671,15 @@ try {
     await page.goto(base)
     await page.waitForSelector('.tree-row')
     await page.locator('button[title^="Import ("]').click()
-    await page.locator('.source-tile', { hasText: source }).click()
-    await page.locator('input[type=file]').first().setInputFiles({ name, mimeType: 'application/octet-stream', buffer })
+    await page.locator('.dropzone input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer })
+    await page.waitForSelector('.import-plans', { timeout: 20000 })
+    const found = await page.locator('.import-plans').evaluate((e) => e.textContent)
+    check(found.includes(source), `${name} is recognised as ${source}`)
+    await page.locator('.import-go .btn').click()
     await page.waitForSelector('.import-result', { timeout: 20000 })
     const result = await page.locator('.import-result').evaluate((e) => e.textContent)
     check(/imported/.test(result) && !/failed/.test(result), `import from ${source}: ${result.slice(0, 200)}`)
-    await page.locator('.import-result .btn').click()
+    await page.locator('.import-result .btn.primary').click()
     await page.waitForTimeout(500)
     await page.locator('.folder-notes button').first().click()
     await page.waitForSelector('.ProseMirror')
@@ -675,6 +690,8 @@ try {
   await importFile('PDF', 'x.pdf', pdf(`<img src=x onerror=${JS}> [x]\\(javascript:1\\)`))
   await importFile('RemNote', 'x.rem', rem())
   await importFile('Notion', 'x.zip', notion())
+  await importFile('Word', 'x.docx', word())
+  await importFile('List of cards', 'x.csv', Buffer.from(`Question;Answer\n"<img src=x onerror=${JS}>";"[x](javascript:${JS}) <script>${JS}</script>"\n`))
   const { notes } = await (await fetch(`${base}/api/tree`)).json()
 
   // files of the vault opened directly

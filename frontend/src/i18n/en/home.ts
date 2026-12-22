@@ -8,7 +8,6 @@ export default {
   'PDF öffnen': 'Open a PDF',
   'Skript oder Folien lesen, Stellen markieren und Karten daraus machen.': 'Read a script or slides, mark passages and turn them into cards.',
   'Notizen mitbringen': 'Bring your notes',
-  'Aus Anki, Notion, Obsidian, RemNote oder Markdown.': 'From Anki, Notion, Obsidian, RemNote or Markdown.',
   'Leere Notiz': 'Empty note',
   'Gleich losschreiben.': 'Start writing right away.',
   'Noch keine Karteikarten': 'No flashcards yet',

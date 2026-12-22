@@ -111,7 +111,10 @@ Wiederholungen und alle neuen Karten des Bereichs.
 - **Obsidian**-Ordner inkl. `![[Bild]]`-Einbettungen und beliebige **Markdown**-Dateien
 - **RemNote**-Markdown-Export: `<>`, `::`, `;;` und `>>>` werden zu Synapse-Karten
 - **PDF** (Folien, Skripte): Text mit Überschriften und Listen wird eine Notiz, das Original-PDF hängt an. Gescannte PDFs brauchen vorher OCR
-- **Anki** (`.apkg` / `.colpkg`): Lückentext, Umkehrkarten, Bilder und MathJax bleiben erhalten
+- **Anki** (`.apkg` / `.colpkg`): Lückentext, Umkehrkarten, Bilder und MathJax bleiben erhalten, der **Lernstand** kommt mit (beim Export die Lernplanung einschließen)
+- **Quizlet**, Excel und andere Listen: Text einfügen oder `.csv` hineinziehen, eine Karte pro Zeile
+- **Word** (`.docx`): Überschriften, Listen, Tabellen, Links, Bilder und Formeln
+- Dateien oder Ordner einfach hineinziehen: Synapse erkennt die Herkunft, zeigt vorher, was es gefunden hat, und ein Import lässt sich rückgängig machen
 
 **Optionale KI mit eigenem Schlüssel** – kein separater Chat, sondern dort, wo du gerade arbeitest:
 - **Antwort schreiben lassen:** Tippe `Frage >>` – am Zeilenende erscheint **✦ Antwort** (oder `Strg+J`). Die KI
@@ -140,7 +143,7 @@ und PDFs. Synapse zeigt die passenden Stellen und öffnet sie genau dort, auch o
 diesen Stellen, mit anklickbaren Quellen; an den Anbieter gehen nur Frage, Unterhaltung und die gefundenen Stellen.
 Antworten lassen sich als Notiz oder Karteikarten speichern. Eingescannte PDFs ohne Text werden als solche angezeigt.
 
-**Einstellungen** – Vault wechseln (jeder Ordner, auch ein bestehender Obsidian-Vault; die Datenbank liegt dann in
+**Einstellungen** – Notizordner (Vault) wechseln (jeder Ordner, auch ein bestehender Obsidian-Vault; die Datenbank liegt dann in
 `<vault>/.synapse/`), neue Karten pro Tag, gewünschte Behaltensrate, Sprache.
 
 **MCP-Server** – alles ist auch für KI-Assistenten (Claude & Co.) als Tool verfügbar, siehe unten.
@@ -157,7 +160,7 @@ Die App für dein System gibt es beim [neuesten Release](https://github.com/mori
 
 Die App ist natives C++ und nutzt die Web-Ansicht des Systems (WebView2 bzw. WebKit) – kein Electron, kein
 mitgelieferter Browser. Deine Notizen liegen in `Dokumente/Synapse`, die Startseite bietet ein Beispiel, ein PDF oder einen Import an. Einen anderen Ordner
-wählst du unter **Einstellungen → Vault**. MCP-Clients erreichen die laufende App unter `http://127.0.0.1:47110/mcp`.
+wählst du unter **Einstellungen → Allgemein**. MCP-Clients erreichen die laufende App unter `http://127.0.0.1:47110/mcp`.
 
 **Updates:** Die App prüft beim Start, ob es eine neue Version gibt, und zeigt dann oben einen Hinweis. Ein Klick lädt
 sie herunter, prüft die SHA-256-Prüfsumme, installiert sie und startet Synapse neu (Windows-Installer, macOS-App,

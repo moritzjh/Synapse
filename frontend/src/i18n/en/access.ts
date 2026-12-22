@@ -58,6 +58,5 @@ export default {
   'KI-Programm': 'AI program',
   'Schlüssel erstellen': 'Create a key',
   'Verbunden mit deinem Computer': 'Connected to your computer',
-  'Deine Notizen liegen auf dem Computer, auf dem Synapse läuft. Vault, KI, Updates und Geräte stellst du dort ein.': 'Your notes are on the computer that runs Synapse. Vault, AI, updates and devices are set up there.',
   'Dieses Gerät abmelden': 'Sign out this device',
 } as Record<string, string>

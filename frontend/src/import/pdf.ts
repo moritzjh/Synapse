@@ -79,7 +79,7 @@ export async function pdfToMarkdown(data: ArrayBuffer, onPage?: (done: number, t
     }
     onPage?.(p, doc.numPages)
   }
-  if (!lines.length) throw new Error(t('Das PDF enthält keinen Text (eingescannt?). Füge es stattdessen unter „Fragen“ hinzu, dort liest es die Texterkennung.'))
+  if (!lines.length) throw new Error(t('Das PDF enthält keinen Text (eingescannt?). Füge es stattdessen unter „Notizen fragen“ hinzu, dort liest es die Texterkennung.'))
 
   // body size = the font size with the most characters
   const bySize = new Map<number, number>()

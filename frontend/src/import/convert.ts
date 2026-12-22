@@ -6,6 +6,7 @@
  *   RemNote  .rem export (see remnote.ts) or Markdown export – its flashcard syntax is mapped to Synapse's
  *   Markdown any folder / zip of .md files (Bear, Logseq, Joplin, …)
  */
+import { csvSeparator, parseCsv } from './csv'
 import { isRemExport, remnoteJson, tidyRemnoteMarkdown } from './remnote'
 import { unzip } from './unzip'
 
@@ -73,36 +74,7 @@ function resolve(dir: string, rel: string) {
 
 /** Notion CSV database → Markdown table. */
 function csvToTable(csv: string): string {
-  const rows: string[][] = []
-  let row: string[] = []
-  let cell = ''
-  let quoted = false
-  const text = csv.replace(/^\uFEFF/, '')
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (quoted) {
-      if (c === '"' && text[i + 1] === '"') {
-        cell += '"'
-        i++
-      } else if (c === '"') quoted = false
-      else cell += c
-    } else if (c === '"') quoted = true
-    else if (c === ',') {
-      row.push(cell)
-      cell = ''
-    } else if (c === '\n' || c === '\r') {
-      if (c === '\r' && text[i + 1] === '\n') i++
-      row.push(cell)
-      rows.push(row)
-      row = []
-      cell = ''
-    } else cell += c
-  }
-  if (cell || row.length) {
-    row.push(cell)
-    rows.push(row)
-  }
-  const clean = rows.filter((r) => r.some((c) => c.trim()))
+  const clean = parseCsv(csv, csvSeparator(csv))
   if (!clean.length) return ''
   const width = Math.max(...clean.map((r) => r.length))
   const esc = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ').replace(/\s+[0-9a-f]{32}(\.md)?/gi, '')

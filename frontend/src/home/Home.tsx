@@ -86,7 +86,7 @@ export default function Home({ notes, exams, onOpenNote, onCreateNote, onStudy, 
           <div className="home-ways">
             {way('cards', t('Beispiel ansehen'), t('Eine kurze Notiz mit ein paar Karten. In zwei Minuten kennst du das Wichtigste.'), tryExample)}
             {way('text', t('PDF öffnen'), t('Skript oder Folien lesen, Stellen markieren und Karten daraus machen.'), pickPdf)}
-            {way('import', t('Notizen mitbringen'), t('Aus Anki, Notion, Obsidian, RemNote oder Markdown.'), onImport)}
+            {way('import', t('Notizen mitbringen'), t('Aus Anki, Quizlet, Notion, Obsidian, RemNote oder Word.'), onImport)}
             {way('plus', t('Leere Notiz'), t('Gleich losschreiben.'), onCreateNote)}
           </div>
           {error && <p className="error-text" role="alert">{error}</p>}

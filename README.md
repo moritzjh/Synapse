@@ -40,7 +40,7 @@ Download the app for your system from the [latest release](https://github.com/mo
 | Linux | `synapse_<version>_amd64.deb` (`sudo apt install ./synapse_*.deb`) or `synapse-<version>-linux-x64.tar.gz` |
 
 The app is native C++ and uses the web view of your system (WebView2, WebKit), with no Electron and no bundled browser.
-Your notes are in `Documents/Synapse`. The first page offers an example, a PDF or an import to begin with. Choose another folder under **Settings → Vault**.
+Your notes are in `Documents/Synapse`. The first page offers an example, a PDF or an import to begin with. Choose another folder under **Settings → General**.
 While it runs, MCP clients can connect to `http://127.0.0.1:47110/mcp`.
 
 **Updates:** the app checks for new versions on start and shows a bar when one is out. One click downloads it, checks its
@@ -97,7 +97,7 @@ exchanged when both can reach each other, without a cloud in between.
 2. On the other: enter that address (or `https://…` of your server).
 3. Both show a number. If it is the same, confirm it on both, then bring the notes together. A backup is made first.
 
-Notes, canvases, attachments (also PDFs), folders, exams and learning progress are synced; conversations in "Ask" are not yet. If you changed a note on both devices,
+Notes, canvases, attachments (also PDFs), folders, exams and learning progress are synced; conversations in "Ask your notes" are not yet. If you changed a note on both devices,
 the changes are merged. If it was the same paragraph, both versions stay and the note shows a box where you choose. The connection is always
 encrypted from end to end, also over plain `http://` ([how it works](docs/SYNC_DESIGN.md)). With nginx in front of the server, allow
 large requests: `client_max_body_size 30m`.
@@ -203,7 +203,10 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 - **Obsidian** vault folders, including `![[image]]` embeds, and any **Markdown** files
 - **RemNote** Markdown exports: `<>`, `::`, `;;` and `>>>` become Synapse cards
 - **PDF** (lecture slides, scripts): text with headings and lists becomes a note, the original PDF is attached. Scanned PDFs cannot become a note this way; add them on the page **Ask** and turn on text recognition to search and highlight them
-- **Anki** decks (`.apkg` / `.colpkg`, old and new format): cloze, reversed cards, images and MathJax are kept
+- **Anki** decks (`.apkg` / `.colpkg`, old and new format): cloze, reversed cards, images and MathJax are kept, and **your learning progress** comes along (export with scheduling information)
+- **Quizlet**, Excel and other lists: paste the text or drop a `.csv`, one card per line
+- **Word** (`.docx`): headings, lists, tables, links, images and formulas
+- Just drop files or a folder: Synapse finds out where they come from, shows what it found first, and an import can be undone
 
 **Optional AI with your own key**, right where you work instead of in a separate chat:
 - **Write the answer:** type `Question >>` and an **✦ Answer** button appears at the end of the line (or press `Ctrl+J`). The AI fills in the back of the card, using the note as context
@@ -393,7 +396,7 @@ and embeddings are verified against the Hugging Face reference implementation.
 - [x] Mock exams: a timed test across all notes of an exam
 - [x] Native desktop app for Windows, macOS and Linux
 - [x] Settings page, vault switching, optional AI with your own key
-- [x] Import from Notion, Obsidian, RemNote, PDF and Markdown
+- [x] Import from Notion, Obsidian, RemNote, Quizlet, Word, Excel, PDF and Markdown, Anki with learning progress
 - [x] Phone layout, installable to the home screen
 - [x] Connect a phone or second computer in the same network with a QR code
 - [x] Password login for server installs

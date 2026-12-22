@@ -1,3 +1,4 @@
+#include <cmath>
 #include <algorithm>
 #include "service.hpp"
 
@@ -665,6 +666,32 @@ json Service::mastery(int64_t at_ms, int study_minutes) {
   for (const auto& m : store_.note_mastery(now, at_ms > now ? at_ms : now, std::clamp(study_minutes, 0, 600)))
     a.push_back({{"note_id", m.note_id}, {"cards", m.cards}, {"new", m.new_cards}, {"due", m.due}, {"retention", m.retention}});
   return a;
+}
+
+json Service::import_progress(const json& body) {
+  if (!body.is_object() || !body.contains("cards") || !body["cards"].is_array() || body["cards"].size() > 2000) throw ServiceError(400, "cards must be a list of up to 2000");
+  constexpr double kDay = 86'400'000;
+  const int64_t now = now_ms();
+  std::vector<std::pair<int64_t, fsrs::CardState>> all;
+  for (const auto& c : body["cards"]) {
+    const auto num = [&](const char* key, double low, double high) {
+      if (!c.is_object() || !c.contains(key) || !c[key].is_number()) throw ServiceError(400, std::string(key) + " must be a number");
+      const double v = c[key].get<double>();
+      return std::isfinite(v) ? std::clamp(v, low, high) : low;
+    };
+    fsrs::CardState s;
+    s.state = static_cast<fsrs::State>(static_cast<int>(num("state", 1, 3)));
+    s.stability = num("stability", 0.01, 36500);
+    s.difficulty = num("difficulty", 1, 10);
+    s.due = static_cast<int64_t>(num("due", 0, now + 36500 * kDay));
+    s.last_review = static_cast<int64_t>(num("last_review", 1, static_cast<double>(now)));
+    s.reps = static_cast<int>(num("reps", 1, 100'000));
+    s.lapses = static_cast<int>(num("lapses", 0, 100'000));
+    all.emplace_back(static_cast<int64_t>(num("id", 0, 9e15)), s);
+  }
+  int64_t updated = 0;
+  for (const auto& [id, s] : all) updated += store_.start_with(id, s);
+  return {{"updated", updated}};
 }
 
 json Service::review_card(int64_t card_id, int rating) {

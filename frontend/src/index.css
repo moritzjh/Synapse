@@ -1580,20 +1580,48 @@ button.folder-big:hover { background: var(--bg-active); }
 .fc-explain .ai-explain-btn { color: var(--accent); font-size: 13.5px; }
 
 /* ---------- import hub ---------- */
-.source-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-.source-tile { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; text-align: left; }
-.source-tile:hover { border-color: var(--text-2); background: var(--bg-hover); }
-.source-tile b { font-size: 14.5px; }
-.source-tile span { font-size: 12.5px; color: var(--text-2); line-height: 1.45; }
 .modal header h2 { display: flex; align-items: center; gap: 4px; }
 .folder-pick { margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .import-options { display: flex; align-items: flex-end; gap: 16px; margin-top: 14px; flex-wrap: wrap; }
 .import-options .field { max-width: 260px; }
 .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; padding-bottom: 8px; }
+.import-ways { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.import-ways .folder-pick { margin: 0; }
+.import-how-title { margin: 20px 0 4px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.import-how details { border-top: 1px solid var(--border); }
+.import-how summary { padding: 7px 0; cursor: pointer; font-size: 14px; }
+.import-how p { margin: 0 0 10px; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
+.import-last { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 14px 0 0; font-size: 13px; color: var(--text-2); }
+.import-plans { list-style: none; margin: 0; padding: 0; }
+.import-plans li { display: flex; flex-direction: column; gap: 3px; padding: 12px 0; font-size: 14px; line-height: 1.45; }
+.import-plans li + li { border-top: 1px solid var(--border); }
+.import-plans b { font-size: 15px; }
+.import-plans .muted { font-size: 13px; overflow-wrap: anywhere; }
+.import-plans .field { flex-direction: row; align-items: center; gap: 10px; margin-top: 4px; white-space: nowrap; }
+.import-plans .field input { flex: 1; max-width: 240px; min-width: 0; }
+.import-go { display: flex; justify-content: flex-end; margin-top: 14px; }
+.import-progress-foot { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
+.import-paste .muted { margin-top: 0; font-size: 13.5px; }
+.import-paste textarea { width: 100%; resize: vertical; }
+.import-paste .check { margin-top: 12px; }
+.import-preview { width: 100%; border-collapse: collapse; font-size: 13.5px; table-layout: fixed; }
+.import-preview th, .import-preview td { padding: 5px 8px; border: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; white-space: pre-line; }
+.import-error { white-space: pre-line; overflow-wrap: anywhere; }
+.add-card { position: relative; }
+.add-card .short { display: none; }
+.add-card-form { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: 340px; display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 30px rgb(0 0 0 / 0.16); }
+.add-card-form textarea { width: 100%; resize: vertical; font-size: 14.5px; }
+.add-card-form .check, .add-card-form p { margin: 0; padding: 0; }
+.add-card-foot { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+@media (max-width: 720px) {
+  .add-card > .study-chip .long, .note-top .wide { display: none; }
+  .add-card > .study-chip .short { display: inline; }
+  .add-card-form { position: fixed; top: auto; left: 0; right: 0; bottom: 0; width: auto; padding-bottom: calc(14px + env(safe-area-inset-bottom)); border-radius: 14px 14px 0 0; }
+}
 .import-failed { font-size: 13px; }
 .import-failed ul { margin: 6px 0 0; padding-left: 18px; color: var(--text-2); }
 @media (max-width: 640px) {
-  .set-grid, .source-grid { grid-template-columns: 1fr; }
+  .set-grid { grid-template-columns: 1fr; }
 }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .btn.primary:disabled:hover { opacity: 0.45; }

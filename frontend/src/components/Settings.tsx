@@ -9,6 +9,7 @@ import { getSession, logout } from '../auth'
 import BrainSection from '../brain/BrainSection'
 import NotesSection, { type NoteFolders } from './NotesSection'
 import type { Tree } from '../api'
+import { allAreasShown, showAllAreas, useAreas } from './areas'
 import { Icon } from './Icons'
 import OfflineSection from '../offline/OfflineSection'
 import BackupSection from '../backups/BackupSection'
@@ -102,9 +103,10 @@ export default function Settings({ tab: first, tree, onChanged, onImport, onOpen
             ))}
           </div>
         </section>
+        <MenuSection />
         <section className="set-section">
           <h2>{t('Importieren')}</h2>
-          <p className="muted">{t('Notizen und Karten aus Anki, Notion, Obsidian, RemNote oder PDFs übernehmen.')}</p>
+          <p className="muted">{t('Notizen und Karten aus Anki, Quizlet, Notion, Obsidian, RemNote, Word, Excel oder PDFs übernehmen.')}</p>
           <button className="btn" onClick={onImport}><Icon name="import" /> {t('Import öffnen')}</button>
         </section>
         {!data.remote && <UpdatesSection data={data} onSaved={setData} />}
@@ -150,9 +152,22 @@ function RemoteSection() {
   return (
     <section className="set-section">
       <h2>{t('Verbunden mit deinem Computer')}</h2>
-      <p className="muted">{t('Deine Notizen liegen auf dem Computer, auf dem Synapse läuft. Vault, KI, Updates und Geräte stellst du dort ein.')}</p>
+      <p className="muted">{t('Deine Notizen liegen auf dem Computer, auf dem Synapse läuft. Notizordner, KI, Updates und Geräte stellst du dort ein.')}</p>
       <button className="btn" onClick={() => logout().catch((e) => setError((e as Error).message))}>{t('Dieses Gerät abmelden')}</button>
       {error && <p className="error-text">{error}</p>}
+    </section>
+  )
+}
+
+/** Only while something is still hidden. */
+function MenuSection() {
+  const areas = useAreas()
+  if (allAreasShown(areas)) return null
+  return (
+    <section className="set-section">
+      <h2>{t('Menü')}</h2>
+      <p className="muted">{t('Prüfungen, Notizen fragen und Graph erscheinen links, sobald du genug Notizen dafür hast.')}</p>
+      <button className="btn" onClick={showAllAreas}>{t('Jetzt schon alles zeigen')}</button>
     </section>
   )
 }
@@ -179,9 +194,9 @@ function VaultSection({ data }: { data: SettingsData }) {
 
   return (
     <section className="set-section">
-      <h2>{t('Vault')}</h2>
+      <h2>{t('Notizordner')}</h2>
       <p className="muted">
-        {t('Der Ordner mit deinen Notizen als Markdown-Dateien. Lernstand und Index liegen im Unterordner .synapse – ein Vault ist damit vollständig und lässt sich kopieren. Liegt er in Syncthing, iCloud oder OneDrive, öffne Synapse immer nur auf einem Gerät gleichzeitig und warte, bis alles übertragen ist, sonst kann der Lernstand beschädigt werden.')}
+        {t('Hier liegen deine Notizen als normale Dateien (Markdown). Der Lernstand liegt im Unterordner .synapse. Wenn du den ganzen Ordner kopierst, hast du alles. Liegt er in Syncthing, iCloud oder OneDrive, öffne Synapse immer nur auf einem Gerät gleichzeitig und warte, bis alles übertragen ist, sonst kann der Lernstand beschädigt werden.')}
       </p>
       <div className="set-row">
         <code className="set-code grow">{data.vault.path}</code>
@@ -193,10 +208,10 @@ function VaultSection({ data }: { data: SettingsData }) {
           <FolderBrowser start={data.vault.path} value={path} onChange={setPath} />
           <div className="set-row">
             <input className="text-input grow" value={path} onChange={(e) => setPath(e.target.value)} spellCheck={false} aria-label={t('Ordner')} />
-            <button className="btn primary" disabled={busy || !path.trim()} onClick={() => apply(path)}>{busy ? t('Wechselt…') : t('Als Vault öffnen')}</button>
+            <button className="btn primary" disabled={busy || !path.trim()} onClick={() => apply(path)}>{busy ? t('Wechselt…') : t('Diesen Ordner öffnen')}</button>
             <button className="btn ghost" onClick={() => { setEditing(false); setPath(data.vault.path) }}>{t('Abbrechen')}</button>
           </div>
-          <p className="muted small">{t('Ein leerer Ordner wird ein neuer Vault. Ein Obsidian-Vault funktioniert direkt – vorhandene .md-Dateien werden übernommen.')}</p>
+          <p className="muted small">{t('Du kannst einen leeren Ordner nehmen oder einen mit Notizen. Ein Obsidian-Vault funktioniert direkt.')}</p>
         </div>
       )}
       {!editing && data.vault.recent.length > 0 && !data.vault.locked && (
@@ -250,7 +265,7 @@ function FolderBrowser({ start, value, onChange }: { start: string; value: strin
         <button className="icon-btn" disabled={!list.parent} title={t('Übergeordneter Ordner')} onClick={() => list.parent && open(list.parent)}><Icon name="back" /></button>
         <button className="btn ghost small" onClick={() => open(list.home)}>~</button>
         <span className="mono fb-path" title={list.path}>{list.path}</span>
-        <button className="btn ghost small" onClick={() => onChange(join(t('Neuer Vault')))}>+ {t('Neuer Ordner')}</button>
+        <button className="btn ghost small" onClick={() => onChange(join(t('Meine Notizen')))}>+ {t('Neuer Ordner')}</button>
       </div>
       <ul>
         {list.dirs.length === 0 && <li className="muted">{t('Keine Unterordner')}</li>}
@@ -258,7 +273,7 @@ function FolderBrowser({ start, value, onChange }: { start: string; value: strin
           <li key={d.name}>
             <button className={value === join(d.name) ? 'on' : ''} onClick={() => onChange(join(d.name))} onDoubleClick={() => open(join(d.name))}>
               <Icon name="folder" /> {d.name}
-              {d.vault && <span className="fb-tag">{t('Vault')}</span>}
+              {d.vault && <span className="fb-tag">{t('Notizordner')}</span>}
             </button>
             <button className="icon-btn fb-in" title={t('Öffnen')} onClick={() => open(join(d.name))}><Icon name="chevron" /></button>
           </li>

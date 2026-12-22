@@ -192,6 +192,8 @@ class NoteStore {
   std::vector<Card> review_queue(int64_t now_ms, int new_per_day, int limit, const CardScope& scope = {});
   std::optional<Card> card(int64_t id);
   std::optional<Card> review_card(int64_t id, fsrs::Rating rating, int64_t now_ms, const fsrs::Params& params = {});
+  // Progress from another app. Only for cards nobody has learned here yet: false for all others.
+  bool start_with(int64_t card_id, const fsrs::CardState& progress);
   ReviewStats review_stats(int64_t now_ms, int new_per_day, const CardScope& scope = {});
   // One entry per note that has cards.
   // `at_ms` in the future forecasts; `study_minutes` per day simulates studying until then (0 = no studying).

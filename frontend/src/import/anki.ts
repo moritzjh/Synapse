@@ -2,6 +2,9 @@ import { decompress } from 'fzstd'
 import initSqlJs, { type Database } from 'sql.js'
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url'
 import { t } from '../i18n'
+import { fieldToText } from './html'
+import type { Progress } from './progress'
+import { DAY, sm2Difficulty } from './progress'
 import { unzip } from './unzip'
 
 /**
@@ -16,6 +19,8 @@ export interface AnkiCard {
   back: string
   /** media file names referenced by the note */
   images: string[]
+  /** how well it is known in Anki, by direction (forwards, backwards); missing = never learned */
+  progress?: (Progress | undefined)[]
 }
 
 export interface AnkiDeck {
@@ -27,6 +32,8 @@ export interface AnkiDeck {
 export interface AnkiPackage {
   decks: AnkiDeck[]
   media: Map<string, Uint8Array>
+  /** cards that Anki had put on hold */
+  suspended: number
 }
 
 const isZstd = (b: Uint8Array) => b.length > 4 && b[0] === 0x28 && b[1] === 0xb5 && b[2] === 0x2f && b[3] === 0xfd
@@ -114,54 +121,55 @@ function deckNames(db: Database): Map<number, string> {
   return map
 }
 
-/** Anki field HTML → text with "\n" line breaks, MathJax as $…$, and the images it shows. */
-export function fieldToText(html: string): { text: string; images: string[] } {
-  const images: string[] = []
-  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html')
-  let text = ''
-  const walk = (n: Node) => {
-    if (n.nodeType === Node.TEXT_NODE) {
-      text += n.textContent ?? ''
-      return
-    }
-    if (!(n instanceof HTMLElement)) return
-    const tag = n.tagName
-    if (tag === 'BR') return void (text += '\n')
-    if (tag === 'IMG') {
-      const src = n.getAttribute('src')
-      if (src) {
-        let name = src
-        try {
-          name = decodeURIComponent(src)
-        } catch {
-          /* a literal "%" in the file name */
-        }
-        images.push(name)
-      }
-      return
-    }
-    if (tag === 'SCRIPT' || tag === 'STYLE') return
-    const block = /^(DIV|P|LI|UL|OL|H[1-6]|TR|TABLE|BLOCKQUOTE|PRE)$/.test(tag)
-    if (block && text && !text.endsWith('\n')) text += '\n'
-    if (tag === 'LI') text += '• '
-    n.childNodes.forEach(walk)
-    if (block && !text.endsWith('\n')) text += '\n'
-  }
-  doc.body.childNodes.forEach(walk)
-  text = text
-    .replace(/\[sound:[^\]]*\]/g, '')
-    .replace(/\u00a0/g, ' ')
-    // MathJax → $…$ (marked with private-use chars so literal dollars stay text)
-    .replace(/\\\((.+?)\\\)/gs, (_, m) => `\uE000${m.trim()}\uE001`)
-    .replace(/\\\[(.+?)\\\]/gs, (_, m) => `\uE000${m.trim()}\uE001`)
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-  return { text, images }
-}
-
 /** {{c1::Antwort::Hinweis}} → {{Antwort}} (Synapse reveals every gap of a cloze note on one card). */
 export const clozeToSynapse = (text: string) => text.replace(/\{\{c\d+::(.*?)(?:::[^{}]*?)?\}\}/gs, '{{$1}}')
+
+interface CardRow { id: number; nid: number; ord: number; type: number; queue: number; due: number; odue: number; odid: number; ivl: number; factor: number; reps: number; lapses: number; data: string }
+
+/** How well every card is known: note id → by position of the card. An export without learning progress gives nothing. */
+function readProgress(db: Database, now = Date.now()): { by: Map<number, Map<number, Progress>>; suspended: number } {
+  const by = new Map<number, Map<number, Progress>>()
+  const start = Number(rows<{ crt: number }>(db, 'SELECT crt FROM col')[0]?.crt ?? 0) * 1000
+  const last = new Map<number, number>()
+  try {
+    for (const r of rows<{ cid: number; at: number }>(db, 'SELECT cid, MAX(id) AS at FROM revlog WHERE ease > 0 GROUP BY cid')) last.set(Number(r.cid), Number(r.at))
+  } catch {
+    /* no log in this file */
+  }
+  let suspended = 0
+  for (const c of rows<CardRow>(db, 'SELECT id, nid, ord, type, queue, due, odue, odid, ivl, factor, reps, lapses, data FROM cards')) {
+    if (Number(c.queue) === -1) suspended++
+    const type = Number(c.type)
+    if (type < 1 || type > 3) continue
+    let fsrs: { s?: number; d?: number } = {}
+    try {
+      const data = JSON.parse(c.data || '{}')
+      if (data && typeof data === 'object') fsrs = data
+    } catch {
+      /* older versions keep other things there */
+    }
+    const days = Math.max(0, Number(c.ivl)) // negative: seconds, while learning
+    const stability = Number(fsrs.s) > 0 ? Number(fsrs.s) : Math.max(0.5, days)
+    // in a filtered deck the real date is kept aside
+    const at = Number(c.odid) ? Number(c.odue) : Number(c.due)
+    const due = type === 2 ? (at > 1e8 ? at * 1000 : start + at * DAY) : now
+    const seen = last.get(Number(c.id)) ?? due - Math.max(1, days) * DAY
+    if (!by.has(Number(c.nid))) by.set(Number(c.nid), new Map())
+    by.get(Number(c.nid))!.set(Number(c.ord), {
+      state: type as 1 | 2 | 3,
+      stability,
+      difficulty: Number(fsrs.d) > 0 ? Number(fsrs.d) : sm2Difficulty(Number(c.factor), stability),
+      due,
+      last_review: Math.min(now, seen),
+      reps: Math.max(1, Number(c.reps)),
+      lapses: Math.max(0, Number(c.lapses)),
+    })
+  }
+  return { by, suspended }
+}
+
+/** A note with several gaps is several cards in Anki, but one here: as well known as its weakest gap. */
+const weakest = (all: Progress[]) => (all.length ? { ...all.reduce((a, b) => (b.stability < a.stability ? b : a)), due: Math.min(...all.map((p) => p.due)) } : undefined)
 
 export async function readAnkiPackage(file: File): Promise<AnkiPackage> {
   const files = unzip(new Uint8Array(await file.arrayBuffer()))
@@ -178,6 +186,13 @@ export async function readAnkiPackage(file: File): Promise<AnkiPackage> {
               (SELECT COUNT(*) FROM cards c WHERE c.nid = n.id) AS ncards
        FROM notes n ORDER BY n.id`,
     )
+    let progress: ReturnType<typeof readProgress> = { by: new Map(), suspended: 0 }
+    try {
+      progress = readProgress(db)
+    } catch {
+      /* the cards matter more: they come as new ones */
+    }
+    const { by: learned, suspended } = progress
     const byDeck = new Map<string, AnkiCard[]>()
     for (const n of notes) {
       const fields = n.flds.split('\x1f').map(fieldToText)
@@ -188,6 +203,8 @@ export async function readAnkiPackage(file: File): Promise<AnkiPackage> {
       const card: AnkiCard = isCloze
         ? { kind: 'cloze', front: clozeToSynapse(first), back: fields[1]?.text ?? '', images }
         : { kind: Number(n.ncards) === 2 ? 'reverse' : 'basic', front: first, back: fields[1]?.text ?? '', images }
+      const known = learned.get(Number(n.id))
+      if (known) card.progress = isCloze ? [weakest([...known.values()])] : [known.get(0), known.get(1)]
       const deck = decks.get(Number(n.did)) ?? 'Default'
       if (!byDeck.has(deck)) byDeck.set(deck, [])
       byDeck.get(deck)!.push(card)
@@ -195,6 +212,7 @@ export async function readAnkiPackage(file: File): Promise<AnkiPackage> {
     return {
       decks: [...byDeck].map(([name, cards]) => ({ path: name.split('::').map((s) => s.trim()).filter(Boolean), cards })),
       media: readMedia(files),
+      suspended,
     }
   } finally {
     db.close()

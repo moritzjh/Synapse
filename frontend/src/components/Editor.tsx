@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, cardApi, extractWikilinks, semanticApi, titleOf, type Card, type Exam, type Neighbor, type Note, type NoteSummary, type Tree } from '../api'
 import RichEditor, { toDoc, type Doc } from '../editor/RichEditor'
 import { Icon } from './Icons'
+import AddCard from './AddCard'
 import Crumbs from './Crumbs'
 import DayNav from './DayNav'
 import { isDay } from './daily'
@@ -351,6 +352,7 @@ export default function NotePage(props: Props) {
         {aiWorking && <span className="save-state ai-working">✦ {t('KI schreibt…')}</span>}
         {aiError && <button className="save-state error-text" title={t('Ausblenden')} onClick={() => setAiError(null)}>{aiError}</button>}
         <span className="save-state">{status === 'saved' ? '' : status === 'saving' ? t('Speichert…') : status === 'error' ? t('Nicht gespeichert – neuer Versuch…') : t('Bearbeitet')}</span>
+        {editorObj && source === null && !inTemplates && level === 'all' && <AddCard editor={editorObj} />}
         {cards.length > 0 && self?.path && (
           <button className="study-chip" title={t('Karten dieser Notiz lernen')} onClick={() => flush().then(() => props.onStudy(self.path, titleOf(title)))}>
             <Icon name="cards" /> {t('Lernen')}
@@ -358,7 +360,7 @@ export default function NotePage(props: Props) {
         )}
         {text.trim().length > 40 && (
           <button className="study-chip" title={t('Notiz verdecken und aus dem Kopf erklären')} onClick={() => flush().then(() => props.onExplain())}>
-            <Icon name="edit" /> {t('Erklären')}
+            <Icon name="edit" /> <span className="wide">{t('Erklären')}</span>
           </button>
         )}
         {ai && source === null && (

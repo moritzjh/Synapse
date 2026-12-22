@@ -30,6 +30,7 @@
 #include "save_file.hpp"
 #include "semantic_index.hpp"
 #include "service.hpp"
+#include "sha256.hpp"
 #include "ai.hpp"
 #include "secrets.hpp"
 #include "settings.hpp"
@@ -501,8 +502,30 @@ bool SynapseServer::serve_once(bool& restart) {
     }
     return httplib::Server::HandlerResponse::Unhandled;
   };
-  main_srv.set_pre_routing_handler([&](const httplib::Request& req, httplib::Response& res) { return guard(req, res, false); });
-  lan_srv.set_pre_routing_handler([&](const httplib::Request& req, httplib::Response& res) { return guard(req, res, true); });
+  // The build puts a compressed copy (x.js.gz) next to the large files of the app: a third of the size on the way to a phone.
+  auto compressed = [&](const httplib::Request& req, httplib::Response& res) {
+    static const std::map<std::string, const char*> types = {{".js", "text/javascript"}, {".mjs", "text/javascript"}, {".css", "text/css"}, {".wasm", "application/wasm"}};
+    const std::string prefix = "/assets/";
+    if (opts_.static_dir.empty() || req.method != "GET" || req.has_header("Range") || req.path.rfind(prefix, 0) != 0) return false;
+    if (req.get_header_value("Accept-Encoding").find("gzip") == std::string::npos) return false;
+    const std::string name = req.path.substr(prefix.size());
+    if (name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != std::string::npos) return false;
+    const auto type = types.find(fs::path(name).extension().string());
+    const fs::path file = paths::from(opts_.static_dir) / "assets" / (name + ".gz");
+    std::error_code ec;
+    if (type == types.end() || !fs::is_regular_file(file, ec)) return false;
+    res.set_header("Content-Encoding", "gzip");
+    res.set_header("Vary", "Accept-Encoding");
+    res.set_file_content(paths::str(file), type->second);
+    return true;
+  };
+  auto before = [&](const httplib::Request& req, httplib::Response& res, bool remote) {
+    const auto answer = guard(req, res, remote);
+    if (answer == httplib::Server::HandlerResponse::Handled) return answer;
+    return compressed(req, res) ? httplib::Server::HandlerResponse::Handled : answer;
+  };
+  main_srv.set_pre_routing_handler([&](const httplib::Request& req, httplib::Response& res) { return before(req, res, false); });
+  lan_srv.set_pre_routing_handler([&](const httplib::Request& req, httplib::Response& res) { return before(req, res, true); });
   // Where to look for new versions. Overridable for testing (SYNAPSE_UPDATE_FEED).
   const char* feed_env = std::getenv("SYNAPSE_UPDATE_FEED");
   const std::string update_feed = feed_env && *feed_env ? feed_env : "https://api.github.com/repos/moritzjh/Synapse/releases/latest";
@@ -1113,10 +1136,17 @@ bool SynapseServer::serve_once(bool& restart) {
   });
 
   // ---- folders ----
-  srv.Get("/api/tree", [&](Req, Res res) {
+  srv.Get("/api/tree", [&](Req req, Res res) {
     json tree = svc.tree();
     tree["canvases"] = canvases.list();
     send_json(res, tree);
+    // Every open window asks for it all few seconds; mostly nothing has changed.
+    const std::string tag = '"' + Sha256::of(res.body).substr(0, 32) + '"';
+    res.set_header("ETag", tag);
+    if (req.get_header_value("If-None-Match") == tag) {
+      res.body.clear();
+      res.status = 304;
+    }
   });
   srv.Post("/api/folders", [&](Req req, Res res) {
     send_json(res, {{"path", svc.create_folder(parse_body(req).value("path", ""))}}, 201);
@@ -1236,6 +1266,9 @@ bool SynapseServer::serve_once(bool& restart) {
   srv.Post(R"(/api/cards/(\d+)/review)", [&](Req req, Res res) {
     send_json(res, svc.review_card(path_id(req), parse_body(req).value("rating", 0)));
   });
+
+  // Imported cards go on where they were in the other app.
+  srv.Post("/api/cards/progress", [&](Req req, Res res) { send_json(res, svc.import_progress(parse_body(req))); });
 
   // ---- learning without a connection (offline.hpp) ----
   // Made for paired devices: they get what they may read anyway, and add ratings and new notes.

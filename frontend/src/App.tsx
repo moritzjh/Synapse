@@ -1,35 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, cardApi, examApi, semanticApi, type Exam, type Status, type Tree } from './api'
 import Sidebar from './components/Sidebar'
-import NotePage from './components/Editor'
-import GraphView from './components/GraphView'
-import Review from './components/Review'
-import Exams from './components/Exams'
-import MockExam from './components/MockExam'
 import FolderPage from './components/FolderPage'
-import ImportHub from './import/ImportHub'
 import { RecoveredNotice } from './backups/BackupSection'
 import UpdateBanner from './components/UpdateBanner'
 import Home from './home/Home'
-import Settings, { type SettingsTab } from './components/Settings'
-import Explain from './components/Explain'
-import Confuse from './components/Confuse'
-import Trash from './history/Trash'
+import type { SettingsTab } from './components/Settings'
 import Palette, { type Command } from './components/Palette'
 import { rememberNote, usePaletteKey } from './components/search'
 import type { StudyScope } from './components/Review'
 import { Icon } from './components/Icons'
+import { growAreas } from './components/areas'
 import { clock, isoDay } from './components/daily'
-import AskPage from './ask/AskPage'
 import { PdfLinks } from './ask/PdfViewer'
 import { readNewPdfs } from './ask/pdfText'
 import type { Jump } from './ask/jump'
 import { refreshBrain, useBrain } from './brain/api'
-import BrainPage from './brain/BrainPage'
 import Capture, { openCapture } from './brain/Capture'
-import InboxPage from './brain/InboxPage'
-import WikiPage from './wiki/WikiPage'
-import CanvasPage from './canvas/CanvasPage'
 import { canvasApi } from './canvas/api'
 import { canvasTitle } from './canvas/names'
 import { NeedsConnection, OfflineLine, OfflineNote, OfflineNotes } from './offline/ui'
@@ -38,6 +25,24 @@ import { current as connection, useOffline } from './offline/state'
 import OfflineSection from './offline/OfflineSection'
 import { useMedia } from './useMedia'
 import { t } from './i18n'
+import { later, preload } from './later'
+
+// What the first page does not need comes afterwards, see later.ts
+const Review = later(() => import('./components/Review'))
+const NotePage = later(() => import('./components/Editor'))
+const Settings = later(() => import('./components/Settings'))
+const GraphView = later(() => import('./components/GraphView'))
+const AskPage = later(() => import('./ask/AskPage'))
+const Exams = later(() => import('./components/Exams'))
+const MockExam = later(() => import('./components/MockExam'))
+const ImportHub = later(() => import('./import/ImportHub'))
+const Explain = later(() => import('./components/Explain'))
+const Confuse = later(() => import('./components/Confuse'))
+const Trash = later(() => import('./history/Trash'))
+const BrainPage = later(() => import('./brain/BrainPage'))
+const InboxPage = later(() => import('./brain/InboxPage'))
+const WikiPage = later(() => import('./wiki/WikiPage'))
+const CanvasPage = later(() => import('./canvas/CanvasPage'))
 
 export type View =
   | { kind: 'note'; id: number; history?: boolean; jump?: Jump }
@@ -64,6 +69,7 @@ export default function App() {
   const [exams, setExams] = useState<Exam[]>([])
   const [view, setView] = useState<View>({ kind: 'home' })
   const [due, setDue] = useState(0)
+  const [cards, setCards] = useState(0)
   const [status, setStatus] = useState<Status | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
@@ -92,7 +98,7 @@ export default function App() {
 
   const refreshMeta = useCallback(() => {
     if (connection().offline) return void localQueue().then((q) => q && setDue(q.stats.due + q.stats.new)).catch(() => {})
-    cardApi.stats().then((s) => setDue(s.due + s.new)).catch(() => {})
+    cardApi.stats().then((s) => (setDue(s.due + s.new), setCards(s.total))).catch(() => {})
     semanticApi.status().then(setStatus).catch(() => {})
     examApi.list().then(setExams).catch(() => {})
     void refreshBrain()
@@ -129,6 +135,9 @@ export default function App() {
     const timer = setTimeout(() => readNewPdfs().catch(() => {}), 8000)
     return () => clearTimeout(timer)
   }, [phone])
+
+  useEffect(() => growAreas(notes.length, cards, exams.length), [notes.length, cards, exams.length])
+  useEffect(() => (loaded ? preload() : undefined), [loaded])
 
   const openNote = (id: number) => setView({ kind: 'note', id })
   const openFolder = (path: string) => setView({ kind: 'folder', path })
@@ -208,14 +217,14 @@ export default function App() {
     { id: 'study', title: t('Lernen'), icon: 'cards', keywords: 'study review karten cards lernen', run: () => setView({ kind: 'review' }) },
     { id: 'exams', title: t('Prüfungen'), icon: 'calendar', keywords: 'exams test probeprüfung mock klausur', run: () => setView({ kind: 'exams' }) },
     { id: 'graph', title: t('Graph'), icon: 'graph', keywords: 'graph map karte netz', run: () => setView({ kind: 'graph' }) },
-    { id: 'ask', title: t('Fragen'), icon: 'chat', keywords: 'ask fragen quellen sources pdf ki ai', run: () => setView({ kind: 'ask' }) },
+    { id: 'ask', title: t('Notizen fragen'), icon: 'chat', keywords: 'ask fragen quellen sources pdf ki ai', run: () => setView({ kind: 'ask' }) },
     ...(brain.on ? [
       { id: 'capture', title: t('Gedanke festhalten'), icon: 'inbox' as const, keywords: 'capture inbox eingang gedanke idee idea link', run: openCapture },
       { id: 'brain', title: t('Zweites Gehirn'), icon: 'layers' as const, keywords: 'second brain projekte projects bereiche areas archiv archive übersicht overview', run: () => setView({ kind: 'brain' }) },
       { id: 'inbox', title: t('Eingang sortieren'), icon: 'inbox' as const, keywords: 'inbox process eingang sortieren', run: () => setView({ kind: 'inbox' }) },
     ] : []),
     ...(brain.wiki ? [{ id: 'wiki', title: t('KI-Wiki'), icon: 'book' as const, keywords: 'ai wiki ki', run: () => setView({ kind: 'wiki' }) }] : []),
-    { id: 'import', title: t('Importieren'), icon: 'import', keywords: 'import anki notion obsidian pdf', run: () => !connection().offline && setImporting(true) },
+    { id: 'import', title: t('Importieren'), icon: 'import', keywords: 'import anki quizlet notion obsidian remnote word excel pdf', run: () => !connection().offline && setImporting(true) },
     { id: 'settings', title: t('Einstellungen'), icon: 'gear', keywords: 'settings options sprache language', run: () => setView({ kind: 'settings' }) },
   ], [brain.on, brain.wiki])
 
@@ -228,7 +237,7 @@ export default function App() {
     : view.kind === 'review' || view.kind === 'confuse' ? t('Lernen')
     : view.kind === 'exams' ? t('Prüfungen')
     : view.kind === 'test' ? t('Probeprüfung')
-    : view.kind === 'ask' ? t('Fragen')
+    : view.kind === 'ask' ? t('Notizen fragen')
     : view.kind === 'brain' ? t('Zweites Gehirn')
     : view.kind === 'inbox' ? t('Eingang')
     : view.kind === 'wiki' ? t('KI-Wiki')
@@ -258,7 +267,7 @@ export default function App() {
         onChanged={refresh}
       />
       {importing && (
-        <ImportHub
+        <Suspense><ImportHub
           onClose={() => {
             setImporting(false)
             refresh()
@@ -267,7 +276,7 @@ export default function App() {
             setImporting(false)
             refresh().then(() => openFolder(folder))
           }}
-        />
+        /></Suspense>
       )}
       {switching && (
         <Palette notes={notes} canvases={tree.canvases ?? []} current={openId} commands={commands} onOpenNote={openNote} onOpenCanvas={openCanvas} onCreate={createNote} onClose={() => setSwitching(false)} />
@@ -296,6 +305,7 @@ export default function App() {
         <UpdateBanner />
         <RecoveredNotice />
         {error && <div className="error-bar">{error}</div>}
+        <Suspense fallback={<div className="scroll" />}>
         {local && view.kind === 'note' ? (
           <OfflineNote key={view.id} id={view.id} tree={tree} onOpenNote={openNote} />
         ) : local && (view.kind === 'home' || view.kind === 'folder') ? (
@@ -400,6 +410,7 @@ export default function App() {
             onChanged={refresh}
           />
         )}
+        </Suspense>
       </main>
       <PdfLinks notes={notes} onOpenNote={openNote} onSettings={() => setView({ kind: 'settings', tab: 'ai' })} onChanged={refresh} />
       <Capture onOpenNote={openNote} onSaved={refresh} />

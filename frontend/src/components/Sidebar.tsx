@@ -3,6 +3,7 @@ import { api, titleOf, type Status, type Tree } from '../api'
 import { isoDay } from './daily'
 import { FolderGlyph, FolderPicker } from './FolderIcon'
 import type { View } from '../App'
+import { useAreas, type Area } from './areas'
 import { Icon } from './Icons'
 import { escapeSnippet, PALETTE_KEY, useSearch } from './search'
 import { canvasApi } from '../canvas/api'
@@ -58,6 +59,8 @@ function loadExpanded(): Set<string> {
 
 export default function Sidebar({ phone, hidden, tree, view, due, status, onNavigate, onCreateNote, onDeleteNote, onCreateCanvas, onDeleteCanvas, onStudy, onImport, onToday, onSwitch, onChanged }: Props) {
   const brain = useBrain()
+  const areas = useAreas()
+  const has = (a: Area) => areas.includes(a) || view.kind === a
   const [query, setQuery] = useState('')
   const hits = useSearch(query)
   const canvasHits = useCanvasSearch(query)
@@ -333,9 +336,9 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
           <Icon name="journal" />
         </button>
         {railItem('review', 'cards', t('Lernen'), due)}
-        {railItem('exams', 'calendar', t('Prüfungen'))}
-        {railItem('ask', 'chat', t('Fragen'))}
-        {railItem('graph', 'graph', t('Graph'))}
+        {has('exams') && railItem('exams', 'calendar', t('Prüfungen'))}
+        {has('ask') && railItem('ask', 'chat', t('Notizen fragen'))}
+        {has('graph') && railItem('graph', 'graph', t('Graph'))}
         {brain.on && railItem('brain', 'layers', t('Zweites Gehirn'), brain.inbox.length)}
         {brain.wiki && railItem('wiki', 'book', t('KI-Wiki'))}
         {brain.on && (
@@ -375,9 +378,9 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
           {t('Heute')}
         </button>
         {nav('review', 'cards', t('Lernen'), due)}
-        {nav('exams', 'calendar', t('Prüfungen'))}
-        {nav('ask', 'chat', t('Fragen'))}
-        {nav('graph', 'graph', t('Graph'))}
+        {has('exams') && nav('exams', 'calendar', t('Prüfungen'))}
+        {has('ask') && nav('ask', 'chat', t('Notizen fragen'))}
+        {has('graph') && nav('graph', 'graph', t('Graph'))}
         {brain.on && nav('brain', 'layers', t('Zweites Gehirn'), brain.inbox.length)}
         {brain.wiki && nav('wiki', 'book', t('KI-Wiki'))}
         {brain.on && (
@@ -392,7 +395,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
         <span>{query.trim() ? t('Treffer') : t('Notizen')}</span>
         {!query.trim() && (
           <span className="side-section-actions">
-            <button className="icon-btn" title={t('Importieren (Anki, Notion, Obsidian, RemNote, PDF)')} onClick={onImport}>
+            <button className="icon-btn" title={t('Importieren (Anki, Quizlet, Notion, Word, PDF …)')} onClick={onImport}>
               <Icon name="import" />
             </button>
             <button className="icon-btn" title={t('Neue Leinwand')} onClick={() => onCreateCanvas()}>
@@ -498,7 +501,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
         <div className="side-footer-row">
           <button
             className={`nav-item side-settings ${view.kind === 'settings' ? 'active' : ''}`}
-            title={status ? t('Vault: {path}', { path: status.vault }) : undefined}
+            title={status ? t('Notizordner: {path}', { path: status.vault }) : undefined}
             onClick={() => onNavigate({ kind: 'settings' })}
           >
             <Icon name="gear" />
