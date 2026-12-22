@@ -83,6 +83,7 @@ export default function App() {
   useEffect(() => setDrawer(false), [view, importing])
   // On a phone every page can be left with "back", with the arrow as well as with the button or gesture of the phone.
   const trail = useRef<View[]>([])
+  const step = useRef<number>(history.state?.page ?? 0) // number of the entry the browser is at
   const now = useRef({ view, drawer, phone, notes })
   now.current = { view, drawer, phone, notes }
   const setView = useCallback((next: View) => {
@@ -90,19 +91,24 @@ export default function App() {
     const page = (v: View) => JSON.stringify([v.kind, 'id' in v ? v.id : 'path' in v ? v.path : '', 'tab' in v ? v.tab : ''])
     if (phone && page(view) !== page(next)) {
       trail.current.push(view)
-      history.pushState({ page: trail.current.length }, '')
+      history.pushState({ page: ++step.current }, '')
     }
     show(next)
   }, [])
   const back = useCallback(() => (trail.current.length ? history.back() : show({ kind: 'home' })), [])
   useEffect(() => {
-    const gone = () => {
-      const { drawer, notes, phone } = now.current
-      if (!phone) return
+    // also on a wide screen: a phone held sideways is one, and the entries are there
+    const gone = (e: PopStateEvent) => {
+      const { drawer, notes } = now.current
+      const steps = step.current - (Number(e.state?.page) || 0)
+      if (steps < 0) return history.go(steps) // "forward": what was there is not kept
+      if (!steps) return
+      step.current -= steps
       if (drawer) {
-        history.pushState({ page: trail.current.length }, '') // only the list closes
+        history.pushState({ page: ++step.current }, '') // only the list closes
         return setDrawer(false)
       }
+      trail.current.length = Math.max(0, trail.current.length - steps + 1)
       let to = trail.current.pop()
       while (to?.kind === 'note' && !notes.some((n) => n.id === (to as { id: number }).id)) to = trail.current.pop() // deleted meanwhile
       show(to ?? { kind: 'home' })
@@ -182,9 +188,10 @@ export default function App() {
       openCapture()
       return
     }
-    const note = await api.createNote(title, '', where)
+    const note = await api.createNote(title, '', where).catch(() => undefined)
     await refresh()
-    openNote(note.id)
+    if (note) openNote(note.id)
+    else setError(t('Die Notiz konnte nicht angelegt werden.'))
     return note
   }
 
@@ -231,7 +238,12 @@ export default function App() {
 
   const deleteNote = async (id: number) => {
     const folder = notes.find((n) => n.id === id)?.path.split('/').slice(0, -1).join('/')
-    await api.deleteNote(id)
+    try {
+      await api.deleteNote(id)
+    } catch {
+      await refresh()
+      return setError(t('Die Notiz konnte nicht gelöscht werden.'))
+    }
     if (view.kind === 'note' && view.id === id) setView(folder ? { kind: 'folder', path: folder } : { kind: 'home' })
     await refresh()
   }

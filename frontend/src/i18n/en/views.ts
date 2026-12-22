@@ -28,6 +28,8 @@ export default {
   'Erklärt': 'Explained',
   'Teilweise': 'Partly',
   'Fehlt': 'Missing',
+  'Die Notiz konnte nicht angelegt werden.': 'The note could not be created.',
+  'Die Notiz konnte nicht gelöscht werden.': 'The note could not be deleted.',
   'Die Notiz konnte nicht geladen werden.': 'The note could not be loaded.',
   'Der Vergleich ist fehlgeschlagen. Bitte versuche es noch einmal.': 'The comparison failed. Please try again.',
   'Aus dem Kopf erklärt': 'Explained from memory',

@@ -50,6 +50,12 @@ interface Props {
 }
 
 const SAVE_DELAY_MS = 500
+/** A browser sends at most 64 KB along when a window is closed. */
+const MAX_LAST_WORDS = 60_000
+
+interface Unsaved { title: string; doc?: Doc; markdown?: string }
+/** Notes that were left while they were being saved. Who opens one again waits for that, and goes on with what could not be saved. */
+const leaving = new Map<number, { saved: Promise<void>; take: () => (Unsaved & { base: number }) | null }>()
 const KIND_LABEL: Record<Card['kind'], string> = { basic: '→', reverse: '⇄', list: '☰', cloze: '▭', occlusion: '▣' }
 
 export default function NotePage(props: Props) {
@@ -74,7 +80,7 @@ export default function NotePage(props: Props) {
   const [undo, setUndo] = useState(0) // version from before the last restore
   const editorInstance = useRef<TiptapEditor | null>(null)
   const [editorObj, setEditorObj] = useState<TiptapEditor | null>(null)
-  const pending = useRef<{ title: string; doc?: Doc; markdown?: string } | null>(null)
+  const pending = useRef<Unsaved | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const savedAt = useRef(0)
   const saving = useRef(false)
@@ -108,8 +114,25 @@ export default function NotePage(props: Props) {
   }, [noteId])
 
   useEffect(() => {
-    load()
-  }, [load])
+    let gone = false
+    void (async () => {
+      const left = leaving.get(noteId)
+      await left?.saved
+      const n = await api.getNote(noteId)
+      if (gone) return
+      const rest = left?.take()
+      leaving.delete(noteId)
+      if (!rest) return load(n)
+      await load(rest.doc ? { ...n, title: rest.title, content: JSON.stringify(rest.doc) } : n)
+      if (rest.markdown !== undefined) setSource(rest.markdown)
+      savedAt.current = rest.base
+      pending.current = rest
+      void flushRef.current()
+    })()
+    return () => {
+      gone = true
+    }
+  }, [load, noteId])
 
   // Reload when the note changed elsewhere (Obsidian, MCP) and we have no local edits.
   useEffect(() => {
@@ -173,7 +196,18 @@ export default function NotePage(props: Props) {
   const flushRef = useRef(flush)
   flushRef.current = flush
 
-  useEffect(() => () => void flush(), [flush])
+  useEffect(() => () => {
+    if (!pending.current && !saving.current) return
+    leaving.set(noteId, {
+      saved: flush(),
+      take: () => {
+        clearTimeout(timer.current)
+        const rest = pending.current && { ...pending.current, base: savedAt.current }
+        pending.current = null
+        return rest
+      },
+    })
+  }, [flush, noteId])
 
   // Opened from a citation: once per jump, after the blocks have been drawn.
   const [passageGone, setPassageGone] = useState(false)
@@ -189,19 +223,39 @@ export default function NotePage(props: Props) {
 
   // Closing or reloading the tab within the save delay: send the last edit along.
   useEffect(() => {
+    const lastWords = (p: Unsaved) => {
+      const base = savedAt.current
+      return new Blob([JSON.stringify(p.markdown !== undefined ? { title: p.title, markdown: p.markdown, base } : { title: p.title, content: JSON.stringify(p.doc), base })])
+    }
     const onHide = () => {
       const p = pending.current
       if (!p) return
       pending.current = null
-      const base = savedAt.current
-      const body = p.markdown !== undefined ? { title: p.title, markdown: p.markdown, base } : { title: p.title, content: JSON.stringify(p.doc), base }
-      fetch(`/api/notes/${noteId}`, { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {})
+      const body = lastWords(p)
+      fetch(`/api/notes/${noteId}`, { method: 'PUT', keepalive: body.size < MAX_LAST_WORDS, headers: { 'Content-Type': 'application/json' }, body }).catch(() => {})
+    }
+    // Too much for that: the browser asks whether to leave, and meanwhile it is saved.
+    const onLeave = (e: BeforeUnloadEvent) => {
+      const p = pending.current
+      if (!p || lastWords(p).size < MAX_LAST_WORDS) return
+      void flushRef.current()
+      e.preventDefault()
+    }
+    // A phone closes apps in the background without another word.
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') void flushRef.current()
     }
     window.addEventListener('pagehide', onHide)
-    return () => window.removeEventListener('pagehide', onHide)
+    window.addEventListener('beforeunload', onLeave)
+    document.addEventListener('visibilitychange', onHidden)
+    return () => {
+      window.removeEventListener('pagehide', onHide)
+      window.removeEventListener('beforeunload', onLeave)
+      document.removeEventListener('visibilitychange', onHidden)
+    }
   }, [noteId])
 
-  const schedule = (next: { title: string; doc?: Doc; markdown?: string }) => {
+  const schedule = (next: Unsaved) => {
     pending.current = next
     setUndo(0)
     lastEdit.current = Date.now()
