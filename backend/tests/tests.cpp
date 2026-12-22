@@ -10,6 +10,10 @@
 #include <string>
 #include <thread>
 #include <unistd.h>
+#if !defined(_WIN32)
+#include <csignal>
+#include <sys/resource.h>
+#endif
 
 #include <httplib.h>
 
@@ -1032,6 +1036,8 @@ static void test_backups() {
   const auto keep = Backups::keep(many);
   CHECK(keep[0] && keep[1] && !keep[2] && !keep[3] && keep[4] && keep[9] && !keep[62] && std::count(keep.begin(), keep.end(), true) >= 10 && std::count(keep.begin(), keep.end(), true) <= 13);
   CHECK(Backups::keep({}).empty());
+  CHECK(Backups::due({}, base) && Backups::due({base - day}, base) && !Backups::due({base - day + 1}, base));
+  CHECK(Backups::due({base + 900 * day, base - 2 * day}, base));  // made while the clock was wrong
 
   const fs::path dir = fs::temp_directory_path() / ("synapse-backups-" + std::to_string(getpid()));
   fs::remove_all(dir);
@@ -1142,6 +1148,19 @@ static void test_backups() {
   fs::remove(db);
   for (const char* n : {"A.md", "B.md", "D.md", "E.md"}) fs::remove(vault / n);
   run([&](httplib::Client& c) { CHECK(get(c, "/api/notes").empty()); });
+
+  // a copy from a time that has not come yet is not the newest one
+  {
+    { NoteStore store((dir / "clock.db").string()); }
+    Backups b(dir / "config", dir / "clock.db", vault);
+    b.make();
+    const std::string first = b.list()["items"][0]["id"];
+    for (const auto& d : fs::directory_iterator(dir / "config" / "backups"))
+      if (fs::exists(d.path() / first)) fs::rename(d.path() / first, d.path() / "2500000000000");
+    b.make();
+    const json items = b.list()["items"];
+    CHECK(items.size() == 2 && items[0]["at"].get<int64_t>() <= now_ms() && items[1]["id"] == "2500000000000");
+  }
 
   // no copy: nothing is touched, as before
   CHECK(Backups(dir / "elsewhere", dir / "none.db", vault).restore("123") == false);
@@ -1294,6 +1313,150 @@ static void test_ai_problems() {
   provider.stop();
   pt.join();
   fs::remove_all(dir);
+}
+
+// A key belongs to the address it was entered for, and is in no answer.
+static void test_ai_key_stays_with_its_address() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-aikey-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir / "vault");
+  struct Provider {
+    httplib::Server srv;
+    std::string seen, url;
+    std::thread t;
+    Provider() {
+      srv.Post(R"(/.*/chat/completions)", [this](const httplib::Request& q, httplib::Response& a) {
+        seen = q.get_header_value("Authorization");
+        a.status = 401;
+        a.set_content(json{{"error", {{"message", "bad key: " + seen}}}}.dump(), "application/json");
+      });
+      url = "http://127.0.0.1:" + std::to_string(srv.bind_to_any_port("127.0.0.1"));
+      t = std::thread([this] { srv.listen_after_bind(); });
+    }
+    ~Provider() { srv.stop(), t.join(); }
+  } mine, other;
+  ServerOptions o;
+  o.port = 0;
+  o.lan_port = 0;
+  o.default_vault = dir / "vault";
+  o.settings_file = dir / "config" / "settings.json";
+  SynapseServer server(o);
+  std::thread t([&] { server.run(); });
+  httplib::Client c("127.0.0.1", server.wait_until_ready());
+  auto put = [&](const json& a) { return json::parse(c.Put("/api/settings", json{{"ai", a}}.dump(), "application/json")->body)["ai"]; };
+  auto ask = [&] { mine.seen.clear(), other.seen.clear(); return c.Post("/api/ai/chat", R"({"messages":[{"role":"user","content":"x"}]})", "application/json")->body; };
+  put({{"provider", "custom"}, {"base_url", mine.url + "/v1"}, {"model", "m"}, {"key", "top-secret-1111"}});
+  // a provider that repeats the key does not bring it to a paired device or into a log
+  CHECK(ask().find("top-secret") == std::string::npos && mine.seen == "Bearer top-secret-1111");
+  // the same server under another path is still the same server
+  CHECK(put({{"base_url", mine.url + "/v2/"}})["has_key"] == true);
+  ask();
+  CHECK(mine.seen == "Bearer top-secret-1111");
+  // changing over and coming back with another address
+  put({{"provider", "ollama"}});
+  json a = put({{"provider", "custom"}, {"base_url", other.url + "/v1"}});
+  ask();
+  CHECK(other.seen.empty() && a["has_key"] == false);
+  put({{"provider", "custom"}, {"base_url", mine.url + "/v1"}, {"key", "top-secret-1111"}});
+  a = put({{"base_url", other.url + "/v1"}});
+  ask();
+  CHECK(other.seen.empty() && a["has_key"] == false && a["key_hint"] == "");
+  // the usual address of a provider is one as well
+  put({{"provider", "openai"}, {"base_url", ""}, {"key", "top-secret-2222"}});
+  CHECK(put({{"base_url", "https://api.openai.com/v1/"}})["has_key"] == true && put({{"base_url", other.url}})["has_key"] == false);
+  // with a new key the new address is fine
+  CHECK(put({{"base_url", mine.url + "/v1"}, {"key", "top-secret-3333"}})["has_key"] == true);
+  server.stop();
+  t.join();
+  fs::remove_all(dir);
+}
+
+#if !defined(_WIN32)
+// A full disk: what was there before stays, and nobody is told that it was saved.
+static void test_full_disk() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-full-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  {
+    NoteStore store(":memory:");
+    SemanticIndex semantic(store, nullptr);
+    Vault vault(store, dir, [](int64_t) {}, [](int64_t) {});
+    Service svc(store, semantic, vault);
+    const int64_t id = svc.create_note_markdown("Lang", "kurz", "")["id"];
+    auto slurp = [](const fs::path& p) {
+      std::ifstream in(p, std::ios::binary);
+      return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const std::string before = slurp(dir / "Lang.md");
+    CHECK(before.find("kurz") != std::string::npos);
+    rlimit old{};
+    getrlimit(RLIMIT_FSIZE, &old);
+    auto* handler = std::signal(SIGXFSZ, SIG_IGN);
+    const rlimit small{20'000, old.rlim_max};
+    setrlimit(RLIMIT_FSIZE, &small);
+    auto refused = [](const std::function<void()>& f) {
+      try {
+        f();
+      } catch (const std::exception&) {
+        return true;
+      }
+      return false;
+    };
+    const bool note = refused([&] { svc.update_note_markdown(id, "Lang", std::string(100'000, 'x')); });
+    const bool upload = refused([&] { svc.save_upload("x.png", std::string(100'000, 'x')); });
+    setrlimit(RLIMIT_FSIZE, &old);
+    std::signal(SIGXFSZ, handler);
+    CHECK(note && upload);
+    CHECK(slurp(dir / "Lang.md") == before);
+    size_t files = 0;
+    for (const auto& f : fs::recursive_directory_iterator(dir)) files += f.is_regular_file();
+    CHECK(files == 1);  // no halves
+    svc.update_note_markdown(id, "Lang", std::string(100'000, 'x'));
+    CHECK(fs::file_size(dir / "Lang.md") > 100'000);
+  }
+  fs::remove_all(dir);
+}
+#endif
+
+// A folder nobody may open ("lost+found") neither stops the others nor counts as empty.
+static void test_closed_folder() {
+#if defined(__linux__)
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-closed-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir / "zu");
+  std::ofstream(dir / "zu" / "innen.md") << "innen";
+  std::ofstream(dir / "offen.md") << "offen";
+  {
+    NoteStore store(":memory:");
+    Vault vault(store, dir, [](int64_t) {}, [](int64_t) {});
+    vault.scan();
+    CHECK(store.list().size() == 2);
+    // root may open everything, so the tests are somebody else for a moment
+    fs::permissions(dir / "zu", fs::perms::none);
+    const bool root = geteuid() == 0;
+    if (root) CHECK(seteuid(65534) == 0);
+    std::error_code ec;
+    if (fs::directory_iterator(dir, ec); !ec) {  // the folder for temporary files may be closed to others, too
+      CHECK(vault.folders() == std::vector<std::string>({"zu"}));
+      for (int i = 0; i < 10; i++) vault.scan();
+      CHECK(store.list().size() == 2);
+    }
+    if (root) CHECK(seteuid(0) == 0);
+    fs::permissions(dir / "zu", fs::perms::owner_all);
+  }
+  fs::remove_all(dir);
+#endif
+}
+
+// A window that still shows a deleted note must not write into the next new one.
+static void test_ids_are_not_given_twice() {
+  NoteStore store(":memory:");
+  store.create("A", "");
+  const int64_t gone = store.create("B", "").id;
+  store.remove(gone);
+  CHECK(store.create("C", "").id > gone);
 }
 
 static void test_offline() {
@@ -2473,6 +2636,12 @@ int main(int argc, char** argv) {
   test_offline();
   test_update_signature();
   test_backups();
+  test_ai_key_stays_with_its_address();
+  test_ids_are_not_given_twice();
+  test_closed_folder();
+#if !defined(_WIN32)
+  test_full_disk();
+#endif
   test_app_files_and_progress();
   test_ai_problems();
   test_hostile_input();

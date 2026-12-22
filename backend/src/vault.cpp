@@ -9,6 +9,7 @@
 
 #include "content.hpp"
 #include "markdown.hpp"
+#include "settings.hpp"
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -51,6 +52,12 @@ void write_atomic(const fs::path& p, const std::string& text) {
   {
     std::ofstream out(tmp, std::ios::binary);
     out << text;
+    out.close();
+    if (!out) {  // e.g. the disk is full: the file stays as it was
+      std::error_code ec;
+      fs::remove(tmp, ec);
+      throw std::runtime_error("cannot write " + paths::str(p.filename()));
+    }
   }
   fs::rename(tmp, p);
 }
@@ -169,6 +176,13 @@ fs::path free_trash_path(const fs::path& wanted) {
 bool skip_dir(const fs::path& p) {
   std::string n = p.filename().string();
   return n.empty() || n[0] == '.' || n == "attachments" || n == "node_modules";
+}
+
+// "lost+found" on a drive of its own, for example: one closed folder must not stop everything else.
+bool can_open(const fs::path& dir) {
+  std::error_code ec;
+  fs::directory_iterator it(dir, ec);
+  return !ec;
 }
 
 }  // namespace
@@ -310,6 +324,7 @@ std::vector<std::string> Vault::folders() {
       it.disable_recursion_pending();
       continue;
     }
+    if (!can_open(it->path())) it.disable_recursion_pending();
     out.push_back(fs::relative(it->path(), root_).generic_string());
   }
   std::sort(out.begin(), out.end());
@@ -488,9 +503,15 @@ void Vault::scan() {
 
   std::set<std::string> seen;
   std::set<int64_t> moved;
+  std::vector<std::string> closed;  // nobody knows what is in there, so nothing in it counts as deleted
   for (auto it = fs::recursive_directory_iterator(root_); it != fs::recursive_directory_iterator(); ++it) {
     if (it->is_directory()) {
-      if (skip_dir(it->path())) it.disable_recursion_pending();
+      if (skip_dir(it->path())) {
+        it.disable_recursion_pending();
+      } else if (!can_open(it->path())) {
+        it.disable_recursion_pending();
+        closed.push_back(fs::relative(it->path(), root_).generic_string() + "/");
+      }
       continue;
     }
     if (it->path().extension() != ".md") continue;
@@ -540,6 +561,7 @@ void Vault::scan() {
   std::vector<int64_t> gone;
   for (const auto& e : entries) {
     if (seen.count(e.path) || moved.count(e.note_id)) continue;
+    if (std::any_of(closed.begin(), closed.end(), [&](const std::string& dir) { return e.path.rfind(dir, 0) == 0; })) continue;
     int scans = missing_[e.note_id] + 1;
     still_missing[e.note_id] = scans;
     if (scans >= kMissingScans) gone.push_back(e.note_id);

@@ -795,7 +795,15 @@ std::string Service::save_upload(const std::string& filename, const std::string&
     std::snprintf(buf, sizeof buf, "%016llx", static_cast<unsigned long long>(rng()));
   }
   std::string name = buf + ext;
-  std::ofstream(vault_.attachments() / name, std::ios::binary).write(data.data(), static_cast<std::streamsize>(data.size()));
+  const fs::path file = vault_.attachments() / name;
+  std::ofstream out(file, std::ios::binary);
+  out.write(data.data(), static_cast<std::streamsize>(data.size()));
+  out.close();
+  if (!out) {
+    std::error_code ec;
+    fs::remove(file, ec);
+    throw ServiceError(500, "the file could not be saved");
+  }
   return "/uploads/" + name;
 }
 

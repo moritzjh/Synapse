@@ -80,6 +80,13 @@ size_t on_write(char* ptr, size_t size, size_t n, void* user) {
   return s->buffer.size() < 16 * 1024 * 1024 ? len : 0;  // a line without end
 }
 
+// Some servers repeat the key they did not like; the answer also goes to paired devices.
+std::string hide(std::string text, const std::string& key) {
+  if (key.size() < 6) return text;
+  for (size_t at = 0; (at = text.find(key, at)) != std::string::npos;) text.replace(at, key.size(), "…");
+  return text;
+}
+
 std::string error_message(long status, const std::string& body) {
   std::string detail = body;
   try {
@@ -113,6 +120,20 @@ Config resolved(Config c) {
   while (!c.base_url.empty() && c.base_url.back() == '/') c.base_url.pop_back();
   if (c.model.empty()) c.model = it->second.model;
   return c;
+}
+
+std::string server_of(const Config& raw) {
+  const std::string url = resolved(raw).base_url;
+  const size_t scheme = url.find("://");
+  std::string out = url.substr(0, scheme == std::string::npos ? url.size() : url.find_first_of("/?#", scheme + 3));
+  for (char& c : out) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
+  return out;
+}
+
+std::string without_login(const std::string& url) {
+  const size_t scheme = url.find("://"), from = scheme == std::string::npos ? 0 : scheme + 3;
+  const size_t at = url.substr(0, url.find_first_of("/?#", from)).rfind('@');
+  return at == std::string::npos ? url : url.substr(0, from) + url.substr(at + 1);
 }
 
 std::string problem_kind(const std::string& provider, long status, const std::string& message) {
@@ -234,8 +255,10 @@ Problem chat(const Config& raw, const Request& r, const std::function<bool(const
   if (s.cancelled) return {};
   if (rc != CURLE_OK) {
     std::string what = err[0] ? err : curl_easy_strerror(rc);
-    return {"No connection to " + c.base_url + " (" + what + ")", "offline"};
+    return {"No connection to " + without_login(c.base_url) + " (" + what + ")", "offline"};
   }
+  s.error_body = hide(s.error_body, c.key);
+  failure = hide(failure, c.key);
   if (!s.http_ok) return {error_message(status, s.error_body), problem_kind(c.provider, status, s.error_body)};
   if (!failure.empty()) return {failure, problem_kind(c.provider, 0, failure)};
   if (refused) return {"The AI declined this request.", "declined"};

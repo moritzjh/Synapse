@@ -326,6 +326,12 @@ std::map<int64_t, int64_t> NoteStore::content_sizes() {
   return out;
 }
 
+int64_t NoteStore::next_id_locked() {
+  Stmt s(db_, "SELECT MAX((SELECT COALESCE(MAX(id), 0) FROM notes), (SELECT COALESCE(MAX(note_id), 0) FROM deleted_notes)) + 1");
+  s.step();
+  return s.col_int(0);
+}
+
 std::optional<Note> NoteStore::get_locked(int64_t id) {
   Stmt s(db_, "SELECT id, title, content, created_at, updated_at FROM notes WHERE id = ?");
   s.bind(1, id);
@@ -349,8 +355,8 @@ Note NoteStore::create(const std::string& title, const std::string& content, con
   std::lock_guard lock(mu_);
   Tx tx(db_);
   int64_t t = now_ms();
-  Stmt(db_, "INSERT INTO notes(title, content, created_at, updated_at, uid) VALUES (?, ?, ?, ?, ?)")
-      .bind(1, title).bind(2, content).bind(3, t).bind(4, t).bind(5, uid).run();
+  Stmt(db_, "INSERT INTO notes(title, content, created_at, updated_at, uid, id) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(1, title).bind(2, content).bind(3, t).bind(4, t).bind(5, uid).bind(6, next_id_locked()).run();
   int64_t id = db_.last_insert_id();
   index_note(id, content, uid);
   if (!uid.empty()) history_.undeleted(id, uid);

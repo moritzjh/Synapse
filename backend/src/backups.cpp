@@ -122,7 +122,9 @@ std::vector<int64_t> Backups::times() const {
     std::error_code e2;
     if (const int64_t t = parse_time(paths::str(it->path().filename())); t && it->is_directory(e2)) out.push_back(t);
   }
-  std::sort(out.rbegin(), out.rend());
+  // The clock was wrong once: a copy "from the future" must not pass for the newest one for years.
+  const int64_t now = now_ms();
+  std::sort(out.begin(), out.end(), [&](int64_t x, int64_t y) { return (x > now) != (y > now) ? y > now : x > y; });
   return out;
 }
 
@@ -170,7 +172,8 @@ void Backups::make() {
   std::error_code ec;
   fs::permissions(dir_, fs::perms::owner_all, ec);  // all notes are in there
   const auto before = times();
-  const int64_t t = std::max(now_ms(), before.empty() ? 0 : before[0] + 1);
+  int64_t t = now_ms();
+  while (std::find(before.begin(), before.end(), t) != before.end()) t++;
   const fs::path tmp = dir_ / "unfinished";
   fs::remove_all(tmp, ec);
   fs::create_directories(tmp);
@@ -202,6 +205,10 @@ std::vector<bool> Backups::keep(const std::vector<int64_t>& times) {
     out[i] = i < 2 || new_day || new_week;
   }
   return out;
+}
+
+bool Backups::due(const std::vector<int64_t>& times, int64_t now) {
+  return std::none_of(times.begin(), times.end(), [&](int64_t t) { return t <= now && now - t < kEvery; });
 }
 
 void Backups::prune() {
@@ -247,8 +254,7 @@ void Backups::start() {
       lock.unlock();
       wait = std::chrono::minutes(10);
       try {
-        const auto all = times();
-        if (all.empty() || now_ms() - all[0] >= kEvery) make();
+        if (due(times(), now_ms())) make();
       } catch (const std::exception& e) {
         std::cerr << "could not copy the database: " << e.what() << "\n";
         wait = std::chrono::hours(1);

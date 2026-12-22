@@ -39,6 +39,8 @@ class Backups {
   static constexpr uintmax_t kMaxBytes = 500ull * 1024 * 1024;  // of all copies, but the last two always stay
   // Which of these (newest first) are kept: the last two, one a day for a week, one a week for a month
   static std::vector<bool> keep(const std::vector<int64_t>& times);
+  // Whether the last day has no copy yet
+  static bool due(const std::vector<int64_t>& times, int64_t now);
 
  private:
   std::vector<std::filesystem::path> files() const;  // the databases worth keeping

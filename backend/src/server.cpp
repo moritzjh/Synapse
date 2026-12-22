@@ -608,6 +608,7 @@ bool SynapseServer::serve_once(bool& restart) {
       s.erase("files");
       s["ai"].erase("key_hint");
       s["ai"].erase("saved");
+      s["ai"]["base_url"] = ai::without_login(s["ai"]["base_url"]);
     }
     return s;
   };
@@ -694,6 +695,12 @@ bool SynapseServer::serve_once(bool& restart) {
           }
         }
         next.update(restored);
+        // A key was entered for one server: with another address it is not sent there, but has to be entered again.
+        if (next.contains("base_url") && !(next.contains("key") && !next["key"].is_null() && !restored.contains("key"))) {
+          const std::string provider = next.contains("provider") ? str(next, "provider") : str(now, "provider");
+          const json before = provider == str(now, "provider") ? now : now.value("saved", json::object()).value(provider, json::object());
+          if (ai::server_of({provider, str(before, "base_url"), "", ""}) != ai::server_of({provider, str(next, "base_url"), "", ""})) next["key"] = next["key_hint"] = nullptr;
+        }
         if (ai.value("clear_key", false)) {
           next["key"] = nullptr;
           next["key_hint"] = nullptr;

@@ -7,9 +7,11 @@
 #include <fstream>
 #include <iterator>
 #include <mutex>
+#include <sstream>
 #include <system_error>
 #include <vector>
 
+#include "secrets.hpp"
 #include "settings.hpp"
 #include "sha256.hpp"
 #include "update_signature.hpp"
@@ -154,9 +156,19 @@ std::string prepare(const std::string& url, const std::string& sha256) {
 #endif
 
   std::error_code ec;
-  fs::path dir = fs::temp_directory_path(ec) / "synapse-update";
-  fs::remove_all(dir, ec);
-  fs::create_directories(dir, ec);
+  const fs::path temp = fs::temp_directory_path(ec);
+  for (fs::directory_iterator it(temp, ec), end; !ec && it != end; it.increment(ec)) {
+    std::error_code ignored;  // what is left of earlier updates
+    if (paths::str(it->path().filename()).rfind("synapse-update", 0) == 0) fs::remove_all(it->path(), ignored);
+  }
+  // Everybody on the computer may write into the folder for temporary files. The file is checked here and installed
+  // as root afterwards, so it must be in a new folder that nobody else could make or change.
+  std::ostringstream id;
+  for (unsigned char c : secrets::random_bytes(16)) id << std::hex << static_cast<int>(c);
+  fs::path dir = temp / ("synapse-update-" + id.str());
+  if (!fs::create_directory(dir, ec) || ec) return "download: no folder";
+  fs::permissions(dir, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec | fs::perms::others_read | fs::perms::others_exec, ec);
+  if (ec) return "download: no folder";
   fs::path file = dir / name;
   if (std::string err = download(url, file); !err.empty()) return err;
   if (Sha256::of_file(file) != expected) {

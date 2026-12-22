@@ -263,6 +263,8 @@ class NoteStore {
   std::optional<NoteText> text_locked(int64_t id);
   void create_mock_exam_tables();
   std::vector<MockQuestion> mock_questions_locked(int64_t test_id);
+  // Never the number of a deleted note: another window may still show that one, and would save into the new one.
+  int64_t next_id_locked();
   std::optional<Note> get_locked(int64_t id);
   int new_introduced_today(int64_t now_ms, const CardScope& scope);
   int exam_new_quota(int64_t now_ms, int64_t exam_id, int64_t exam_date);

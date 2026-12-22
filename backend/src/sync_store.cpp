@@ -490,8 +490,8 @@ std::optional<std::pair<int64_t, int64_t>> SyncStore::write_note(const std::stri
   } else {
     if (expect) return std::nullopt;
     const int64_t updated = std::min(now, v["updated"].get<int64_t>());
-    Stmt(db_, "INSERT INTO notes(title, content, created_at, updated_at, uid) VALUES (?, ?, ?, ?, ?)")
-        .bind(1, title).bind(2, content).bind(3, std::min(updated, v["created"].get<int64_t>())).bind(4, updated).bind(5, uid).run();
+    Stmt(db_, "INSERT INTO notes(title, content, created_at, updated_at, uid, id) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(1, title).bind(2, content).bind(3, std::min(updated, v["created"].get<int64_t>())).bind(4, updated).bind(5, uid).bind(6, s_.next_id_locked()).run();
     id = db_.last_insert_id();
     version = updated;
     s_.index_note(id, content, uid);

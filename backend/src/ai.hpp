@@ -22,6 +22,10 @@ struct Config {
 
 // Provider defaults filled in; empty provider if unknown.
 Config resolved(Config c);
+// Scheme, name and port the key would be sent to.
+std::string server_of(const Config& c);
+// The address without "name:password@".
+std::string without_login(const std::string& url);
 bool needs_key(const std::string& provider);
 
 struct Request {
