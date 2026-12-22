@@ -64,7 +64,7 @@ void send_json(httplib::Response& res, const json& body, int status = 200) {
   res.set_content(body.dump(-1, ' ', false, json::error_handler_t::replace), "application/json");
 }
 
-int64_t path_id(const httplib::Request& req) { return std::stoll(req.matches[1]); }
+int64_t path_id(const httplib::Request& req, size_t group = 1) { return std::stoll(req.matches[group]); }
 
 // Brackets inside each other, not counting those in strings. Walking JSON is recursive, so a body
 // nested a million times would run off the end of the stack.
@@ -1270,6 +1270,16 @@ bool SynapseServer::serve_once(bool& restart) {
   });
   srv.Get(R"(/api/notes/(\d+)/backlinks)", [&](Req req, Res res) { send_json(res, svc.backlinks(path_id(req))); });
   srv.Get(R"(/api/notes/(\d+)/similar)", [&](Req req, Res res) { send_json(res, svc.similar(path_id(req))); });
+  // "Does not fit". Also for paired devices: they may write the notes themselves, this only hides a suggestion.
+  srv.Get(R"(/api/notes/(\d+)/unlike)", [&](Req req, Res res) { send_json(res, svc.unlike(path_id(req))); });
+  srv.Put(R"(/api/notes/(\d+)/unlike/(\d+))", [&](Req req, Res res) {
+    svc.set_unlike(path_id(req), path_id(req, 2), true);
+    res.status = 204;
+  });
+  srv.Delete(R"(/api/notes/(\d+)/unlike/(\d+))", [&](Req req, Res res) {
+    svc.set_unlike(path_id(req), path_id(req, 2), false);
+    res.status = 204;
+  });
   srv.Get(R"(/api/notes/(\d+)/databases)", [&](Req req, Res res) { send_json(res, svc.databases(path_id(req))); });
   srv.Get(R"(/api/notes/(\d+)/cards)", [&](Req req, Res res) { send_json(res, svc.note_cards(path_id(req))); });
 

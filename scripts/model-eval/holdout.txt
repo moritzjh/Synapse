@@ -1,0 +1,198 @@
+# More notes for scripts/model-eval/tune.py, only to check a result: long, full of code, or very short.
+# They were written before any of the settings was tried on them. Never choose a setting with them.
+## python*
+@ Listen und Slicing
+```python
+xs = [3, 1, 2]
+xs.append(4)
+xs[1:3]      # von 1 bis vor 3
+xs[::-1]     # umgedreht
+sorted(xs, key=lambda x: -x)
+[x * x for x in xs if x % 2 == 0]
+```
+Slices kopieren die Liste, `b = xs` nicht.
+@ Dictionaries
+```python
+d = {"a": 1}
+d.get("b", 0)
+for k, v in d.items():
+    print(k, v)
+from collections import Counter, defaultdict
+Counter("banane").most_common(2)
+```
+@ Klassen
+```python
+class Konto:
+    def __init__(self, stand=0):
+        self.stand = stand
+    def einzahlen(self, betrag):
+        self.stand += betrag
+
+class Sparkonto(Konto):
+    zins = 0.02
+```
+self ist das Objekt. super().__init__() ruft den Konstruktor der Oberklasse.
+@ Exceptions
+```python
+try:
+    n = int(input())
+except ValueError as e:
+    print("keine Zahl", e)
+finally:
+    datei.close()
+```
+raise wirft selbst eine. with open(...) schließt die Datei auch bei Fehlern.
+@ Decorators & generators
+```python
+def timed(f):
+    def inner(*args):
+        t = time.time(); r = f(*args)
+        print(f.__name__, time.time() - t)
+        return r
+    return inner
+
+def count():
+    n = 0
+    while True:
+        yield n
+        n += 1
+```
+## git*
+@ Git Grundlagen
+git init, git add ., git commit -m "...", git status, git log --oneline. Staging area zwischen Arbeitsordner und Repository.
+@ Branches
+```bash
+git switch -c feature
+git merge main
+git rebase main      # nur lokal!
+git branch -d feature
+```
+@ Merge-Konflikte
+Beide Seiten haben dieselbe Zeile geändert. Markierungen `<<<<<<<` und `>>>>>>>` auflösen, dann git add und committen.
+@ Undo things
+```bash
+git restore file.txt
+git reset --soft HEAD~1
+git revert abc123
+git reflog
+```
+## statistik*
+@ Mittelwert und Varianz
+$\bar x = \frac1n \sum x_i$, $s^2 = \frac{1}{n-1}\sum (x_i-\bar x)^2$. Standardabweichung ist die Wurzel. Median ist robust gegen Ausreißer.
+@ Normalverteilung
+Glockenkurve mit $\mu$ und $\sigma$. 68 % liegen in einer Standardabweichung, 95 % in zwei. z-Wert: $(x-\mu)/\sigma$
+@ Hypothesentest
+Nullhypothese H0, Signifikanzniveau 5 %, p-Wert. Fehler 1. Art: H0 verworfen, obwohl sie stimmt. t-Test vergleicht zwei Mittelwerte.
+@ Korrelation
+Pearson r zwischen -1 und 1. Korrelation ist nicht Kausalität!
+@ Bayes
+P(A|B) = P(B|A) P(A) / P(B)
+@ Confidence intervals
+Mean ± 1.96 standard errors covers the true mean in 95 % of samples. Wider with small n.
+## ökologie*
+@ Ökosystem Wald (Vorlesung 3)
+Ein Ökosystem besteht aus Biotop (Lebensraum) und Biozönose (Lebensgemeinschaft). Beim Wald unterscheidet man Stockwerke: Wurzelschicht, Moosschicht, Krautschicht, Strauchschicht und Baumschicht.
+Produzenten sind vor allem die Bäume. Sie bauen aus CO2 und Wasser organische Stoffe auf. Konsumenten erster Ordnung wie Rehe und Raupen fressen Pflanzen, Konsumenten zweiter Ordnung wie Meisen fressen die Raupen. Destruenten – Pilze, Bakterien, Regenwürmer – zersetzen Laub und tote Tiere, so kommen die Mineralstoffe zurück in den Boden.
+Energie fließt nur in eine Richtung, Stoffe laufen im Kreis. Von einer Trophieebene zur nächsten bleiben etwa 10 % der Energie. Deshalb gibt es nur wenige Greifvögel.
+Abiotische Faktoren: Licht, Temperatur, Wasser, pH-Wert des Bodens. Im Frühling blühen Buschwindröschen, bevor die Buchen Blätter haben und den Boden beschatten.
+Biotische Faktoren: Konkurrenz, Räuber, Parasiten, Symbiose. Mykorrhiza: Pilz liefert Wasser und Phosphat, der Baum Zucker.
+Waldschäden: saurer Regen in den 80ern, heute Trockenheit und Borkenkäfer, vor allem in Fichtenmonokulturen. Mischwald ist stabiler.
+Klausurtipp: Nahrungsnetz zeichnen können und erklären, was passiert, wenn eine Art wegfällt.
+@ Räuber-Beute-Beziehung
+Lotka-Volterra: Populationen schwanken periodisch, der Räuber folgt der Beute. Beispiel Luchs und Schneeschuhhase.
+@ Nahrungskette
+Gras → Heuschrecke → Frosch → Storch
+@ Stickstoffkreislauf
+Knöllchenbakterien binden N2, Nitrifikation macht aus Ammonium Nitrat, Denitrifikation gibt N2 zurück.
+@ Ecological niche
+Total of all requirements of a species. Two species with the same niche cannot coexist (competitive exclusion).
+## französische-revolution*
+@ Ursachen 1789
+Staatsbankrott, Missernten, Ständegesellschaft: der dritte Stand zahlt die Steuern. Ideen der Aufklärung.
+@ Von der Bastille bis zur Verfassung
+Nach der Einberufung der Generalstände im Mai 1789 streiten die Stände darüber, ob nach Köpfen oder nach Ständen abgestimmt wird. Der dritte Stand erklärt sich am 17. Juni zur Nationalversammlung. Im Ballhausschwur versprechen die Abgeordneten, erst auseinanderzugehen, wenn Frankreich eine Verfassung hat.
+Am 14. Juli stürmen Pariser Handwerker und Kaufleute die Bastille. Auf dem Land greifen Bauern Schlösser an (Grande Peur). In der Nacht vom 4. August hebt die Nationalversammlung die Feudalrechte auf, am 26. August folgt die Erklärung der Menschen- und Bürgerrechte.
+Im Oktober ziehen die Marktfrauen nach Versailles und holen den König nach Paris. Kirchengüter werden verstaatlicht, bezahlt wird mit Assignaten, die rasch an Wert verlieren.
+Im Juni 1791 versucht Ludwig XVI. zu fliehen und wird in Varennes erkannt. Die Verfassung vom September 1791 macht Frankreich zur konstitutionellen Monarchie mit Zensuswahlrecht: nur wer genug Steuern zahlt, darf wählen. Frauen bleiben ausgeschlossen, Olympe de Gouges protestiert dagegen.
+@ Terrorherrschaft
+Wohlfahrtsausschuss, Robespierre, Guillotine. Endet 1794 mit seiner Hinrichtung.
+@ Napoleon
+Staatsstreich 1799, Kaiser 1804, Code civil. Niederlage in Russland 1812, Waterloo 1815.
+@ Jacobins and Girondins
+Radicals vs moderates in the National Convention. Vote on the execution of Louis XVI.
+## react*
+@ useState
+```tsx
+const [n, setN] = useState(0)
+return <button onClick={() => setN(n + 1)}>{n}</button>
+```
+Nie direkt ändern, immer mit dem Setter.
+@ useEffect
+```tsx
+useEffect(() => {
+  const id = setInterval(tick, 1000)
+  return () => clearInterval(id)
+}, [tick])
+```
+Läuft nach dem Rendern. Abhängigkeiten angeben!
+@ Props und Kinder
+```tsx
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return <section><h2>{title}</h2>{children}</section>
+}
+```
+@ Context
+createContext + Provider, useContext liest den Wert. Gut für Theme oder Sprache, nicht für alles.
+## kafka*
+@ Die Verwandlung
+Gregor Samsa erwacht als Ungeziefer. Familie, Schuld, Entfremdung durch die Arbeit. Der Vater bewirft ihn mit Äpfeln.
+@ Der Prozess
+Josef K. wird verhaftet, ohne zu wissen warum. Undurchschaubares Gericht, Türhüterparabel, Hinrichtung im Steinbruch.
+@ Brief an den Vater
+1919 geschrieben, nie abgeschickt. Angst vor dem übermächtigen Vater.
+@ Kafkaesk
+bedrohlich, absurd, ausweglos
+## training*
+@ Trainingsplan
+Mo: Kniebeugen 3x8, Bankdrücken 3x8. Mi: Kreuzheben 1x5, Klimmzüge. Fr: Schulterdrücken, Rudern. Jede Woche 2,5 kg mehr.
+@ Kreuzheben Technik
+Rücken gerade, Stange nah am Schienbein, aus den Beinen drücken.
+@ Eiweiß
+1,6 g pro kg Körpergewicht. Quark, Linsen, Eier.
+@ Laufen
+Di 5 km locker, So 10 km. Puls unter 150.
+## steuern*
+@ Umsatzsteuer
+19 % und 7 %. Vorsteuer abziehen. Voranmeldung bis zum 10.
+@ Einkommensteuer
+Grundfreibetrag, progressiver Tarif bis 45 %. Werbungskosten, Sonderausgaben.
+@ Gewerbesteuer
+Messzahl 3,5 % mal Hebesatz der Gemeinde. Freibetrag 24.500 € für Personengesellschaften.
+@ Abschreibung
+AfA linear über die Nutzungsdauer. Geringwertige Wirtschaftsgüter bis 800 € sofort.
+## einzeln6*
+@ TODO
+- Mail an Prof
+- Drucker
+## einzeln7*
+@ Idee
+App für Pflanzen gießen?
+## einzeln8*
+@ Buchliste
+Der Zauberberg, 1984, Sapiens, Tschick
+## einzeln9*
+@ Protokoll Fachschaft
+Anwesend: 7. Top 1 Sommerfest: Termin 12. Juli, Grill leihen, Budget 400 €. Top 2 Erstiwoche: Kneipentour, Stadtrallye, wer macht das Plakat? Top 3 Kaffeemaschine ist kaputt. Nächstes Treffen in zwei Wochen.
+## einzeln10*
+@ Vorlage Vorlesung
+Datum: 
+Dozent: 
+Thema: 
+Fragen: 
+Zusammenfassung: 
+## einzeln11*
+@ WLAN Router
+Passwort klebt unten drauf. Neustart: 10 Sekunden Knopf drücken.
+## einzeln12*
+@ Geburtstage
+Mama 3.4., Jonas 17.8., Oma 21.12.

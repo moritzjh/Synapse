@@ -432,6 +432,18 @@ json Service::similar(int64_t id, size_t k) {
   return arr(store_.titles_for(relatedness(semantic_.similar(id, k), semantic_.note_threshold(), 0.5f)));
 }
 
+json Service::unlike(int64_t id) {
+  SemanticIndex::Scored others;
+  for (const auto& [a, b] : store_.unlike_pairs())
+    if (a == id || b == id) others.emplace_back(a == id ? b : a, 0.f);
+  return arr(store_.titles_for(others));
+}
+
+void Service::set_unlike(int64_t id, int64_t other, bool active) {
+  if (!store_.set_unlike(id, other, active)) throw ServiceError(404, "note not found");
+  semantic_.unlike_changed(!active);
+}
+
 json Service::related(int64_t id) {
   auto n = store_.get(id);
   if (!n) throw ServiceError(404, "note not found");

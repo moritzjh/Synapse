@@ -1,11 +1,13 @@
 #pragma once
 
+#include <algorithm>
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -45,6 +47,8 @@ class SemanticIndex {
   }
 
   Scored similar(int64_t id, size_t k);
+  // The pairs the user does not find similar have changed. `relink`: also look for new links.
+  void unlike_changed(bool relink);
   Scored search(const std::string& query, size_t k);
 
   // Embeddings of arbitrary texts (same space as the notes), e.g. to compare passages. Empty if disabled.
@@ -84,6 +88,7 @@ class SemanticIndex {
   Scored knn(const std::vector<float>& v, size_t k, int64_t exclude);
   std::vector<float> centre() const;  // needs index_mu_
   void relink_all();
+  bool unlike(int64_t a, int64_t b) const { return unlike_.count({std::min(a, b), std::max(a, b)}) > 0; }  // needs index_mu_
 
   NoteStore& store_;
   std::function<void(int64_t)> on_changed_, on_removed_;
@@ -97,6 +102,7 @@ class SemanticIndex {
   std::unordered_map<int64_t, std::vector<float>> vectors_;
   std::vector<float> background_;  // mean embedding of unrelated texts; empty = notes are compared as they are
   std::vector<float> language_;    // unit vector left out of every comparison (Embedder::remove_language), or empty
+  std::set<std::pair<int64_t, int64_t>> unlike_;  // (smaller id, larger id)
   size_t capacity_ = 0;
   size_t dim_ = 0;
 

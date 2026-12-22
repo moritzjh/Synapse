@@ -17,7 +17,9 @@ using json = nlohmann::json;
 
 namespace {
 
-constexpr int kSchemaVersion = 6;
+constexpr int kSchemaVersion = 7;
+constexpr const char* kUnlikePairs = "SELECT x.id, y.id FROM unlike u JOIN notes x ON x.uid = u.a AND x.uid != '' "
+                                     "JOIN notes y ON y.uid = u.b AND y.uid != '' WHERE u.active";
 
 int64_t now_ms() {
   using namespace std::chrono;
@@ -135,6 +137,19 @@ void NoteStore::migrate() {
         text    TEXT NOT NULL,
         vec     BLOB NOT NULL
       );
+    )sql");
+  }
+  if (version < 7) {
+    db_.exec(R"sql(
+      -- Notes the user does not find similar, by their ids that never change (a < b). `active` = 0: taken back,
+      -- which has to be known when another device still has it.
+      CREATE TABLE IF NOT EXISTS unlike (
+        a      TEXT NOT NULL,
+        b      TEXT NOT NULL,
+        active INTEGER NOT NULL,
+        at     INTEGER NOT NULL,
+        PRIMARY KEY (a, b)
+      ) WITHOUT ROWID;
     )sql");
   }
   db_.exec(("PRAGMA user_version = " + std::to_string(kSchemaVersion)).c_str());
@@ -575,7 +590,11 @@ Graph NoteStore::graph() {
       linked.insert({std::min(src, dst), std::max(src, dst)});
     }
   }
-  // Semantic edges are only shown where no explicit link exists.
+  // Semantic edges are only shown where no explicit link exists, and the user did not object.
+  {
+    Stmt s(db_, kUnlikePairs);
+    while (s.step()) linked.insert(std::minmax(s.col_int(0), s.col_int(1)));
+  }
   Stmt s(db_, "SELECT a, b, score FROM semantic_links");
   while (s.step()) {
     int64_t a = s.col_int(0), b = s.col_int(1);
@@ -1107,6 +1126,57 @@ void NoteStore::replace_semantic_links(const std::vector<SemanticLink>& links) {
     ins.reset();
   }
   tx.commit();
+}
+
+bool NoteStore::set_unlike(int64_t id, int64_t other, bool active) {
+  std::lock_guard lock(mu_);
+  auto uid_of = [&](int64_t note) {
+    Stmt s(db_, "SELECT uid FROM notes WHERE id = ?");
+    s.bind(1, note);
+    return s.step() ? s.col_text(0) : std::string();
+  };
+  std::string a = uid_of(id), b = uid_of(other);
+  if (a.empty() || b.empty() || a == b) return false;
+  if (b < a) std::swap(a, b);
+  Tx tx(db_);
+  // later than what is there, even if the clock of another device is ahead
+  Stmt(db_, "INSERT INTO unlike(a, b, active, at) VALUES (?1, ?2, ?3, ?4) "
+            "ON CONFLICT(a, b) DO UPDATE SET active = ?3, at = MAX(?4, at + 1)")
+      .bind(1, a).bind(2, b).bind(3, int64_t{active}).bind(4, now_ms()).run();
+  if (active) Stmt(db_, "DELETE FROM semantic_links WHERE a = ? AND b = ?").bind(1, std::min(id, other)).bind(2, std::max(id, other)).run();
+  tx.commit();
+  return true;
+}
+
+std::vector<std::pair<int64_t, int64_t>> NoteStore::unlike_pairs() {
+  std::lock_guard lock(mu_);
+  Stmt s(db_, kUnlikePairs);
+  std::vector<std::pair<int64_t, int64_t>> out;
+  while (s.step()) out.emplace_back(s.col_int(0), s.col_int(1));
+  return out;
+}
+
+std::vector<Unlike> NoteStore::unlike() {
+  std::lock_guard lock(mu_);
+  Stmt s(db_, "SELECT a, b, active, at FROM unlike ORDER BY a, b");
+  std::vector<Unlike> out;
+  while (s.step()) out.push_back({s.col_text(0), s.col_text(1), s.col_int(2) != 0, s.col_int(3)});
+  return out;
+}
+
+bool NoteStore::merge_unlike(const std::vector<Unlike>& theirs) {
+  std::lock_guard lock(mu_);
+  Tx tx(db_);
+  bool changed = false;
+  Stmt s(db_, "INSERT INTO unlike(a, b, active, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(a, b) DO UPDATE SET active = ?3, at = ?4 "
+              "WHERE ?4 > at OR (?4 = at AND ?3 > active)");
+  for (const auto& u : theirs) {
+    s.bind(1, u.a).bind(2, u.b).bind(3, int64_t{u.active}).bind(4, u.at).run();
+    changed |= sqlite3_changes(db_.handle()) > 0;
+    s.reset();
+  }
+  tx.commit();
+  return changed;
 }
 
 std::vector<Neighbor> NoteStore::titles_for(const std::vector<std::pair<int64_t, float>>& scored) {

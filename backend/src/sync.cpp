@@ -472,7 +472,7 @@ json Sync::handle(Session& s, const json& q) {
     }
     const int64_t seq = store_.last_seq();
     saw(seq);
-    return {{"proto", kProtocol}, {"name", own_name()}, {"vault", store_.vault()}, {"epoch", epoch()}, {"seq", seq}, {"notes", store_.count_notes()}, {"canvases", store_.count_canvases()}, {"linked", linked}};
+    return {{"proto", kProtocol}, {"name", own_name()}, {"vault", store_.vault()}, {"epoch", epoch()}, {"seq", seq}, {"notes", store_.count_notes()}, {"canvases", store_.count_canvases()}, {"linked", linked}, {"unlike", true}};
   }
   if (op == "begin") {
     const std::string vault = str(q, "vault"), their_epoch = str(q, "epoch");
@@ -666,6 +666,8 @@ void Sync::run_round(const Peer& p, Line& line) {
   mine["drop"] = drop;
   if (!mine["make"].empty() || !drop.empty()) line.ask(mine);
   if (sent) line.ask({{"op", "links"}});
+  // an older version does not know them
+  if (hello.value("unlike", json()) == true) apply_.take_unlike(line.ask({{"op", "unlike"}, {"pairs", apply_.unlike()}})["pairs"]);
   // whoever changed them last: the partner decides and tells what holds
   opt_.study(line.ask({{"op", "study"}, {"study", opt_.study(nullptr)}}));
 

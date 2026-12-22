@@ -557,6 +557,11 @@ void SyncStore::change_uid(const std::string& from, const std::string& to) {
   Stmt(db_, "UPDATE notes SET uid = ? WHERE uid = ?").bind(1, to).bind(2, from).run();
   Stmt(db_, "UPDATE note_versions SET note_uid = ? WHERE note_uid = ?").bind(1, to).bind(2, from).run();
   Stmt(db_, "UPDATE OR IGNORE card_memory SET note_uid = ? WHERE note_uid = ?").bind(1, to).bind(2, from).run();
+  Stmt(db_, "INSERT INTO unlike(a, b, active, at) SELECT MIN(other, ?2), MAX(other, ?2), active, at "
+            "FROM (SELECT CASE a WHEN ?1 THEN b ELSE a END AS other, active, at FROM unlike WHERE a = ?1 OR b = ?1) WHERE other != ?2 "
+            "ON CONFLICT(a, b) DO UPDATE SET active = excluded.active, at = excluded.at WHERE excluded.at > at")
+      .bind(1, from).bind(2, to).run();
+  Stmt(db_, "DELETE FROM unlike WHERE a = ?1 OR b = ?1").bind(1, from).run();
   // other partners know it by its old name, and get the reviews under the new one
   log("note", from, "delete");
   std::vector<std::string> cards;

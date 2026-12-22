@@ -626,6 +626,25 @@ json SyncApply::accept(const json& i) {
   return {{"have", item(key, store_.read(key))}};
 }
 
+json SyncApply::unlike() {
+  json rows = json::array();
+  for (const auto& u : svc_.store_.unlike()) rows.push_back({u.a, u.b, u.active, u.at});
+  return rows;
+}
+
+void SyncApply::take_unlike(const json& rows) {
+  if (!rows.is_array() || rows.size() > 100'000) bad("invalid pairs");
+  std::vector<Unlike> pairs;
+  for (const auto& r : rows) {
+    if (!r.is_array() || r.size() != 4 || !r[0].is_string() || !r[1].is_string() || !r[2].is_boolean() || !r[3].is_number_integer()) bad("invalid pair");
+    // The time may be ahead of this clock: changing the pair here always makes it later (NoteStore::set_unlike).
+    Unlike u{r[0], r[1], r[2], std::clamp<int64_t>(r[3].get<int64_t>(), 0, 253'402'300'799'000)};
+    if (!is_uid(u.a) || !is_uid(u.b) || u.a >= u.b) bad("invalid pair");
+    pairs.push_back(std::move(u));
+  }
+  if (svc_.store_.merge_unlike(pairs)) svc_.semantic_.unlike_changed(true);
+}
+
 json SyncApply::answer(const std::string& peer, const json& q) {
   const std::string op = text(q, "op", 20);
   auto list = [&](const char* key, size_t max) -> const json& {
@@ -726,6 +745,10 @@ json SyncApply::answer(const std::string& peer, const json& q) {
       }
     }
     return {{"results", results}};
+  }
+  if (op == "unlike") {
+    take_unlike(q.value("pairs", json()));
+    return {{"pairs", unlike()}};
   }
   if (op == "folders") return folders(number(q, "after"), number(q, "until"));
   if (op == "set_folders") {

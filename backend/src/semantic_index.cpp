@@ -110,6 +110,7 @@ int64_t now_ms() {
 }  // namespace
 
 SemanticIndex::SemanticIndex(NoteStore& store, std::unique_ptr<Embedder> embedder) : store_(store) {
+  unlike_changed(false);
   thread_ = std::thread([this] { worker(); });
   set_embedder(std::move(embedder));
 }
@@ -195,6 +196,21 @@ void SemanticIndex::build_index(const std::shared_ptr<Embedder>& e) {
   language_.swap(language);
   capacity_ = capacity;
   dim_ = dim;
+}
+
+void SemanticIndex::unlike_changed(bool relink) {
+  std::set<std::pair<int64_t, int64_t>> pairs;
+  for (const auto& [a, b] : store_.unlike_pairs()) pairs.emplace(std::min(a, b), std::max(a, b));
+  {
+    std::lock_guard lock(index_mu_);
+    unlike_.swap(pairs);
+  }
+  if (!relink) return;
+  {
+    std::lock_guard lock(queue_mu_);
+    relink_ = true;
+  }
+  queue_cv_.notify_all();
 }
 
 void SemanticIndex::note_changed(int64_t id) {
@@ -295,11 +311,13 @@ void SemanticIndex::relink_all() {
   auto e = current();
   if (!e) return;
   std::vector<std::pair<int64_t, std::vector<float>>> notes;
+  std::set<std::pair<int64_t, int64_t>> apart;
   {
     std::lock_guard lock(index_mu_);
     const auto c = centre();
     notes.reserve(vectors_.size());
     for (const auto& [id, v] : vectors_) notes.emplace_back(id, centred(v, c, language_));
+    apart = unlike_;
   }
   const float threshold = note_threshold(*e);
   std::vector<NoteStore::SemanticLink> links;
@@ -312,7 +330,7 @@ void SemanticIndex::relink_all() {
     for (size_t j = 0; j < notes.size(); ++j) {
       if (j == i) continue;
       const float s = dot(notes[i].second, notes[j].second);
-      if (s >= threshold) best.emplace_back(notes[j].first, s);
+      if (s >= threshold && !apart.count(std::minmax(notes[i].first, notes[j].first))) best.emplace_back(notes[j].first, s);
     }
     keep_best(best, kLinksPerNote);
     for (const auto& [other, score] : best) links.push_back({notes[i].first, other, score});
@@ -361,7 +379,7 @@ SemanticIndex::Scored SemanticIndex::similar(int64_t id, size_t k) {
   Scored out;
   out.reserve(vectors_.size());
   for (const auto& [other, u] : vectors_)
-    if (other != id && u.size() == v.size()) out.emplace_back(other, dot(v, centred(u, c, language_)));
+    if (other != id && u.size() == v.size() && !unlike(id, other)) out.emplace_back(other, dot(v, centred(u, c, language_)));
   keep_best(out, k);
   return out;
 }

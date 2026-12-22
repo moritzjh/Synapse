@@ -113,6 +113,13 @@ struct NoteMastery {
   double retention = 0;  // mean recall probability of the cards studied so far (0 if none)
 };
 
+// "These two notes are not similar", said by the user. Kept by uid, so it survives renaming and other devices understand it.
+struct Unlike {
+  std::string a, b;     // a < b
+  bool active = true;   // false = taken back
+  int64_t at = 0;
+};
+
 struct CardEmbedding {
   std::string text;  // what was embedded
   std::vector<float> vec;
@@ -252,6 +259,11 @@ class NoteStore {
   // Replaces the semantic links of the whole vault.
   void replace_semantic_links(const std::vector<SemanticLink>& links);
   void set_semantic_links(int64_t id, const std::vector<std::pair<int64_t, float>>& neighbors);
+  // False if there is no such pair of notes.
+  bool set_unlike(int64_t id, int64_t other, bool active);
+  std::vector<std::pair<int64_t, int64_t>> unlike_pairs();  // of notes that are here
+  std::vector<Unlike> unlike();                             // all, also those taken back
+  bool merge_unlike(const std::vector<Unlike>& theirs);     // the later one wins; true if something changed
   std::vector<Neighbor> titles_for(const std::vector<std::pair<int64_t, float>>& scored);
 
  private:

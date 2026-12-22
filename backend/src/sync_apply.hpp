@@ -53,6 +53,10 @@ class SyncApply {
   // --- the other side: answers one question {op, …} ---
   nlohmann::json answer(const std::string& peer, const nlohmann::json& q);
 
+  // --- pairs of notes the user does not find similar. Few and small: all of them go across in every round, [a, b, active, at] ---
+  nlohmann::json unlike();
+  void take_unlike(const nlohmann::json& rows);
+
   // --- folders: {make: [...], drop: [...]} since `after` ---
   nlohmann::json folders(int64_t after, int64_t until);
   void take_folders(const nlohmann::json& f);

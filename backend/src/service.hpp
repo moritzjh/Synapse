@@ -92,6 +92,9 @@ class Service {
 
   nlohmann::json backlinks(int64_t id);
   nlohmann::json similar(int64_t id, size_t k = 8);
+  // Notes the user does not find similar to this one: [{id, title}]
+  nlohmann::json unlike(int64_t id);
+  void set_unlike(int64_t id, int64_t other, bool active);
   nlohmann::json related(int64_t id);  // links + backlinks + similar
   nlohmann::json search(const std::string& q);
   nlohmann::json semantic_search(const std::string& q, size_t k = 10);
