@@ -1,4 +1,5 @@
 import { t } from './i18n'
+import { afterLogout, beforeLogout } from './offline'
 
 /** Whether this browser may use Synapse, see backend/src/access.hpp. */
 export interface Session {
@@ -67,7 +68,9 @@ export const pair = (code: string) => accessRequest('/auth/pair', 'POST', { code
 export const login = (password: string) => accessRequest('/auth/login', 'POST', { password, name: deviceName() })
 
 export async function logout() {
+  if (!(await beforeLogout())) return
   await accessRequest('/auth/logout', 'POST')
+  await afterLogout()
   location.reload()
 }
 

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import App from '../App'
 import { getSession, onSignedOut, pair, takePairCode, type Session } from '../auth'
+import { awake, locked as forgetCopies, start as startOffline } from '../offline'
+import { current } from '../offline/state'
 import Login from './Login'
 
 interface Start {
@@ -12,8 +14,11 @@ interface Start {
 /** Uses up a scanned code if this browser is not connected yet. */
 async function start(): Promise<Start> {
   const code = takePairCode()
+  await awake
   try {
-    const session = await getSession()
+    // with copies on this device there is something to show, so do not wait long for a slow connection
+    const slow = new Promise<never>((_, fail) => current().since && setTimeout(() => fail(new Error('slow')), 4000))
+    const session = await Promise.race([getSession(), slow])
     if (!code || !session.required || session.authenticated) return { session }
     try {
       await pair(code)
@@ -39,6 +44,8 @@ export default function Gate() {
     const show = ({ session, error }: Start) => {
       const locked = !!session?.required && !session.authenticated
       setSignIn(locked ? { password: session.password, error } : null)
+      if (locked) void forgetCopies()
+      else startOffline()
       // Not reachable: the app says so itself and keeps trying; its first 401 leads back here.
       if (!locked) setReady(true)
     }
@@ -69,6 +76,7 @@ export default function Gate() {
           password={signIn.password}
           error={signIn.error}
           onDone={() => {
+            startOffline()
             setSignIn(null)
             setReady(true)
           }}

@@ -30,6 +30,10 @@ import WikiPage from './wiki/WikiPage'
 import CanvasPage from './canvas/CanvasPage'
 import { canvasApi } from './canvas/api'
 import { canvasTitle } from './canvas/names'
+import { NeedsConnection, OfflineLine, OfflineNote, OfflineNotes } from './offline/ui'
+import { localQueue, localTree } from './offline/pack'
+import { current as connection, useOffline } from './offline/state'
+import OfflineSection from './offline/OfflineSection'
 import { useMedia } from './useMedia'
 import { t } from './i18n'
 
@@ -71,7 +75,20 @@ export default function App() {
     return () => window.removeEventListener('keydown', close)
   }, [drawer])
 
+  // Without a connection the page that is open stays as it is (something may be half written in it); what is opened
+  // after that comes from this device.
+  const { offline } = useOffline()
+  const seen = useRef(false) // Synapse answered since the app was opened
+  const live = useRef<View | null>(null)
+  if (!offline && seen.current) live.current = view
+  const local = offline && (view !== live.current || view.kind === 'home')
+  const online = <A extends unknown[]>(run: (...a: A) => unknown) => (...a: A) => {
+    if (connection().offline) setError(t('Das geht erst wieder mit Verbindung.'))
+    else run(...a)
+  }
+
   const refreshMeta = useCallback(() => {
+    if (connection().offline) return void localQueue().then((q) => q && setDue(q.stats.due + q.stats.new)).catch(() => {})
     cardApi.stats().then((s) => setDue(s.due + s.new)).catch(() => {})
     semanticApi.status().then(setStatus).catch(() => {})
     examApi.list().then(setExams).catch(() => {})
@@ -81,9 +98,16 @@ export default function App() {
   const refresh = useCallback(async () => {
     try {
       setTree(await api.tree())
+      seen.current = true
       setError(null)
       refreshMeta()
     } catch (e) {
+      if (connection().offline) {
+        const kept = await localTree().catch(() => null)
+        if (!seen.current && kept) setTree(kept)
+        setError(null)
+        return refreshMeta()
+      }
       setError(t('Backend nicht erreichbar ({message})', { message: (e as Error).message }))
     }
   }, [refreshMeta])
@@ -107,6 +131,10 @@ export default function App() {
   const study = (path: string, name: string) => setView({ kind: 'review', scope: { path, name } })
 
   const createNote = async (title = '', where: { folder?: string; parentId?: number } = {}) => {
+    if (connection().offline) {
+      openCapture()
+      return
+    }
     const note = await api.createNote(title, '', where)
     await refresh()
     openNote(note.id)
@@ -182,7 +210,7 @@ export default function App() {
       { id: 'inbox', title: t('Eingang sortieren'), icon: 'inbox' as const, keywords: 'inbox process eingang sortieren', run: () => setView({ kind: 'inbox' }) },
     ] : []),
     ...(brain.wiki ? [{ id: 'wiki', title: t('KI-Wiki'), icon: 'book' as const, keywords: 'ai wiki ki', run: () => setView({ kind: 'wiki' }) }] : []),
-    { id: 'import', title: t('Importieren'), icon: 'import', keywords: 'import anki notion obsidian pdf', run: () => setImporting(true) },
+    { id: 'import', title: t('Importieren'), icon: 'import', keywords: 'import anki notion obsidian pdf', run: () => !connection().offline && setImporting(true) },
     { id: 'settings', title: t('Einstellungen'), icon: 'gear', keywords: 'settings options sprache language', run: () => setView({ kind: 'settings' }) },
   ], [brain.on, brain.wiki])
 
@@ -215,12 +243,12 @@ export default function App() {
         status={status}
         onNavigate={setView}
         onCreateNote={(where) => createNote('', where)}
-        onDeleteNote={deleteNote}
-        onCreateCanvas={createCanvas}
-        onDeleteCanvas={deleteCanvas}
+        onDeleteNote={online(deleteNote)}
+        onCreateCanvas={online(createCanvas)}
+        onDeleteCanvas={online(deleteCanvas)}
         onStudy={study}
-        onImport={() => setImporting(true)}
-        onToday={() => openDaily()}
+        onImport={online(() => setImporting(true))}
+        onToday={online(() => openDaily())}
         onSwitch={() => setSwitching(true)}
         onChanged={refresh}
       />
@@ -259,9 +287,18 @@ export default function App() {
             </button>
           </header>
         )}
+        <OfflineLine />
         <UpdateBanner />
         {error && <div className="error-bar">{error}</div>}
-        {view.kind === 'note' ? (
+        {local && view.kind === 'note' ? (
+          <OfflineNote key={view.id} id={view.id} tree={tree} onOpenNote={openNote} />
+        ) : local && (view.kind === 'home' || view.kind === 'folder') ? (
+          <OfflineNotes tree={tree} home={view.kind === 'home'} path={view.kind === 'folder' ? view.path : ''} onNote={openNote} onFolder={openFolder} onStudy={() => setView({ kind: 'review' })} />
+        ) : local && view.kind === 'settings' ? (
+          <div className="scroll"><div className="page settings-page"><h1>{t('Einstellungen')}</h1><OfflineSection /><p className="muted">{t('Die übrigen Einstellungen brauchen eine Verbindung.')}</p></div></div>
+        ) : local && view.kind !== 'review' ? (
+          <NeedsConnection />
+        ) : view.kind === 'note' ? (
           <NotePage
             key={view.id}
             noteId={view.id}

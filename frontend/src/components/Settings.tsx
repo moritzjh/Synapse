@@ -9,6 +9,7 @@ import BrainSection from '../brain/BrainSection'
 import NotesSection, { type NoteFolders } from './NotesSection'
 import type { Tree } from '../api'
 import { Icon } from './Icons'
+import OfflineSection from '../offline/OfflineSection'
 import { lang, setLang, t } from '../i18n'
 import { checkForUpdate, type Release, type UpdateInfo } from '../update'
 import { UpdateActions } from './UpdateBanner'
@@ -74,6 +75,7 @@ export default function Settings({ tree, onChanged, onImport, onOpenNote, onOpen
         {manage && <SyncSection onOpenNote={onOpenNote} onOpenCanvas={onOpenCanvas} />}
         {manage && <SharesSection notes={tree.notes} />}
         {!data.remote && <AiSection data={data} onSaved={setData} />}
+        <OfflineSection />
         <StudySection data={data} onSaved={setData} />
         <NotesSection data={data.notes} tree={tree} onChanged={onChanged} onSave={async (notes) => { const next = await save({ notes }); setData(next); onChanged(); return next.notes }} />
         <BrainSection tree={tree} onChanged={onChanged} />

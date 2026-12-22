@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '../components/Icons'
 import { t } from '../i18n'
+import { keepThought, ready } from '../offline/pack'
+import { useOffline } from '../offline/state'
 import { brainApi, refreshBrain, useBrain } from './api'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
@@ -25,12 +27,14 @@ function takeShared(): string {
 
 /** The capture window, its shortcut, and a short note afterwards that it is safe. */
 export default function Capture({ onOpenNote, onSaved }: { onOpenNote: (id: number) => void; onSaved: () => void }) {
-  const { on } = useBrain()
+  const { on: brain } = useBrain()
+  const { offline } = useOffline()
+  const on = brain || offline
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState<{ id: number; title: string } | null>(null)
+  const [saved, setSaved] = useState<{ id?: number; title: string; waits?: boolean } | null>(null)
   const before = useRef<HTMLElement | null>(null)
   const box = useRef<HTMLDivElement>(null)
 
@@ -69,12 +73,12 @@ export default function Capture({ onOpenNote, onSaved }: { onOpenNote: (id: numb
 
   // Only with the mode on does the installed app offer itself in the "share" menu of the phone.
   useEffect(() => {
-    if (!on) return
+    if (!brain) return
     const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')
     const normal = link?.getAttribute('href')
     link?.setAttribute('href', '/manifest-share.webmanifest')
     return () => void (normal && link?.setAttribute('href', normal))
-  }, [on])
+  }, [brain])
 
   useEffect(() => {
     if (!saved) return
@@ -89,7 +93,8 @@ export default function Capture({ onOpenNote, onSaved }: { onOpenNote: (id: numb
     setBusy(true)
     setError(null)
     try {
-      const note = await brainApi.capture(text)
+      // on a device with copies it is written down here first, so it cannot get lost on the way
+      const note = ready() ? ((await keepThought(text)) ?? { title: '', waits: true }) : await brainApi.capture(text)
       close('')
       setSaved(note)
       onSaved()
@@ -142,7 +147,7 @@ export default function Capture({ onOpenNote, onSaved }: { onOpenNote: (id: numb
             />
             {error && <p className="error-text" role="alert">{error}</p>}
             <footer>
-              <span className="brain-hint">{t('Landet im Eingang. Die erste Zeile wird der Titel.')}</span>
+              <span className="brain-hint">{brain && !offline ? t('Landet im Eingang. Die erste Zeile wird der Titel.') : t('Wird eine neue Notiz, sobald Synapse erreichbar ist.')}</span>
               <button className="btn primary" disabled={!text.trim() || busy} onClick={save}>
                 {t('Behalten')} <kbd>{isMac ? '⌘↵' : t('Strg+↵')}</kbd>
               </button>
@@ -152,8 +157,8 @@ export default function Capture({ onOpenNote, onSaved }: { onOpenNote: (id: numb
       )}
       {saved && (
         <div className="brain-toast" role="status">
-          <span>{t('„{title}“ liegt im Eingang.', { title: saved.title })}</span>
-          <button className="btn small" onClick={() => { setSaved(null); onOpenNote(saved.id) }}>{t('Öffnen')}</button>
+          <span>{saved.waits ? t('Festgehalten, wird später gesendet.') : t('„{title}“ liegt im Eingang.', { title: saved.title })}</span>
+          {saved.id && <button className="btn small" onClick={() => { setSaved(null); onOpenNote(saved.id!) }}>{t('Öffnen')}</button>}
         </div>
       )}
     </>

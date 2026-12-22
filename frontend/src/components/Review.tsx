@@ -8,6 +8,10 @@ import { Icon } from './Icons'
 import MathText from './MathText'
 import { clean, maskOrder, maskStyle } from './cards'
 import { locale, t } from '../i18n'
+import { flush } from '../offline/outbox'
+import { localQueue, rate as keepRating, ready, unsentRefs } from '../offline/pack'
+import { current as connection, useOffline } from '../offline/state'
+import { CardImage } from '../offline/ui'
 
 type Rating = 1 | 2 | 3 | 4
 
@@ -24,6 +28,33 @@ const KIND: Record<Card['kind'], { name: string; icon: 'text' | 'reset' | 'multi
   list: { name: t('Liste'), icon: 'multi' },
   cloze: { name: t('Lückentext'), icon: 'title' },
   occlusion: { name: t('Bild'), icon: 'image' },
+}
+
+/** At most this long, for requests that have an answer on this device, too. */
+const within = <T,>(ms: number, p: Promise<T>) => Promise.race([p, new Promise<never>((_, fail) => setTimeout(() => fail(new Error('slow')), ms))])
+
+/** The cards to learn now: from Synapse, or the ones kept on this device. */
+async function fetchQueue(exam?: number, path?: string): Promise<[Card[], ReviewStats]> {
+  const ask = () => Promise.all([cardApi.queue(exam, path), cardApi.stats(exam, path)])
+  if (!ready()) return ask()
+  try {
+    if (connection().offline) throw new Error('offline')
+    await within(4000, flush()).catch(() => {})
+    const [cards, stats] = await within(8000, ask())
+    const unsent = await unsentRefs()
+    return [cards.filter((c) => !c.ref || !unsent.has(c.ref)), stats]
+  } catch (e) {
+    const local = await localQueue(path)
+    if (!local) throw e
+    return [local.queue, local.stats]
+  }
+}
+
+/** Rates a card. On a device with copies it is written down first and sent right after; that may also happen later. */
+async function giveRating(card: Card, rating: Rating) {
+  if (!card.ref || !ready()) return void (await cardApi.review(card.id, rating))
+  await keepRating(card, rating)
+  if (!connection().offline) await within(1500, flush()).catch(() => {})
 }
 
 const long = (s: string) => (s.length > 160 || s.split('\n').length > 4 ? ' long' : '')
@@ -73,10 +104,11 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
   const cardRef = useRef<HTMLElement>(null)
 
   const [failed, setFailed] = useState(false)
+  const { offline } = useOffline()
 
   const load = useCallback(async () => {
     try {
-      const [q, s] = await Promise.all([cardApi.queue(exam, path), cardApi.stats(exam, path)])
+      const [q, s] = await fetchQueue(exam, path)
       setQueue(q)
       setStats(s)
       setRevealed(new Set())
@@ -116,7 +148,7 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
       if (!card || leaving) return
       setLeaving(r)
       try {
-        await Promise.all([cardApi.review(card.id, r), new Promise((ok) => setTimeout(ok, 260))])
+        await Promise.all([giveRating(card, r), new Promise((ok) => setTimeout(ok, 260))])
       } catch {
         // not recorded: keep the card so it can be graded again
         setLeaving(null)
@@ -130,7 +162,7 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
       const rest = queue!.slice(1)
       if (rest.length) {
         setQueue(rest)
-        cardApi.stats(exam, path).then(setStats).catch(() => {})
+        ;(connection().offline ? localQueue(path).then((l) => l?.stats) : cardApi.stats(exam, path)).then((s) => s && setStats(s)).catch(() => {})
       } else {
         await load()
       }
@@ -179,14 +211,14 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
           <select value={scope ? -1 : exam ?? 0} onChange={(e) => onExam(Number(e.target.value) || undefined)}>
             {scope && <option value={-1}>{scope.name}</option>}
             <option value={0}>{t('Alle Karten')}</option>
-            {exams.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+            {!offline && exams.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
         </label>
         <div className="study-progress">
           <div className="study-bar"><div style={{ width: `${(done / Math.max(1, total)) * 100}%` }} /></div>
           <span>{card ? `${done + 1} / ${total}` : `${done} / ${done}`}</span>
         </div>
-        <button className="study-mode" onClick={onConfuse} title={t('Ähnliche Karten nebeneinander: trainiert, sie nicht zu verwechseln')}>
+        <button className="study-mode" hidden={offline} onClick={onConfuse} title={t('Ähnliche Karten nebeneinander: trainiert, sie nicht zu verwechseln')}>
           {t('Verwechslungen')}
         </button>
         <div className="study-counts">
@@ -215,7 +247,7 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
 
               <CardBody card={card} revealed={revealed} allRevealed={allRevealed} reveal={reveal} />
               {allRevealed && card.data.source && <CardSource source={card.data.source} />}
-              {allRevealed && card.kind !== 'occlusion' && <CardExplain key={card.id} card={card} onOpenNote={onOpenNote} />}
+              {allRevealed && !offline && card.kind !== 'occlusion' && <CardExplain key={card.id} card={card} onOpenNote={onOpenNote} />}
             </article>
           </div>
 
@@ -314,7 +346,7 @@ function CardBody({ card, revealed, allRevealed, reveal }: { card: Card; reveale
   return (
     <div className="fc-body">
       <div className="fc-image">
-        <img src={card.data.src} alt={card.front} />
+        <CardImage key={card.data.src} src={card.data.src} alt={card.front} />
         {maskOrder(card.data.masks).map((m, i) =>
           revealed.has(i) ? (
             <div key={m.id} className="fc-mask open" style={maskStyle(m)}>
