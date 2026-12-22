@@ -182,6 +182,20 @@ std::string SyncStore::vault() {
   return state("vault");
 }
 
+std::string SyncStore::offline_id() {
+  std::lock_guard lock(s_.mu_);
+  std::string id = state("offline");
+  if (id.empty()) set_state("offline", id = random_hex(16));
+  return id;
+}
+
+bool SyncStore::ever_had(const std::string& note_uid) {
+  std::lock_guard lock(s_.mu_);
+  if (id_locked(note_uid)) return true;
+  Stmt s(db_, "SELECT 1 FROM changes WHERE kind = 'note' AND uid = ?");  // deletions stay in there
+  return s.bind(1, note_uid).step();
+}
+
 int64_t SyncStore::last_seq() {
   std::lock_guard lock(s_.mu_);
   Stmt s(db_, "SELECT seq FROM sqlite_sequence WHERE name = 'changes'");
@@ -605,6 +619,56 @@ void SyncStore::merge_card(const std::string& key, const json& theirs, const fsr
     for (const auto& [ts, rating] : todo) next = fsrs::review(next, static_cast<fsrs::Rating>(rating), std::max(ts, next.last_review), params);
   }
 
+  write_card_locked(uid, card, next, all, true);
+  tx.commit();
+}
+
+bool SyncStore::add_reviews(const std::string& note_uid, const std::string& card_key, const std::map<int64_t, int>& reviews, const fsrs::Params& params) {
+  std::lock_guard lock(s_.mu_);
+  Tx tx(db_);
+  int64_t exam = 0;
+  bool there = false;
+  {
+    Stmt s(db_, "SELECT (SELECT MIN(e.date) FROM exams e JOIN exam_notes en ON en.exam_id = e.id WHERE en.note_id = c.note_id AND e.date > ?) "
+                "FROM cards c JOIN notes n ON n.id = c.note_id WHERE n.uid = ? AND n.uid != '' AND c.key = ?");
+    s.bind(1, now_ms()).bind(2, note_uid).bind(3, card_key);
+    if ((there = s.step())) exam = s.col_int(0);
+  }
+  const json ours = read_locked("card:" + note_uid + "/" + card_key).value;
+  if (!there && !ours.is_object()) return false;
+
+  std::map<int64_t, int> mine, fresh;
+  if (ours.is_object())
+    for (const auto& r : ours["reviews"]) mine.emplace(r[0].get<int64_t>(), r[1].get<int>());
+  for (const auto& r : reviews)
+    if (!mine.count(r.first)) fresh.insert(r);
+  if (fresh.empty()) return true;
+
+  const fsrs::CardState now = ours.is_object() ? state_of(ours["state"]) : fsrs::CardState{};
+  const bool began_without = now.reps > static_cast<int>(mine.size());  // progress without reviews, see merge_card
+  std::map<int64_t, int> all = mine;
+  all.insert(fresh.begin(), fresh.end());
+  // Later than all others: go on from here. Otherwise all of them again, in the right order.
+  const bool go_on = began_without || fresh.begin()->first >= now.last_review;
+  fsrs::CardState next = go_on ? now : fsrs::CardState{};
+  for (const auto& [ts, rating] : go_on ? fresh : all) next = fsrs::review(next, static_cast<fsrs::Rating>(rating), std::max(ts, next.last_review), params, exam > ts ? exam : 0);
+  write_card_locked(note_uid, card_key, next, all, !began_without);
+  tx.commit();
+  return true;
+}
+
+std::vector<std::string> SyncStore::card_keys(const std::string& note_uid) {
+  std::lock_guard lock(s_.mu_);
+  Stmt s(db_, "SELECT c.key FROM cards c JOIN notes n ON n.id = c.note_id WHERE n.uid = ?1 AND n.uid != '' UNION SELECT key FROM card_memory WHERE note_uid = ?1");
+  s.bind(1, note_uid);
+  std::vector<std::string> out;
+  while (s.step()) out.push_back(s.col_text(0));
+  return out;
+}
+
+// `began_here`: the first of the reviews was the first one ever.
+void SyncStore::write_card_locked(const std::string& uid, const std::string& card, const fsrs::CardState& next, const std::map<int64_t, int>& all, bool began_here) {
+  const auto before = [&](int64_t ts) { return began_here && ts == all.begin()->first ? 0 : 2; };  // only says whether this was a new card
   int64_t id = 0, created = now_ms();
   {
     Stmt s(db_, "SELECT c.id FROM cards c JOIN notes n ON n.id = c.note_id WHERE n.uid = ? AND n.uid != '' AND c.key = ?");
@@ -617,8 +681,7 @@ void SyncStore::merge_card(const std::string& key, const json& theirs, const fsr
         .bind(6, static_cast<int64_t>(next.reps)).bind(7, static_cast<int64_t>(next.lapses)).bind(8, id).run();
     Stmt add(db_, "INSERT OR IGNORE INTO review_log(card_id, ts, rating, state_before) VALUES (?, ?, ?, ?)");
     for (const auto& [ts, rating] : all) {
-      // state_before only says whether this was a new card
-      add.bind(1, id).bind(2, ts).bind(3, static_cast<int64_t>(rating)).bind(4, static_cast<int64_t>(ts == all.begin()->first ? 0 : 2)).run();
+      add.bind(1, id).bind(2, ts).bind(3, static_cast<int64_t>(rating)).bind(4, static_cast<int64_t>(before(ts))).run();
       add.reset();
     }
   } else {
@@ -626,11 +689,10 @@ void SyncStore::merge_card(const std::string& key, const json& theirs, const fsr
     json data = state_json(next);
     data["created_at"] = created;
     data["log"] = json::array();
-    for (const auto& [ts, rating] : all) data["log"].push_back({ts, rating, ts == all.begin()->first ? 0 : 2});
+    for (const auto& [ts, rating] : all) data["log"].push_back({ts, rating, before(ts)});
     Stmt(db_, "INSERT OR REPLACE INTO card_memory(note_uid, key, data) VALUES (?, ?, ?)").bind(1, uid).bind(2, card).bind(3, data.dump()).run();
     log("card", uid + "/" + card, "put");
   }
-  tx.commit();
 }
 
 void SyncStore::merge_explain(const std::string& key, const json& v) {

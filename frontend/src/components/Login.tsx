@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { codeComplete, formatCode, login, pair } from '../auth'
 import { t } from '../i18n'
+import { StillWaiting } from '../offline/ui'
 
 interface Props {
   /** A password is set; otherwise only a code from another device lets you in. */
@@ -81,6 +82,7 @@ export default function Login({ password, error: initial, onDone }: Props) {
             {byCode ? t('Mit Passwort anmelden') : t('Mit Code von einem anderen Gerät verbinden')}
           </button>
         )}
+        <StillWaiting />
       </form>
     </div>
   )

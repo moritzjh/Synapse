@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import type { NoteSummary } from '../api'
+import { t } from '../i18n'
 
 const Viewer = lazy(() => import('../pdf/Viewer'))
 
@@ -44,14 +45,16 @@ interface Props {
 export function PdfLinks(props: Props) {
   const [target, setTarget] = useState<PdfTarget | null>(null)
   useEffect(() => {
-    const onOpen = (e: Event) => setTarget((e as CustomEvent<PdfTarget>).detail)
+    // the viewer is loaded when it is needed, which does not work without a connection
+    const show = (to: PdfTarget) => import('../pdf/Viewer').then(() => setTarget(to), () => alert(t('Das geht erst wieder mit Verbindung.')))
+    const onOpen = (e: Event) => void show((e as CustomEvent<PdfTarget>).detail)
     const onClick = (e: MouseEvent) => {
       const a = e.target instanceof Element ? e.target.closest('a[href]') : null
       if (!(a instanceof HTMLAnchorElement) || e.button !== 0 || a.closest('.pdf-viewer')) return
       const to = pdfTarget(a.href, a.textContent ?? '')
       if (!to) return
       e.preventDefault()
-      setTarget(to)
+      void show(to)
     }
     window.addEventListener(OPEN, onOpen)
     document.addEventListener('click', onClick)

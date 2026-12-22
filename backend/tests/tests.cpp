@@ -24,6 +24,7 @@
 #include "markdown.hpp"
 #include "mock_exam.hpp"
 #include "note_templates.hpp"
+#include "offline.hpp"
 #include "pdf_notes.hpp"
 #include "scans.hpp"
 #include "unzip.hpp"
@@ -981,6 +982,140 @@ static void test_headers() {
   CHECK(pc.Post("/api/exams", R"({"name":"x","date":"99999999999-99-99"})", J)->status == 400);
   CHECK(pc.Post("/api/markdown", json{{"markdown", std::string(200000, '-') + " " + std::string(200000, '[')}}.dump(), J)->status == 200);
   CHECK(pc.Get("/api/status")->status == 200);
+  server.stop();
+  t.join();
+  fs::remove_all(dir);
+}
+
+// Ratings and thoughts of a phone that had no connection for a while
+static void test_offline() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-offline-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir / "vault");
+  ServerOptions o;
+  o.port = 0;
+  o.lan_port = 0;
+  o.default_vault = dir / "vault";
+  o.settings_file = dir / "settings.json";
+  SynapseServer server(o);
+  std::thread t([&] { server.run(); });
+  const char* J = "application/json";
+  httplib::Client pc("127.0.0.1", server.wait_until_ready());
+  const int port = json::parse(pc.Put("/api/access", R"({"lan":true})", J)->body)["lan"]["port"];
+  httplib::Client phone("127.0.0.1", port);
+  // nothing without pairing, everything with it
+  CHECK(phone.Get("/api/offline/pack")->status == 401 && phone.Post("/api/offline/deliver", "{}", J)->status == 401 && phone.Post("/api/offline/notes", "{}", J)->status == 401);
+  const std::string code = json::parse(pc.Post("/api/access/pair", "{}", J)->body)["code"];
+  const std::string cookie = phone.Post("/api/auth/pair", json{{"code", code}}.dump(), J)->get_header_value("Set-Cookie");
+  phone.set_default_headers({{"Cookie", cookie.substr(0, cookie.find(';'))}});
+
+  auto make = [&](const std::string& title, const std::string& markdown) {
+    return json::parse(pc.Post("/api/notes", json{{"title", title}, {"markdown", markdown}}.dump(), J)->body)["id"].get<int64_t>();
+  };
+  const int64_t bio = make("Bio", "Eins >> 1\n\nZwei >> 2\n\nDrei >> 3\n\nVier >> 4");
+  make("Leer", "kein Text");
+  auto pack = [&] { return json::parse(phone.Get("/api/offline/pack")->body); };
+  auto cards = [&] {
+    std::map<std::string, json> out;
+    for (const auto& c : json::parse(pc.Get("/api/notes/" + std::to_string(bio) + "/cards")->body)) out[c["front"]] = c;
+    return out;
+  };
+  const json p = pack();
+  const std::string vault = p["vault"];
+  CHECK(is_uid(vault) && p["cards"].size() == 4 && p["new_today"] == 4 && p["notes"].size() == 2 && p["notes"][0]["id"] == bio);
+  CHECK(p["cards"][0]["then"].size() == 3 && p["cards"][0]["intervals"].size() == 4);
+  CHECK(phone.Get("/api/offline/pack")->body.find("\"key\"") == std::string::npos);
+  std::map<std::string, std::string> ref;
+  for (const auto& c : p["cards"]) ref[c["front"]] = c["ref"];
+  CHECK(json::parse(pc.Get("/api/review/queue")->body)[0]["ref"] == p["cards"][0]["ref"]);
+  const json texts = json::parse(phone.Post("/api/offline/notes", json{{"ids", {bio, 9999}}}.dump(), J)->body);
+  CHECK(texts.size() == 1 && texts[0]["content"].get<std::string>().find("Eins") != std::string::npos);
+
+  auto send = [&](const json& reviews, const json& thoughts = json::array()) {
+    auto r = phone.Post("/api/offline/deliver", json{{"vault", vault}, {"reviews", reviews}, {"thoughts", thoughts}}.dump(), J);
+    CHECK(r && r->status == 200);
+    return json::parse(r->body);
+  };
+  auto given = [&](const char* front, int64_t at, int rating) { return json{{"ref", ref[front]}, {"at", at}, {"rating", rating}}; };
+  // what FSRS makes of these ratings
+  auto same = [&](const char* front, const std::vector<std::pair<int64_t, int>>& log) {
+    fsrs::CardState s;
+    for (const auto& [at, r] : log) s = fsrs::review(s, static_cast<fsrs::Rating>(r), at);
+    const json c = cards()[front];
+    return c["reps"] == s.reps && c["due"] == s.due && c["state"] == static_cast<int>(s.state) && std::abs(c["stability"].get<double>() - s.stability) < 1e-9;
+  };
+  const int64_t now = now_ms(), hour = 3'600'000, day = 24 * hour;
+
+  // the times count, not when it arrives, and the order within the message does not matter
+  const json first = {given("Eins", now - 2 * day + 600'000, 3), given("Eins", now - 2 * day, 3), given("Zwei", now - day, 1)};
+  CHECK(send(first)["reviews"] == json({"ok", "ok", "ok"}));
+  CHECK(same("Eins", {{now - 2 * day, 3}, {now - 2 * day + 600'000, 3}}) && same("Zwei", {{now - day, 1}}));
+  // the answer got lost: once more, alone and together with new ones
+  CHECK(send(first)["reviews"] == json({"ok", "ok", "ok"}) && cards()["Eins"]["reps"] == 2);
+  CHECK(send({first[0], first[0], given("Eins", now - hour, 4)})["reviews"] == json({"ok", "ok", "ok"}));
+  CHECK(same("Eins", {{now - 2 * day, 3}, {now - 2 * day + 600'000, 3}, {now - hour, 4}}));
+
+  // the same card was learned at the computer meanwhile; the phone was earlier
+  const json there = json::parse(pc.Post("/api/cards/" + std::to_string(cards()["Drei"]["id"].get<int64_t>()) + "/review", R"({"rating":3})", J)->body);
+  CHECK(send({given("Drei", now - hour, 1), given("Drei", now - hour + 60'000, 3)})["reviews"] == json({"ok", "ok"}));
+  const json both = cards()["Drei"];
+  CHECK(there["reps"] == 1 && both["reps"] == 3 && both["due"].get<int64_t>() > now + hour);
+  {
+    // … to the last digit what it would be if all of it had happened here
+    fsrs::CardState s;
+    for (const auto& [at, r] : std::vector<std::pair<int64_t, int>>{{now - hour, 1}, {now - hour + 60'000, 3}}) s = fsrs::review(s, static_cast<fsrs::Rating>(r), at);
+    const int64_t at_pc = there["due"].get<int64_t>() - 600'000;  // a new card rated "good" comes back after 10 minutes
+    s = fsrs::review(s, fsrs::Good, at_pc);
+    CHECK(both["due"] == s.due && std::abs(both["stability"].get<double>() - s.stability) < 1e-9);
+  }
+
+  // the question is gone and comes back: so does what was learned, but nothing for cards that never were
+  auto put = [&](const std::string& md) { CHECK(pc.Put("/api/notes/" + std::to_string(bio), json{{"markdown", md}}.dump(), J)->status == 200); };
+  put("Zwei >> 2");
+  CHECK(send({given("Eins", now - 1000, 3), given("Vier", now - 1000, 3)})["reviews"] == json({"ok", "gone"}));
+  put("Eins >> 1\n\nZwei >> 2\n\nDrei >> 3\n\nVier >> 4");
+  CHECK(cards()["Eins"]["reps"] == 4 && cards()["Vier"]["reps"] == 0);
+
+  // a wrong clock, and nonsense
+  CHECK(send({given("Vier", now + day, 3), given("Vier", now - 500 * day, 3), given("Vier", now + 60'000, 3)})["reviews"] == json({"time", "time", "ok"}));
+  const std::string x32(32, 'a');
+  const json bad = {5, json::object(), {{"ref", ref["Vier"]}, {"at", "x"}, {"rating", 3}}, given("Vier", now, 0), given("Vier", now, 5), {{"ref", "../../etc"}, {"at", now}, {"rating", 3}},
+                    {{"ref", ref["Vier"]}, {"at", 1.5}, {"rating", 3}}, {{"ref", x32 + "/" + x32}, {"at", now}, {"rating", 3}}};
+  const json said = send(bad)["reviews"];
+  for (size_t i = 0; i < bad.size(); i++) CHECK(said[i] == (i == bad.size() - 1 ? "gone" : "bad"));
+  CHECK(cards()["Vier"]["reps"] == 1);
+  auto status = [&](const char* path, const std::string& body) { return phone.Post(path, body, J)->status; };
+  CHECK(status("/api/offline/deliver", json{{"vault", x32}, {"reviews", json::array({given("Vier", now - 5, 3)})}}.dump()) == 409 && cards()["Vier"]["reps"] == 1);
+  CHECK(status("/api/offline/deliver", "{}") == 400 && status("/api/offline/deliver", json{{"vault", vault}, {"reviews", 5}}.dump()) == 400);
+  CHECK(status("/api/offline/deliver", json{{"vault", vault}, {"reviews", std::vector<int>(1001, 1)}}.dump()) == 400);
+  CHECK(status("/api/offline/notes", R"({"ids":["x"]})") == 400 && status("/api/offline/notes", "{}") == 400 && status("/api/offline/notes", json{{"ids", std::vector<int>(201, 1)}}.dump()) == 400);
+
+  // thoughts: once, whatever happened to them since
+  auto count = [&] { return json::parse(pc.Get("/api/notes")->body).size(); };
+  const size_t notes = count();
+  const std::string id(32, 'b');
+  const json thought = {{"id", id}, {"text", "Im Zug: Mitose\nMilch kaufen https://example.com"}};
+  const json kept = send(json::array(), json::array({thought}))["thoughts"][0];
+  CHECK(kept["status"] == "ok" && kept["title"] == "Im Zug: Mitose" && count() == notes + 1);
+  CHECK(!json::parse(pc.Get("/api/notes")->body)[0]["path"].get<std::string>().empty());
+  CHECK(send(json::array(), {thought, thought})["thoughts"][1]["id"] == kept["id"] && count() == notes + 1);
+  CHECK(pc.Delete("/api/notes/" + std::to_string(kept["id"].get<int64_t>()))->status == 204);
+  CHECK(send(json::array(), json::array({thought}))["thoughts"][0]["status"] == "ok" && count() == notes);
+  CHECK(pc.Post("/api/trash/purge", R"({"keys":"all"})", J)->status == 200);
+  CHECK(send(json::array(), json::array({thought}))["thoughts"][0]["status"] == "ok" && count() == notes);
+  const json odd = send(json::array(), {5, {{"id", "x"}, {"text", "a"}}, {{"id", std::string(32, 'c')}, {"text", 5}}, {{"id", std::string(32, 'c')}, {"text", " "}}, {{"id", std::string(32, 'c')}, {"text", std::string(1'000'000, 'a')}}})["thoughts"];
+  for (const auto& r : odd) CHECK(r["status"] == "bad");
+  CHECK(count() == notes);
+  // with the second brain it goes where all thoughts go
+  CHECK(pc.Put("/api/brain", R"({"on":true,"lang":"de"})", J)->status == 200);
+  send(json::array(), json::array({json{{"id", std::string(32, 'd')}, {"text", "Noch einer"}}}));
+  CHECK(json::parse(pc.Get("/api/brain")->body)["inbox"].size() == 1);
+
+  // removed: neither reading nor delivering
+  const json devices = json::parse(pc.Get("/api/access")->body)["devices"];
+  CHECK(pc.Delete("/api/access/devices/" + devices[0]["id"].get<std::string>())->status == 204);
+  CHECK(phone.Get("/api/offline/pack")->status == 401 && status("/api/offline/deliver", json{{"vault", vault}}.dump()) == 401);
   server.stop();
   t.join();
   fs::remove_all(dir);
@@ -2027,6 +2162,7 @@ int main(int argc, char** argv) {
   test_canvas();
   test_shares();
   test_headers();
+  test_offline();
   test_hostile_input();
   test_templates();
   test_daily_notes();

@@ -64,6 +64,8 @@ class SyncStore {
   SyncStore(NoteStore& store, const std::string& device);
 
   std::string vault();  // random id of this vault on this device
+  std::string offline_id();  // of these notes; unlike the one above it stays the same when they move to another computer
+  bool ever_had(const std::string& note_uid);  // a note that is here, or was deleted, even for good
   int64_t last_seq();
   int count_notes();
   // The canvases there are now (path → hash), to find out what changed since the last call and note it in the change
@@ -98,6 +100,11 @@ class SyncStore {
   // --- the others ---
   // Joins the received reviews with the ones here; recalculates the schedule if both sides had new ones.
   void merge_card(const std::string& key, const nlohmann::json& value, const fsrs::Params& params);
+  // Reviews given on a phone while there was no connection (time → rating). Those known already do not count again,
+  // and one from before the last review here goes in at its place. False if there is no such card any more.
+  bool add_reviews(const std::string& note_uid, const std::string& card_key, const std::map<int64_t, int>& reviews, const fsrs::Params& params);
+  // The keys of all cards of a note, also of those that are not in it at the moment.
+  std::vector<std::string> card_keys(const std::string& note_uid);
   void merge_explain(const std::string& key, const nlohmann::json& value);
   // Only if the hash of what is here is still `expect`.
   bool write_exam(const std::string& key, const nlohmann::json& value, const std::string& expect);
@@ -139,6 +146,7 @@ class SyncStore {
   std::string to_wire(const std::string& content);
   std::string from_wire(const std::string& content);
   int64_t id_locked(const std::string& uid);
+  void write_card_locked(const std::string& note_uid, const std::string& card_key, const fsrs::CardState& next, const std::map<int64_t, int>& reviews, bool began_here);
   std::string state(const std::string& key);
   void set_state(const std::string& key, const std::string& value);
   int64_t stamp_locked(const std::string& key, const std::string& hash, int64_t at);

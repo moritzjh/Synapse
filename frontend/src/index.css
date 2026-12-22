@@ -2567,3 +2567,31 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
   .home-way { padding: 14px; }
   .home-study .btn { width: 100%; justify-content: center; }
 }
+
+/* ---------- without a connection (offline/) ---------- */
+.offline-line {
+  flex-shrink: 0; width: 100%; padding: 4px 16px; border-radius: 0; border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle); color: var(--text-2); font-size: 12.5px; line-height: 1.5; text-align: center;
+}
+.offline-line:hover { color: var(--text); }
+.modal.hist:has(.offline-details) { width: min(440px, calc(100vw - 32px)); height: auto; border-radius: 12px; }
+.offline-details { padding: 18px 20px; overflow-y: auto; }
+.offline-details header { display: flex; align-items: center; justify-content: space-between; padding: 0; border: 0; }
+.offline-details h2 { font-size: 16px; margin: 0; }
+.offline-details p { margin: 10px 0 0; font-size: 14px; line-height: 1.55; color: var(--text-2); }
+.offline-details footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; padding: 0; border: 0; }
+.offline-details footer .btn { margin-left: auto; white-space: nowrap; }
+.offline-thoughts { list-style: none; margin: 14px 0 0; padding: 0; border-top: 1px solid var(--border); }
+.offline-thoughts li { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.offline-thoughts li > span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow-y: auto; line-height: 1.5; }
+.offline-thoughts em { display: block; font-style: normal; font-size: 12.5px; }
+.offline-start { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 22px; }
+.offline-start .btn { padding: 9px 16px; font-size: 14.5px; }
+.offline-page h2 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 0 0 4px; }
+.offline-list { display: flex; flex-direction: column; }
+.offline-list button { display: flex; align-items: center; gap: 10px; padding: 10px 8px; text-align: left; border-radius: 8px; overflow-wrap: anywhere; }
+.offline-list button:hover { background: var(--bg-hover); }
+.offline-list svg.icon { color: var(--muted); }
+.offline-page .img-block.selected .img-frame { outline: none; }
+.offline-page .ProseMirror .ProseMirror-selectednode { background: none; }
+.offline-hint { margin: 4px 0 18px; font-size: 13px; color: var(--text-2); }

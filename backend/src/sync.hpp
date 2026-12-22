@@ -61,6 +61,8 @@ class Sync {
   std::string box(const std::string& session, const std::string& sealed);
   bool has_session(const std::string& id);  // before a large body is read
 
+  SyncStore& store() { return store_; }
+
   static constexpr size_t kMaxBox = 24 * 1024 * 1024;
 
   // Reported as JSON by the server: what a stranger may know.

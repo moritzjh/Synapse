@@ -142,6 +142,8 @@ export interface Card {
   stability: number
   intervals?: Record<'1' | '2' | '3' | '4', number>
   exam_date: number | null
+  /** What the card is called when a rating is sent later, see offline/. */
+  ref?: string
 }
 
 /** How well the cards of one note are known right now (only notes that have cards). */

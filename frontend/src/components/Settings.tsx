@@ -10,6 +10,7 @@ import BrainSection from '../brain/BrainSection'
 import NotesSection, { type NoteFolders } from './NotesSection'
 import type { Tree } from '../api'
 import { Icon } from './Icons'
+import OfflineSection from '../offline/OfflineSection'
 import { lang, setLang, t } from '../i18n'
 import { checkForUpdate, type Release, type UpdateInfo } from '../update'
 import { UpdateActions } from './UpdateBanner'
@@ -88,6 +89,7 @@ export default function Settings({ tab: first, tree, onChanged, onImport, onOpen
         </div>
         {tab === 'general' && <>
         {data.remote ? <RemoteSection /> : <VaultSection data={data} />}
+        <OfflineSection />
         <section className="set-section">
           <h2>{t('Sprache')}</h2>
           <div className="seg">

@@ -9,6 +9,9 @@ function loadMermaid() {
     const dark = window.matchMedia('(prefers-color-scheme: dark)').matches
     m.default.initialize({ startOnLoad: false, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict' })
     return m.default
+  }).catch(() => {
+    mermaidReady = null
+    throw new Error(t('Das Diagramm wird erst mit Verbindung gezeichnet.'))
   })
   return mermaidReady
 }

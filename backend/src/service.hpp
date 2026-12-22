@@ -53,7 +53,8 @@ class Service {
   nlohmann::json get_note(int64_t id);                  // TipTap JSON content
   std::string note_markdown(int64_t id);                // body as Markdown
   int64_t find_note(const std::string& title);          // 0 if none
-  nlohmann::json create_note(const std::string& title, const std::string& content, const std::string& folder = "");
+  // `uid`: the id the note was given where it was written (offline.hpp); empty = a new one
+  nlohmann::json create_note(const std::string& title, const std::string& content, const std::string& folder = "", const std::string& uid = "");
   nlohmann::json create_note_markdown(const std::string& title, const std::string& markdown, const std::string& folder = "");
   nlohmann::json update_note(int64_t id, const std::string& title, const std::string& content, const SaveInfo& info = {});
   // The same for an editor: if device sync changed the note since `info.base`, both changes are merged. The answer
@@ -98,7 +99,9 @@ class Service {
 
   // flashcards
   nlohmann::json note_cards(int64_t note_id);
-  nlohmann::json review_queue(const CardScope& scope, int limit = 100);
+  nlohmann::json review_queue(const CardScope& scope, int limit = 100, bool refs = false);  // refs: see card_ref
+  // Everything that is due until then, for a device that will be without a connection. `days` of new cards.
+  nlohmann::json cards_ahead(int64_t until, int days, int limit);
   nlohmann::json review_stats(const CardScope& scope);
   nlohmann::json review_card(int64_t card_id, int rating);
   // [{note_id, cards, new, due, retention}] for every note with cards – the "knowledge map".
@@ -133,6 +136,8 @@ class Service {
   // uploads: images and PDFs
   std::string save_upload(const std::string& filename, const std::string& data);
 
+  fsrs::Params fsrs_params();
+
  private:
   friend class SyncApply;  // writes what came from another device, see sync_apply.hpp
   void changed(int64_t id);
@@ -142,7 +147,6 @@ class Service {
   nlohmann::json exam_json(const Exam& e);
   void parse_exam(const nlohmann::json& body, std::string& name, int64_t& date, std::vector<int64_t>& notes);
 
-  fsrs::Params fsrs_params();
 
   NoteStore& store_;
   StudyOptions study_;
