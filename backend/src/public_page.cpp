@@ -43,7 +43,7 @@ std::string message(const httplib::Request& req, const char* de_title, const cha
       "input,button{box-sizing:border-box;width:100%;font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #8886;margin:0 0 10px}"
       "button{background:#2f6fdf;color:#fff;border-color:#2f6fdf;cursor:pointer}</style><main><h1>" + title + "</h1><p>" + text + "</p>";
   if (form)
-    out += std::string("<form method=\"post\"><input type=\"password\" name=\"password\" required autofocus maxlength=\"200\" autocomplete=\"off\" aria-label=\"") + (german ? "Passwort" : "Password") + "\"><button>" +
+    out += std::string("<form method=\"post\"><input type=\"password\" name=\"password\" required maxlength=\"200\" autocomplete=\"off\" aria-label=\"") + (german ? "Passwort" : "Password") + "\"><button>" +
            (german ? "Öffnen" : "Open") + "</button></form>";
   return out + "</main></html>";
 }
