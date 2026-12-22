@@ -4,7 +4,7 @@ import { TextSelection } from '@tiptap/pm/state'
 import type { Doc } from '../editor/doc'
 import { t } from '../i18n'
 import { useBrain } from './api'
-import { passages, summaryOf, type Passage } from './distill'
+import { passages, summaryOf, type Passage } from './levels'
 
 export type Level = 'all' | 'marked' | 'best' | 'summary'
 const LEVELS: [Level, string][] = [['all', t('Alles')], ['marked', t('Markiert')], ['best', t('Das Wichtigste')], ['summary', t('Kurzfassung')]]
