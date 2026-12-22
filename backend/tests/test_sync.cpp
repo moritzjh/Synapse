@@ -1298,6 +1298,7 @@ int test_sync(bool thorough, const char* old_schema) {
   test_random(root, 1, 8);
   test_canvases(root);
   test_random_canvases(root, 1, 8);
+  if (thorough && !std::getenv("SYNC_ONLY")) test_three(root, 409), test_three(root, 617), test_random_canvases(root, 415, 25);  // went wrong once
   test_three(root, 1);
   if (thorough) {
     const char* from = std::getenv("SYNC_SEED");

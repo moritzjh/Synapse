@@ -528,6 +528,8 @@ int SyncApply::send(Partner& p, int64_t after, int64_t until, const std::functio
           store_.set_problem(p.id, key, "");
           ++sent;
         } else if (r.is_object() && r.contains("have") && r["have"].is_object() && r["have"].value("key", json()) == key) {
+          // `newer`: it did not change there, but came after what we sent. So the partner's state is news after all.
+          if (r.value("newer", json()) == true) store_.set_base(p.id, key, SyncBase{t.hash, "told", store_.base(p.id, key).value_or(SyncBase{}).value});
           take(p, r["have"]);  // it changed there in the meantime
           again.push_back(key);
         } else {
@@ -605,6 +607,8 @@ json SyncApply::accept(const json& i) {
     const SyncThing ours = store_.read(key);
     if (ours.hash == wanted) return store_.adopt(key, wanted, stamp_of(i)), json{{"hash", wanted}};
     if (ours.hash != expect) return {{"have", item(key, ours)}};
+    // Still what the partner thinks, but only because we came back to it after having had what it sends.
+    if (store_.left_behind(key, ours, wanted, stamp_of(i))) return {{"have", item(key, ours)}, {"newer", true}};
     bool ok = true;
     if (kind == "exam") ok = store_.write_exam(key, v, expect);
     else if (kind == "meta") ok = store_.write_meta(key, v, expect);

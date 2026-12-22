@@ -128,7 +128,8 @@ Two devices only need the last common state. With three in a triangle that is no
 one, C hands the old one to B, B to A, and so on. Each of them sees a partner whose state changed while its own did not, and the two states
 would go round for ever. So every state gets a *stamp*: the time of the change, but always higher than that of every state
 this device has seen before (a Lamport clock). It travels with the thing. "Not changed here, changed there, so take theirs" does not hold if theirs is
-a state this device already had **and** its stamp is lower: then ours came later and is sent instead. A state this device has never seen is
+a state this device already had **and** its stamp is lower: then ours came later and is sent instead. The answering
+side refuses such a state for the same reason, and the caller takes over the later one. A state this device has never seen is
 always taken, whatever its stamp, so a wrong clock cannot make anybody's new text disappear.
 
 ### When
