@@ -282,7 +282,7 @@ function ConnectCard({ data, onData, onClose }: { data: SyncStatus; onData: (d: 
     return (
       <div className="dev-card sync-card">
         <b>{t('Dieses Gerät wartet auf das andere')}</b>
-        <span className="small">{t('Öffne auf dem anderen Gerät Einstellungen → Synchronisieren → „Computer oder Server verbinden“ und gib dort ein:')}</span>
+        <span className="small">{t('Öffne auf dem anderen Gerät Einstellungen → Geräte → „Computer oder Server verbinden“ und gib dort ein:')}</span>
         {addresses.map((a) => (
           <span key={a.text} className="sync-address">
             <code className="set-code">{a.text}</code>

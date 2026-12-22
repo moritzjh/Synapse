@@ -355,7 +355,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
   return (
     <aside className="sidebar" inert={hidden}>
       <div className="brand">
-        <span className="brand-dot" /> Synapse
+        <button className="brand-home" title={t('Startseite')} onClick={() => onNavigate({ kind: 'home' })}><span className="brand-dot" /> Synapse</button>
         {!phone && (
           <button className="icon-btn brand-toggle" title={toggleLabel} onClick={() => setCollapsed(true)}>
             <Icon name="sidebar" />

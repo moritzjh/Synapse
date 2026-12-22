@@ -3,6 +3,7 @@ import OcrSection from '../ocr/OcrSection'
 import ModelSection from './ModelSection'
 import DevicesSection from './DevicesSection'
 import SyncSection from '../sync/SyncSection'
+import { useSyncAttention } from '../sync/api'
 import SharesSection from '../publish/SharesSection'
 import { getSession, logout } from '../auth'
 import BrainSection from '../brain/BrainSection'
@@ -50,10 +51,16 @@ async function waitForRestart() {
   location.reload()
 }
 
-export default function Settings({ tree, onChanged, onImport, onOpenNote, onOpenCanvas }: { tree: Tree; onChanged: () => void; onImport: () => void; onOpenNote: (id: number) => void; onOpenCanvas: (path: string) => void }) {
+export type SettingsTab = 'general' | 'learn' | 'devices' | 'ai'
+
+const TABS: [SettingsTab, string][] = [['general', 'Allgemein'], ['learn', 'Lernen und Notizen'], ['devices', 'Geräte'], ['ai', 'KI und Suche']]
+
+export default function Settings({ tab: first, tree, onChanged, onImport, onOpenNote, onOpenCanvas }: { tab?: SettingsTab; tree: Tree; onChanged: () => void; onImport: () => void; onOpenNote: (id: number) => void; onOpenCanvas: (path: string) => void }) {
   const [data, setData] = useState<SettingsData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [manage, setManage] = useState(false)
+  const attention = useSyncAttention()
+  const [picked, setTab] = useState(first)
 
   useEffect(() => {
     getSession().then((s) => setManage(s.manage)).catch(() => {})
@@ -65,20 +72,22 @@ export default function Settings({ tree, onChanged, onImport, onOpenNote, onOpen
 
   if (!data) return <div className="scroll"><div className="page">{error && <p className="error-text">{error}</p>}</div></div>
 
+  // a connected device sees only what it may change
+  const tabs = TABS.filter(([id]) => (id === 'devices' ? manage : id !== 'ai' || !data.remote))
+  const wanted = picked ?? (attention ? 'devices' : 'general')
+  const tab = tabs.some(([id]) => id === wanted) ? wanted : 'general'
+
   return (
     <div className="scroll">
       <div className="page settings-page">
         <h1>{t('Einstellungen')}</h1>
+        <div className="set-tabs" role="tablist" aria-label={t('Einstellungen')}>
+          {tabs.map(([id, name]) => (
+            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{t(name)}</button>
+          ))}
+        </div>
+        {tab === 'general' && <>
         {data.remote ? <RemoteSection /> : <VaultSection data={data} />}
-        {manage && <DevicesSection />}
-        {manage && <SyncSection onOpenNote={onOpenNote} onOpenCanvas={onOpenCanvas} />}
-        {manage && <SharesSection notes={tree.notes} />}
-        {!data.remote && <AiSection data={data} onSaved={setData} />}
-        <StudySection data={data} onSaved={setData} />
-        <NotesSection data={data.notes} tree={tree} onChanged={onChanged} onSave={async (notes) => { const next = await save({ notes }); setData(next); onChanged(); return next.notes }} />
-        <BrainSection tree={tree} onChanged={onChanged} />
-        {!data.remote && <ModelSection />}
-        {!data.remote && <OcrSection />}
         <section className="set-section">
           <h2>{t('Sprache')}</h2>
           <div className="seg">
@@ -94,11 +103,6 @@ export default function Settings({ tree, onChanged, onImport, onOpenNote, onOpen
           <p className="muted">{t('Notizen und Karten aus Anki, Notion, Obsidian, RemNote oder PDFs übernehmen.')}</p>
           <button className="btn" onClick={onImport}><Icon name="import" /> {t('Import öffnen')}</button>
         </section>
-        {!data.remote && <section className="set-section">
-          <h2>{t('Für KI-Apps (MCP)')}</h2>
-          <p className="muted">{t('Claude Desktop, Cursor & Co. können über MCP deine Notizen lesen und Karten anlegen:')}</p>
-          <code className="set-code">{`${location.origin}/mcp`}</code>
-        </section>}
         {!data.remote && <UpdatesSection data={data} onSaved={setData} />}
         <section className="set-section set-info">
           <h2>{t('Über')}</h2>
@@ -111,6 +115,27 @@ export default function Settings({ tree, onChanged, onImport, onOpenNote, onOpen
             </>}
           </dl>
         </section>
+        </>}
+        {tab === 'learn' && <>
+        <StudySection data={data} onSaved={setData} />
+        <NotesSection data={data.notes} tree={tree} onChanged={onChanged} onSave={async (notes) => { const next = await save({ notes }); setData(next); onChanged(); return next.notes }} />
+        <BrainSection tree={tree} onChanged={onChanged} />
+        </>}
+        {tab === 'devices' && <>
+        <DevicesSection />
+        <SyncSection onOpenNote={onOpenNote} onOpenCanvas={onOpenCanvas} />
+        <SharesSection notes={tree.notes} />
+        </>}
+        {tab === 'ai' && <>
+        <AiSection data={data} onSaved={setData} />
+        <ModelSection />
+        <OcrSection />
+        <section className="set-section">
+          <h2>{t('Für KI-Apps (MCP)')}</h2>
+          <p className="muted">{t('Claude Desktop, Cursor & Co. können über MCP deine Notizen lesen und Karten anlegen:')}</p>
+          <code className="set-code">{`${location.origin}/mcp`}</code>
+        </section>
+        </>}
       </div>
     </div>
   )

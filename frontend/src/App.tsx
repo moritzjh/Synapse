@@ -9,7 +9,8 @@ import MockExam from './components/MockExam'
 import FolderPage from './components/FolderPage'
 import ImportHub from './import/ImportHub'
 import UpdateBanner from './components/UpdateBanner'
-import Settings from './components/Settings'
+import Home from './home/Home'
+import Settings, { type SettingsTab } from './components/Settings'
 import Explain from './components/Explain'
 import Confuse from './components/Confuse'
 import Trash from './history/Trash'
@@ -47,12 +48,13 @@ export type View =
   | { kind: 'confuse'; exam?: number; scope?: StudyScope }
   | { kind: 'exams' }
   | { kind: 'test'; exam: number }
-  | { kind: 'settings' }
+  | { kind: 'settings'; tab?: SettingsTab }
   | { kind: 'trash' }
   | { kind: 'home' }
 
 export default function App() {
   const [tree, setTree] = useState<Tree>({ folders: [], notes: [] })
+  const [loaded, setLoaded] = useState(false) // before that, nobody knows whether there are notes
   const notes = tree.notes
   const [exams, setExams] = useState<Exam[]>([])
   const [view, setView] = useState<View>({ kind: 'home' })
@@ -81,6 +83,7 @@ export default function App() {
   const refresh = useCallback(async () => {
     try {
       setTree(await api.tree())
+      setLoaded(true)
       setError(null)
       refreshMeta()
     } catch (e) {
@@ -169,6 +172,7 @@ export default function App() {
   }, [openId])
   const brain = useBrain()
   const commands = useMemo((): Command[] => [
+    { id: 'home', title: t('Startseite'), icon: 'note', keywords: 'home start übersicht dashboard', run: () => setView({ kind: 'home' }) },
     { id: 'new', title: t('Neue Notiz'), icon: 'plus', keywords: 'new note notiz create anlegen', run: () => createNoteRef.current() },
     { id: 'canvas', title: t('Neue Leinwand'), icon: 'canvas', keywords: 'canvas leinwand board whiteboard mindmap', run: () => createCanvasRef.current() },
     { id: 'today', title: t('Tagesnotiz von heute'), icon: 'journal', keywords: 'today daily heute tagebuch journal', run: () => openDailyRef.current() },
@@ -277,7 +281,7 @@ export default function App() {
             onDelete={deleteNote}
             onCreateSubpage={(title) => api.createNote(title, '', { parentId: view.id }).then(async (n) => (await refresh(), n))}
             onLocalGraph={() => setView({ kind: 'graph', focus: view.id })}
-            onSettings={() => setView({ kind: 'settings' })}
+            onSettings={() => setView({ kind: 'settings', tab: 'learn' })}
             onExplain={() => setView({ kind: 'explain', id: view.id })}
             showHistory={view.history}
             onHistoryClosed={() => view.history && setView({ kind: 'note', id: view.id })}
@@ -304,15 +308,15 @@ export default function App() {
             tree={tree}
             onOpenSource={(id, jump) => setView({ kind: 'note', id, jump })}
             onOpenNote={openNote}
-            onSettings={() => setView({ kind: 'settings' })}
+            onSettings={() => setView({ kind: 'settings', tab: 'ai' })}
             onChanged={refresh}
           />
         ) : view.kind === 'brain' ? (
-          <BrainPage onOpenFolder={openFolder} onInbox={() => setView({ kind: 'inbox' })} onSettings={() => setView({ kind: 'settings' })} onChanged={refresh} />
+          <BrainPage onOpenFolder={openFolder} onInbox={() => setView({ kind: 'inbox' })} onSettings={() => setView({ kind: 'settings', tab: 'learn' })} onChanged={refresh} />
         ) : view.kind === 'inbox' ? (
           <InboxPage onOpenNote={openNote} onBack={() => setView({ kind: 'brain' })} onChanged={refresh} />
         ) : view.kind === 'wiki' ? (
-          <WikiPage tree={tree} onOpenNote={openNote} onSettings={() => setView({ kind: 'settings' })} onChanged={refresh} />
+          <WikiPage tree={tree} onOpenNote={openNote} onSettings={() => setView({ kind: 'settings', tab: 'ai' })} onChanged={refresh} />
         ) : view.kind === 'confuse' ? (
           <Confuse
             exam={view.exam}
@@ -340,19 +344,25 @@ export default function App() {
         ) : view.kind === 'trash' ? (
           <Trash onChanged={refresh} onOpenNote={openNote} />
         ) : view.kind === 'settings' ? (
-          <Settings tree={tree} onChanged={refresh} onImport={() => setImporting(true)} onOpenNote={openNote} onOpenCanvas={openCanvas} />
+          <Settings key={view.tab} tab={view.tab} tree={tree} onChanged={refresh} onImport={() => setImporting(true)} onOpenNote={openNote} onOpenCanvas={openCanvas} />
         ) : view.kind === 'exams' ? (
           <Exams exams={exams} notes={notes} onChanged={refreshMeta} onStudy={(exam) => setView({ kind: 'review', exam })} onTest={(exam) => setView({ kind: 'test', exam })} />
         ) : view.kind === 'test' ? (
           <MockExam key={view.exam} examId={view.exam} exam={exams.find((e) => e.id === view.exam)} notes={notes} onBack={() => setView({ kind: 'exams' })} onOpenNote={openNote} onStudy={study} onChanged={refreshMeta} />
-        ) : (
-          <div className="empty-state">
-            <p>{t('Wähle eine Notiz oder lege eine neue an.')}</p>
-            <button className="btn" onClick={() => createNote()}>{t('Neue Notiz')}</button>
-          </div>
+        ) : loaded && (
+          <Home
+            notes={notes}
+            exams={exams}
+            onOpenNote={openNote}
+            onCreateNote={() => createNote()}
+            onStudy={(exam) => setView({ kind: 'review', exam })}
+            onExams={() => setView({ kind: 'exams' })}
+            onImport={() => setImporting(true)}
+            onChanged={refresh}
+          />
         )}
       </main>
-      <PdfLinks notes={notes} onOpenNote={openNote} onSettings={() => setView({ kind: 'settings' })} onChanged={refresh} />
+      <PdfLinks notes={notes} onOpenNote={openNote} onSettings={() => setView({ kind: 'settings', tab: 'ai' })} onChanged={refresh} />
       <Capture onOpenNote={openNote} onSaved={refresh} />
     </div>
   )

@@ -2532,3 +2532,38 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
 .conflict-actions { display: flex; flex-wrap: wrap; gap: 6px; user-select: none; }
 .callout-conflict .callout-body { width: 100%; }
 @media (max-width: 640px) { .sync-choice { grid-template-columns: 1fr; } }
+
+/* ---------- first page ---------- */
+.brand-home { display: flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: inherit; }
+.home h1 { font-size: 30px; letter-spacing: -0.02em; line-height: 1.2; margin: 0 0 20px; }
+.home h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 32px 0 6px; }
+.home-lead { color: var(--text-2); margin: -10px 0 26px; line-height: 1.6; }
+.home-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.home-way { display: flex; align-items: flex-start; gap: 14px; padding: 18px; border: 1px solid var(--border); border-radius: 12px; text-align: left; }
+.home-way:hover:not(:disabled) { border-color: var(--text-2); background: var(--bg-hover); }
+.home-way b { display: block; font-size: 15px; margin-bottom: 3px; }
+.home-way b + span { font-size: 13px; color: var(--text-2); line-height: 1.5; }
+.home-mark { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--bg-subtle); color: var(--text-2); }
+.home-study { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 20px 22px; border-radius: 12px; background: var(--bg-subtle); }
+.home-study b { font-size: 18px; letter-spacing: -0.01em; }
+.home-study p { margin: 4px 0 0; font-size: 13.5px; color: var(--text-2); }
+.home-study code { background: var(--bg); border-radius: 4px; padding: 1px 5px; font-size: 12.5px; }
+.home-exam { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 10px; padding: 12px 22px; border: 1px solid var(--border); border-radius: 12px; text-align: left; font-size: 14px; }
+.home-exam:hover { background: var(--bg-hover); }
+.home-exam b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-exam span { margin-left: auto; flex: none; color: var(--amber); }
+.home-notes { list-style: none; margin: 0 -10px 18px; padding: 0; }
+.home-notes button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; text-align: left; }
+.home-notes button:hover { background: var(--bg-hover); }
+.home-notes .icon { flex: none; color: var(--muted); }
+.home-title, .home-folder { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-folder { margin-left: auto; padding-left: 12px; font-size: 12.5px; color: var(--muted); flex: 0 1 auto; }
+.set-tabs { display: flex; gap: 4px; margin: 14px 0 0; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.set-tabs button { flex: none; padding: 8px 10px; font-size: 14px; color: var(--text-2); border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.set-tabs button:hover { color: var(--text); }
+.set-tabs button[aria-selected='true'] { color: var(--text); border-bottom-color: var(--text); font-weight: 600; }
+@media (max-width: 640px) {
+  .home-ways { grid-template-columns: 1fr; }
+  .home-way { padding: 14px; }
+  .home-study .btn { width: 100%; justify-content: center; }
+}

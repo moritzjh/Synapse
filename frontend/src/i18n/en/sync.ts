@@ -69,7 +69,7 @@ export default {
   'Oben siehst du gleich, wie viele Notizen auf beiden Geräten sind. Dann kannst du sie zusammenführen.': 'In a moment you will see above how many notes are on both devices. Then you can bring them together.',
   'Auf dem anderen Gerät steht jetzt, wie viele Notizen beide haben. Führe sie dort zusammen.': 'The other device now shows how many notes both have. Bring them together there.',
   'Dieses Gerät wartet auf das andere': 'This device is waiting for the other one',
-  'Öffne auf dem anderen Gerät Einstellungen → Synchronisieren → „Computer oder Server verbinden“ und gib dort ein:': 'On the other device, open Settings → Sync → “Connect a computer or server” and enter:',
+  'Öffne auf dem anderen Gerät Einstellungen → Geräte → „Computer oder Server verbinden“ und gib dort ein:': 'On the other device, open Settings → Devices → “Connect a computer or server” and enter:',
   'Wartet noch {time}': 'Waiting for another {time}',
   'Auf beiden Geräten muss Synapse laufen. Eins wartet, auf dem anderen gibst du dessen Adresse ein. Bei einem eigenen Server wartet der Server.':
     'Synapse must be running on both devices. One waits, on the other you enter its address. With your own server, the server is the one that waits.',
