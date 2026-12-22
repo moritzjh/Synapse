@@ -1252,7 +1252,11 @@ void test_three(const fs::path& root, unsigned seed) {
   for (const auto& [key, v] : end.items()) {
     if (key.rfind("note:", 0) != 0) continue;
     const std::string t = plain_text(parse_content(v["content"])) + "\n";
-    for (const auto& w : words_in(t)) CHECK(t.find(w + "\n") == t.rfind(w + "\n"));
+    for (const auto& w : words_in(t)) {
+      const bool once = t.find(w + "\n") == t.rfind(w + "\n");
+      CHECK(once);
+      if (!once) std::cerr << "  " << w << " twice in " << key << ": " << json(t).dump() << "\n";
+    }
   }
   if (failures) std::cerr << "three devices, seed " << seed << "\n";
 }

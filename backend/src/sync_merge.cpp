@@ -267,6 +267,24 @@ struct Merger {
       else if (y == Script::Edited) out.push_back(theirs.edited[i]);
       else if (x == Script::Kept && y == Script::Kept) out.push_back(b[i]);
     }
+    return at_most_as_often(out, {&b, &l, &r});
+  }
+
+  // The two sides may be lined up differently with what they had in common: then one and the same block can come out
+  // as new from one side and as changed from the other. Nobody had it twice, so once is enough.
+  static Nodes at_most_as_often(const Nodes& merged, const std::vector<const Nodes*>& versions) {
+    std::map<std::string, int> allowed;
+    for (const Nodes* v : versions) {
+      std::map<std::string, int> count;
+      for (const auto& n : *v) ++count[key_of(n)];
+      for (const auto& [k, c] : count) allowed[k] = std::max(allowed[k], c);
+    }
+    Nodes out;
+    for (const auto& n : merged) {
+      const auto it = allowed.find(key_of(n));  // a block that is itself merged is in none of them
+      if (it != allowed.end() && has_words(n) && --it->second < 0) continue;
+      out.push_back(n);
+    }
     return out;
   }
 
