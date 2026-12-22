@@ -230,15 +230,12 @@ void Vault::watch() {
 }
 
 std::string Vault::unique_path(const std::string& wanted, int64_t note_id) {
-  std::map<std::string, int64_t> owner;
-  for (const auto& e : store_.vault_entries()) owner[e.path] = e.note_id;
   fs::path w(wanted);
   for (int n = 1;; ++n) {
     fs::path cand = n == 1 ? w : w.parent_path() / (w.stem().string() + " " + std::to_string(n) + ".md");
     std::string rel = cand.generic_string();
-    auto it = owner.find(rel);
-    bool ours = it != owner.end() && it->second == note_id;
-    if (ours || (it == owner.end() && !fs::exists(root_ / cand))) return rel;
+    const int64_t owner = store_.vault_owner(rel);
+    if ((owner && owner == note_id) || (!owner && !fs::exists(root_ / cand))) return rel;
   }
 }
 
@@ -337,6 +334,24 @@ void Vault::rename_folder(const std::string& from, const std::string& to) {
   move_prefix(a, b);
 }
 
+bool Vault::remove_empty_folder(const std::string& rel) {
+  const std::string clean = clean_folder(rel);
+  if (clean.empty()) return false;
+  std::lock_guard lock(mu_);
+  std::error_code ec;
+  if (!fs::is_directory(root_ / clean, ec) || fs::is_symlink(root_ / clean, ec)) return false;
+  std::vector<fs::path> dirs{root_ / clean};
+  for (fs::recursive_directory_iterator it(root_ / clean, ec), end; !ec && it != end; it.increment(ec)) {
+    if (!it->is_directory() || it->is_symlink()) return false;
+    dirs.push_back(it->path());
+  }
+  if (ec) return false;
+  // not remove_all: a file that appears just now makes this fail instead of vanishing
+  for (auto it = dirs.rbegin(); it != dirs.rend(); ++it)
+    if (!fs::remove(*it, ec) || ec) return false;
+  return true;
+}
+
 std::string Vault::trash_folder(const std::string& rel) {
   std::string clean = clean_folder(rel);
   if (clean.empty()) return "";
@@ -350,8 +365,7 @@ std::string Vault::trash_folder(const std::string& rel) {
 }
 
 std::optional<std::string> Vault::subpage_folder(int64_t id) {
-  for (const auto& e : store_.vault_entries())
-    if (e.note_id == id) return fs::path(e.path).replace_extension().generic_string();
+  if (const auto e = store_.vault_entry(id)) return fs::path(e->path).replace_extension().generic_string();
   return std::nullopt;
 }
 
@@ -359,9 +373,7 @@ void Vault::export_note(int64_t id, std::optional<std::string> folder) {
   std::lock_guard lock(mu_);
   auto note = store_.get(id);
   if (!note) return;
-  std::optional<VaultEntry> entry;
-  for (const auto& e : store_.vault_entries())
-    if (e.note_id == id) entry = e;
+  const std::optional<VaultEntry> entry = store_.vault_entry(id);
   if (folder) {
     *folder = clean_folder(*folder);
     if (!folder->empty()) fs::create_directories(root_ / *folder);

@@ -24,6 +24,7 @@
 #include "ai.hpp"
 #include "secrets.hpp"
 #include "settings.hpp"
+#include "sync.hpp"
 #include "vault.hpp"
 #include "version.hpp"
 
@@ -179,6 +180,8 @@ void set_session(const httplib::Request& req, httplib::Response& res, const std:
 bool is_public(const httplib::Request& req) {
   const std::string& p = req.path;
   if (req.method == "OPTIONS" || p.rfind("/api/auth/", 0) == 0) return true;
+  // device sync proves who is calling with keys of its own; a login does not count there (sync.hpp)
+  if (p.rfind("/api/sync/", 0) == 0) return true;
   if (req.method != "GET" && req.method != "HEAD") return false;
   if (p == "/" || p == "/index.html" || p == "/manifest.webmanifest" || p == "/favicon.ico" || p.rfind("/assets/", 0) == 0) return true;
   return p == "/apple-touch-icon.png" || p == "/icon-192.png" || p == "/icon-512.png" || p == "/icon-maskable.png";
@@ -188,6 +191,7 @@ bool is_public(const httplib::Request& req) {
 // reach beyond the notes (other folders, the AI key, letting in more devices).
 bool only_local(const httplib::Request& req) {
   const std::string& p = req.path;
+  if (p.rfind("/api/peers", 0) == 0) return true;  // which devices sync, and with whom
   if (p.rfind("/api/access", 0) == 0 || p.rfind("/api/fs/", 0) == 0 || p.rfind("/mcp", 0) == 0) return true;
   return p.rfind("/api/semantic/models", 0) == 0 && req.method != "GET";
 }
@@ -336,6 +340,26 @@ bool SynapseServer::serve_once(bool& restart) {
   Ask ask(store, passages, semantic, paths::str(paths::from(db_path).replace_extension(".chats.db")));
   ask.add_tools(mcp);
 
+  // Keeping this copy and another one up to date
+  std::mutex study_mu;
+  Sync::Options sync_opts;
+  sync_opts.config_dir = config_dir;
+  sync_opts.backups = paths::from(db_path).parent_path() / "before-sync";
+  sync_opts.study = [&](const json& theirs) {
+    std::lock_guard lock(study_mu);
+    const json saved = settings.get().value("study", json::object());
+    const int64_t at = saved.is_object() && saved.contains("at") && saved["at"].is_number_integer() ? saved["at"].get<int64_t>() : 0;
+    if (theirs.is_object() && theirs.contains("at") && theirs["at"].is_number_integer() && std::min(theirs["at"].get<int64_t>(), now_ms()) > at) {
+      svc.set_study_options(study_from({{"study", theirs}}));
+      const auto o = svc.study_options();  // clamped
+      settings.update({{"study", {{"new_cards_per_day", o.new_cards_per_day}, {"desired_retention", o.desired_retention}, {"at", std::min(theirs["at"].get<int64_t>(), now_ms())}}}});
+    }
+    const auto o = svc.study_options();
+    const json now = settings.get().value("study", json::object());
+    return json{{"new_cards_per_day", o.new_cards_per_day}, {"desired_retention", o.desired_retention}, {"at", now.is_object() ? now.value("at", json(0)) : json(0)}};
+  };
+  Sync sync(svc, store, sync_opts);
+
   // Access from other devices: with a password (own server) or, for a Synapse that only listens
   // on this computer, through a second port that nothing gets past without a paired device.
   Access access(config_dir / "access.json", opts_.desktop ? "" : opts_.password);
@@ -380,6 +404,13 @@ bool SynapseServer::serve_once(bool& restart) {
     // Nobody is known yet at these addresses: do not let strangers fill the memory.
     if (req.path.rfind("/api/auth/", 0) == 0 && (req.has_header("Transfer-Encoding") || req.get_header_value_u64("Content-Length") > 16 * 1024))
       return deny("request too large", 413);
+    if (req.path.rfind("/api/sync/", 0) == 0) {
+      const bool box = req.path == "/api/sync/box";
+      if (req.has_header("Origin")) return deny("not for web pages");
+      if (req.has_header("Transfer-Encoding") || req.get_header_value_u64("Content-Length") > (box ? Sync::kMaxBox + 64 * 1024 : 16 * 1024))
+        return deny("request too large", 413);
+      if (box && !sync.has_session(req.get_header_value("X-Synapse-Session"))) return deny("unknown session");
+    }
     // With a login any name is fine: another website's page has no session for it.
     if (!login && !hosts.host_ok(req.get_header_value("Host"))) return deny("host not allowed (set SYNAPSE_ALLOWED_HOSTS)");
     if (req.has_header("Origin")) {
@@ -421,6 +452,8 @@ bool SynapseServer::serve_once(bool& restart) {
     } catch (const ServiceError& e) {
       send_json(res, {{"error", e.what()}}, e.status);
     } catch (const Access::Denied& e) {
+      send_json(res, {{"error", e.what()}}, e.status);
+    } catch (const Sync::Refused& e) {
       send_json(res, {{"error", e.what()}}, e.status);
     } catch (const json::exception& e) {
       send_json(res, {{"error", std::string("invalid request: ") + e.what()}}, 400);  // wrong JSON types
@@ -503,7 +536,7 @@ bool SynapseServer::serve_once(bool& restart) {
         }
       svc.set_study_options(study_from({{"study", st}}));
       auto o = svc.study_options();  // clamped
-      patch["study"] = {{"new_cards_per_day", o.new_cards_per_day}, {"desired_retention", o.desired_retention}};
+      patch["study"] = {{"new_cards_per_day", o.new_cards_per_day}, {"desired_retention", o.desired_retention}, {"at", now_ms()}};
     }
     if (body.contains("notes")) {
       if (!body["notes"].is_object()) throw ServiceError(400, "notes must be an object");
@@ -669,6 +702,48 @@ bool SynapseServer::serve_once(bool& restart) {
     if (!access.remove(req.matches[1])) throw ServiceError(404, "device not found");
     res.status = 204;
   });
+
+  // ---- device sync ----
+  // What other devices call. Everybody may try: only encrypted messages of a connected device get an answer.
+  srv.Post("/api/sync/pair", [&](Req req, Res res) { send_json(res, sync.pair_message(parse_body(req))); });
+  srv.Post("/api/sync/open", [&](Req req, Res res) { res.set_content(sync.open_session(req.body), "application/octet-stream"); });
+  srv.Post("/api/sync/box", [&](Req req, Res res) {
+    res.set_content(sync.box(req.get_header_value("X-Synapse-Session"), req.body), "application/octet-stream");
+  });
+  // What the person here does with it (only_local)
+  const std::string peer_path = "/api/peers/([0-9a-f]{32})";
+  auto done = [](Res res) { res.status = 204; };
+  srv.Get("/api/peers", [&](Req, Res res) { send_json(res, sync.status()); });
+  srv.Put("/api/peers", [&](Req req, Res res) {
+    sync.rename(str(parse_body(req), "name"));
+    send_json(res, sync.status());
+  });
+  srv.Post("/api/peers/listen", [&](Req req, Res res) {
+    const json body = parse_body(req);
+    sync.listen(!body.contains("on") || body["on"] != false);
+    send_json(res, sync.status());
+  });
+  srv.Post("/api/peers/connect", [&](Req req, Res res) {
+    sync.connect(str(parse_body(req), "address"));
+    send_json(res, sync.status());
+  });
+  srv.Post("/api/peers/confirm", [&](Req req, Res res) {
+    const json body = parse_body(req);
+    if (!body.contains("same") || !body["same"].is_boolean()) throw ServiceError(400, "same must be true or false");
+    sync.confirm(body["same"]);
+    send_json(res, sync.status());
+  });
+  srv.Get("/api/peers/conflicts", [&](Req, Res res) { send_json(res, sync.conflicts()); });
+  srv.Post(R"(/api/peers/conflicts/(\d+)/resolved)", [&, done](Req req, Res res) { sync.resolved(path_id(req)), done(res); });
+  srv.Post(peer_path + "/sync", [&, done](Req req, Res res) { sync.sync_now(req.matches[1]), done(res); });
+  srv.Post(peer_path + "/begin", [&, done](Req req, Res res) { sync.begin(req.matches[1]), done(res); });
+  srv.Post(peer_path + "/deletions", [&, done](Req req, Res res) {
+    const json body = parse_body(req);
+    if (!body.contains("carry_out") || !body["carry_out"].is_boolean()) throw ServiceError(400, "carry_out must be true or false");
+    sync.deletions(req.matches[1], body["carry_out"]), done(res);
+  });
+  srv.Put(peer_path, [&, done](Req req, Res res) { sync.change(req.matches[1], parse_body(req)), done(res); });
+  srv.Delete(peer_path, [&, done](Req req, Res res) { sync.remove(req.matches[1]), done(res); });
 
   // ---- AI: the browser sends the prompt, the server adds the key and streams the answer ----
   // Response: one JSON object per line – {"text": "..."} pieces, then {"done": true} or {"error": "..."}.
@@ -853,7 +928,8 @@ bool SynapseServer::serve_once(bool& restart) {
     // `base`: updated_at of the text the editor started from; what others wrote since then goes to the history
     SaveInfo info;
     if (body.contains("base") && body["base"].is_number_integer()) info.base = body["base"].get<int64_t>();
-    send_json(res, md ? svc.update_note_markdown(id, title, content, info) : svc.update_note(id, title, content, info));
+    if (md) content = markdown_to_doc(content).dump();
+    send_json(res, svc.save_note(id, title, content, info));
   });
 
   // ---- earlier versions, trash ----

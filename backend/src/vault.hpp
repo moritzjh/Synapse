@@ -46,6 +46,7 @@ class Vault {
   std::vector<std::string> folders();
   std::string create_folder(const std::string& rel);
   void rename_folder(const std::string& from, const std::string& to);
+  bool remove_empty_folder(const std::string& rel);  // only if nothing but empty folders is in it
   std::string trash_folder(const std::string& rel);  // returns where it went
   // Folder holding the subpages of a note ("A/B.md" → "A/B").
   std::optional<std::string> subpage_folder(int64_t id);

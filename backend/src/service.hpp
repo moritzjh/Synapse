@@ -56,6 +56,9 @@ class Service {
   nlohmann::json create_note(const std::string& title, const std::string& content, const std::string& folder = "");
   nlohmann::json create_note_markdown(const std::string& title, const std::string& markdown, const std::string& folder = "");
   nlohmann::json update_note(int64_t id, const std::string& title, const std::string& content, const SaveInfo& info = {});
+  // The same for an editor: if device sync changed the note since `info.base`, both changes are merged. The answer
+  // then has merged = true and `base`, the number of the text that was sent, for whoever goes on typing in it.
+  nlohmann::json save_note(int64_t id, const std::string& title, const std::string& content, const SaveInfo& info);
   nlohmann::json update_note_markdown(int64_t id, const std::string& title, const std::string& markdown, const SaveInfo& info = {});
   void delete_note(int64_t id);
 
@@ -130,6 +133,7 @@ class Service {
   std::string save_upload(const std::string& filename, const std::string& data);
 
  private:
+  friend class SyncApply;  // writes what came from another device, see sync_apply.hpp
   void changed(int64_t id);
   void follow_template(int64_t id, const std::function<void()>& change);
   void follow_folder(const std::string& from, const std::string& to);

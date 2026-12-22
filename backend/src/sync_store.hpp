@@ -1,0 +1,131 @@
+#pragma once
+
+#include <cstdint>
+#include <json.hpp>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "note_store.hpp"
+
+// What device sync reads from and writes to the database (docs/SYNC_DESIGN.md). Everything that travels
+// between devices is a "thing" with a key and a value:
+//
+//   note:<uid>        {title, folder, content, created, updated}
+//   card:<uid>/<key>  {reviews: [[ts, rating]], state: {…}}
+//   explain:<uid>     {attempts: [[ts, score]]}
+//   exam:<uid>        {name, date, notes: [uid]}
+//   meta:<folder>     {color, icon}
+//
+// A value of null means: does not exist (any more). Local numbers never appear in a value.
+struct SyncThing {
+  nlohmann::json value;  // null = does not exist
+  std::string hash;      // of what counts in it; "" = does not exist
+  int64_t at = 0;        // when it last changed, from the change log
+  int64_t version = 0;   // notes: updated_at, to notice a change in between
+};
+
+// What a device and its partner had after they last exchanged this thing.
+struct SyncBase {
+  std::string mine, theirs;  // hash on this side, hash on the other
+  nlohmann::json value;
+  int64_t at = 0;  // when this was noted; filled in by set_base
+};
+
+// A text a note once had here. `hash`: of title and content, the same on every device.
+struct SyncText {
+  int64_t until = 0;  // it was the current one at this time
+  std::string hash, title, content;
+};
+
+struct SyncChange {
+  int64_t seq = 0;
+  std::string key;
+  bool gone = false;
+  int64_t at = 0;
+};
+
+// How far this vault is with one partner.
+struct SyncLink {
+  std::string vault, epoch;  // of the partner's vault
+  int64_t got_notes = 0, got_rest = 0, sent = 0;
+  int64_t linked_at = 0, last_at = 0;
+};
+
+// Thread-safe: takes the lock of the NoteStore.
+class SyncStore {
+ public:
+  // Creates the tables. `device`: this computer. If the database was last used on another one, it was copied,
+  // and everything it knows about partners belongs to that one.
+  SyncStore(NoteStore& store, const std::string& device);
+
+  std::string vault();  // random id of this vault on this device
+  int64_t last_seq();
+  int count_notes();
+  void backup(const std::string& file);  // a copy of the whole database
+
+  enum class Kind { Notes, Rest, Folders };
+  std::vector<SyncChange> changes(Kind kind, int64_t after, int64_t until, int limit);
+
+  static std::string hash(const std::string& key, const nlohmann::json& value);
+  SyncThing read(const std::string& key);
+
+  // --- notes. `expect`: SyncThing::version of the text this is based on, 0 = there is no such note.
+  // Returns the local id and the new version, or nothing if the note changed in between. `base` is saved in the
+  // same transaction, so an interruption can never make sync believe something it has not done. ---
+  std::optional<std::pair<int64_t, int64_t>> write_note(const std::string& uid, const nlohmann::json& value, int64_t expect, const std::string& peer, const SyncBase* base);
+  int64_t note_id(const std::string& uid);
+  std::string trash_file(const std::string& uid);
+  // What a note was before, newest first: its versions and what it was when exchanged with any partner.
+  std::vector<SyncText> earlier(const std::string& uid, int64_t since = 0);
+  static std::string text_hash(const std::string& title, const std::string& content);
+  // A note with this title and folder, whatever its uid ("" = none)
+  std::string twin(const std::string& title, const std::string& folder);
+  void change_uid(const std::string& from, const std::string& to);
+  std::vector<int64_t> resolve_links();  // links to notes that arrived after the note with the link
+
+  // --- the others ---
+  // Joins the received reviews with the ones here; recalculates the schedule if both sides had new ones.
+  void merge_card(const std::string& key, const nlohmann::json& value, const fsrs::Params& params);
+  void merge_explain(const std::string& key, const nlohmann::json& value);
+  // Only if the hash of what is here is still `expect`.
+  bool write_exam(const std::string& key, const nlohmann::json& value, const std::string& expect);
+  bool write_meta(const std::string& key, const nlohmann::json& value, const std::string& expect);
+
+  // --- partners ---
+  std::optional<SyncLink> link(const std::string& peer);
+  void set_link(const std::string& peer, const SyncLink& l);
+  void forget(const std::string& peer, bool keep_link = false);  // bases, cursors, problems
+  std::optional<SyncBase> base(const std::string& peer, const std::string& key);
+  void set_base(const std::string& peer, const std::string& key, const std::optional<SyncBase>& b);
+  void tidy();  // after a round
+  // things to send although nothing in them changed here
+  std::vector<std::string> todo(const std::string& peer);
+  void set_todo(const std::string& peer, const std::string& key, bool on);
+  // things that could not be transferred: key → why
+  std::vector<std::pair<std::string, std::string>> problems(const std::string& peer);
+  void set_problem(const std::string& peer, const std::string& key, const std::string& why);  // "" = solved
+
+  // Notes with a box "changed on two devices" or beside a second version of themselves.
+  std::vector<NoteSummary> conflicts();
+  void mark_copy(const std::string& uid);
+  bool is_copy(int64_t note_id);
+  void unmark_copy(int64_t note_id);
+
+ private:
+  SyncThing read_locked(const std::string& key);
+  std::string to_wire(const std::string& content);
+  std::string from_wire(const std::string& content);
+  int64_t id_locked(const std::string& uid);
+  std::string state(const std::string& key);
+  void set_state(const std::string& key, const std::string& value);
+  void set_base_locked(const std::string& peer, const std::string& key, const std::optional<SyncBase>& b);
+  void log(const std::string& kind, const std::string& uid, const std::string& op);
+
+  NoteStore& s_;
+  Db& db_;
+};
+
+// "note:0123…" → {"note", "0123…"}; throws std::invalid_argument for anything that is not a valid key.
+std::pair<std::string, std::string> split_key(const std::string& key);
+bool is_uid(const std::string& s);

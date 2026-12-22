@@ -11,6 +11,7 @@
 #include "content.hpp"
 #include "explain.hpp"
 #include "markdown.hpp"
+#include "sync_merge.hpp"
 #include "wikilinks.hpp"
 
 using json = nlohmann::json;
@@ -361,6 +362,33 @@ json Service::update_note(int64_t id, const std::string& title, const std::strin
   if (!n) throw ServiceError(404, "note not found");
   follow_template(id, [&] { changed(id); });
   return to_json(*n);
+}
+
+json Service::save_note(int64_t id, const std::string& title, const std::string& content, const SaveInfo& info) {
+  for (int attempt = 0; attempt < 5; ++attempt) {
+    const auto base = store_.text_before_sync(id, info.base);
+    const auto now = store_.get(id);
+    if (!base || !now) break;
+    validate_content(title, content);
+    const auto m = merge::documents(parse_content(base->content), parse_content(content), parse_content(now->content), false);
+    if (!m) break;  // not certain: as always when two write at once, the other text goes to the history
+    const std::string both = m->doc.dump(-1, ' ', false, json::error_handler_t::replace);
+    const std::string name = title == base->title ? now->title : title;
+    const int64_t typed = store_.keep_typed(id, title, content);
+    bool stale = false;
+    SaveInfo safe = info;
+    safe.keep = true, safe.base = 0, safe.expect = now->updated_at, safe.stale = &stale;
+    try {
+      validate_content(name, both);
+      json j = update_note(id, name, both, safe);
+      j["merged"] = true;
+      j["base"] = typed;
+      return j;
+    } catch (const ServiceError&) {
+      if (!stale) break;  // too deep after merging, for example
+    }
+  }
+  return update_note(id, title, content, info);
 }
 
 json Service::update_note_markdown(int64_t id, const std::string& title, const std::string& markdown, const SaveInfo& info) {

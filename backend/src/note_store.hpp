@@ -161,6 +161,10 @@ class NoteStore {
   std::vector<Version> versions(int64_t id);
   std::optional<std::pair<Version, std::string>> version(int64_t id, int64_t version);  // with its content
   int64_t keep_version(int64_t id, const std::string& reason);  // the current text; 0 if there is no such note
+  // For merging after device sync changed a note under an open editor: the text the editor started from, if
+  // sync wrote since then. And: keeps `n` as a version of its own; returns the `at` it can be found by.
+  std::optional<NoteText> text_before_sync(int64_t id, int64_t at);
+  int64_t keep_typed(int64_t id, const std::string& title, const std::string& content);
   std::vector<DeletedNote> trash();
   std::optional<std::pair<DeletedNote, std::string>> trashed(const std::string& uid);
   std::string uid_of_returning(int64_t note_id, const std::string& title);
@@ -223,6 +227,8 @@ class NoteStore {
 
   // --- markdown vault bookkeeping ---
   std::vector<VaultEntry> vault_entries();
+  std::optional<VaultEntry> vault_entry(int64_t note_id);
+  int64_t vault_owner(const std::string& path);  // the note whose file this is, 0 = none
   void set_vault_entry(const VaultEntry& e);
 
   // --- embeddings / semantic links ---
@@ -241,6 +247,7 @@ class NoteStore {
   std::vector<Neighbor> titles_for(const std::vector<std::pair<int64_t, float>>& scored);
 
  private:
+  friend class SyncStore;  // what device sync reads and writes, see sync_store.hpp
   void migrate();
   void migrate_v2();
   // Returns the plain text. With the note's uid, the progress of vanishing cards is remembered.

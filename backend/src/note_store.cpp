@@ -345,7 +345,11 @@ std::optional<Note> NoteStore::update(int64_t id, const std::string& title, cons
   Tx tx(db_);
   auto old = text_locked(id);
   if (!old) return std::nullopt;
-  const int64_t now = now_ms();
+  if (info.expect && old->updated_at != info.expect) {
+    *info.stale = true;
+    return std::nullopt;
+  }
+  const int64_t now = std::max(now_ms(), old->updated_at + 1);  // names this text, see SaveInfo::base
   Stmt(db_, "UPDATE notes SET title = ?, content = ?, updated_at = ? WHERE id = ?")
       .bind(1, title).bind(2, content).bind(3, now).bind(4, id).run();
   history_.saved(*old, title, content, index_note(id, content, old->uid), info, now);
@@ -410,6 +414,35 @@ int64_t NoteStore::keep_version(int64_t id, const std::string& reason) {
   history_.thin(n->uid, now_ms());
   tx.commit();
   return v;
+}
+
+std::optional<NoteText> NoteStore::text_before_sync(int64_t id, int64_t at) {
+  std::lock_guard lock(mu_);
+  auto now = text_locked(id);
+  if (!now || !at || now->updated_at == at) return std::nullopt;
+  {
+    // versions are kept with the reason of the change that followed them
+    Stmt s(db_, "SELECT 1 FROM note_versions WHERE note_uid = ? AND at >= ? AND reason IN ('sync', 'typed')");
+    s.bind(1, now->uid).bind(2, at);
+    if (!s.step()) return std::nullopt;
+  }
+  NoteText t{now->uid, "", "", "", 0, at};
+  const auto v = history_.get(now->uid, history_.version_at(now->uid, at), t.content);
+  if (!v) return std::nullopt;
+  t.title = v->title;
+  return t;
+}
+
+int64_t NoteStore::keep_typed(int64_t id, const std::string& title, const std::string& content) {
+  std::lock_guard lock(mu_);
+  auto n = text_locked(id);
+  if (!n) return 0;
+  Tx tx(db_);
+  n->title = title, n->content = content, ++n->updated_at;
+  while (history_.version_at(n->uid, n->updated_at)) ++n->updated_at;
+  history_.keep(*n, "typed", now_ms());
+  tx.commit();
+  return n->updated_at;
 }
 
 std::vector<DeletedNote> NoteStore::trash() {
@@ -670,7 +703,7 @@ std::optional<Card> NoteStore::review_card(int64_t id, fsrs::Rating rating, int6
       .bind(1, static_cast<int64_t>(next.state)).bind(2, next.stability).bind(3, next.difficulty)
       .bind(4, next.due).bind(5, next.last_review).bind(6, static_cast<int64_t>(next.reps))
       .bind(7, static_cast<int64_t>(next.lapses)).bind(8, id).run();
-  Stmt(db_, "INSERT INTO review_log(card_id, ts, rating, state_before) VALUES (?, ?, ?, ?)")
+  Stmt(db_, "INSERT OR IGNORE INTO review_log(card_id, ts, rating, state_before) VALUES (?, ?, ?, ?)")
       .bind(1, id).bind(2, now).bind(3, static_cast<int64_t>(rating))
       .bind(4, static_cast<int64_t>(c->sched.state)).run();
   tx.commit();
@@ -802,7 +835,7 @@ std::optional<std::pair<int64_t, double>> NoteStore::last_explain_attempt(int64_
 
 void NoteStore::add_explain_attempt(int64_t note_id, int64_t ts, double score) {
   std::lock_guard lock(mu_);
-  Stmt(db_, "INSERT INTO explain_attempts(note_id, ts, score) VALUES (?, ?, ?)").bind(1, note_id).bind(2, ts).bind(3, score).run();
+  Stmt(db_, "INSERT OR IGNORE INTO explain_attempts(note_id, ts, score) VALUES (?, ?, ?)").bind(1, note_id).bind(2, ts).bind(3, score).run();
 }
 
 // ---- folder colour / icon -------------------------------------------------------
@@ -933,6 +966,21 @@ std::vector<VaultEntry> NoteStore::vault_entries() {
   std::vector<VaultEntry> out;
   while (s.step()) out.push_back({s.col_int(0), s.col_text(1), s.col_text(2), s.col_int(3)});
   return out;
+}
+
+std::optional<VaultEntry> NoteStore::vault_entry(int64_t note_id) {
+  std::lock_guard lock(mu_);
+  Stmt s(db_, "SELECT note_id, path, hash, mtime FROM vault_files WHERE note_id = ?");
+  s.bind(1, note_id);
+  if (!s.step()) return std::nullopt;
+  return VaultEntry{s.col_int(0), s.col_text(1), s.col_text(2), s.col_int(3)};
+}
+
+int64_t NoteStore::vault_owner(const std::string& path) {
+  std::lock_guard lock(mu_);
+  Stmt s(db_, "SELECT note_id FROM vault_files WHERE path = ?");
+  s.bind(1, path);
+  return s.step() ? s.col_int(0) : 0;
 }
 
 void NoteStore::set_vault_entry(const VaultEntry& e) {

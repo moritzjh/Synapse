@@ -281,7 +281,7 @@ int64_t History::keep(const NoteText& n, const std::string& reason, int64_t now)
     s.bind(1, n.uid).bind(2, hash);
     if (s.step()) {
       const int64_t id = s.col_int(0);
-      Stmt(db_, "UPDATE note_versions SET taken_at = ? WHERE id = ?").bind(1, now).bind(2, id).run();
+      Stmt(db_, "UPDATE note_versions SET taken_at = ?, at = MAX(at, ?) WHERE id = ?").bind(1, now).bind(2, n.updated_at).bind(3, id).run();
       return id;
     }
   }
@@ -326,6 +326,12 @@ std::optional<Version> History::get(const std::string& uid, int64_t version, std
   }
   if (static_cast<int64_t>(content.size()) != v.size) throw DbError("this version is damaged");
   return v;
+}
+
+int64_t History::version_at(const std::string& uid, int64_t at) {
+  Stmt s(db_, "SELECT id FROM note_versions WHERE note_uid = ? AND at = ?");
+  s.bind(1, uid).bind(2, at);
+  return s.step() ? s.col_int(0) : 0;
 }
 
 void History::remove_version(int64_t id) {
@@ -463,7 +469,7 @@ void History::undeleted(int64_t note_id, const std::string& uid) {
           .bind(1, note_id).bind(2, e.get<std::string>()).run();
   for (const auto& e : extra.value("explain", json::array()))
     if (e.is_array() && e.size() == 2 && e[0].is_number() && e[1].is_number())
-      Stmt(db_, "INSERT INTO explain_attempts(note_id, ts, score) VALUES (?, ?, ?)")
+      Stmt(db_, "INSERT OR IGNORE INTO explain_attempts(note_id, ts, score) VALUES (?, ?, ?)")
           .bind(1, note_id).bind(2, e[0].get<int64_t>()).bind(3, e[1].get<double>()).run();
 }
 
@@ -510,7 +516,7 @@ void History::recall_card(int64_t card_id, const std::string& note_uid, const st
   Stmt(db_, "UPDATE cards SET state = ?, stability = ?, difficulty = ?, due = ?, last_review = ?, reps = ?, lapses = ?, created_at = ? WHERE id = ?")
       .bind(1, i("state")).bind(2, d.value("stability", 0.0)).bind(3, d.value("difficulty", 0.0)).bind(4, i("due"))
       .bind(5, i("last_review")).bind(6, i("reps")).bind(7, i("lapses")).bind(8, i("created_at")).bind(9, card_id).run();
-  Stmt log(db_, "INSERT INTO review_log(card_id, ts, rating, state_before) VALUES (?, ?, ?, ?)");
+  Stmt log(db_, "INSERT OR IGNORE INTO review_log(card_id, ts, rating, state_before) VALUES (?, ?, ?, ?)");
   for (const auto& r : d.value("log", json::array())) {
     if (!r.is_array() || r.size() != 3) continue;
     log.bind(1, card_id).bind(2, r[0].get<int64_t>()).bind(3, r[1].get<int64_t>()).bind(4, r[2].get<int64_t>()).run();

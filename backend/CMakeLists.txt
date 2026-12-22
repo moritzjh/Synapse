@@ -91,6 +91,12 @@ add_library(synapse_core STATIC
   src/vault.cpp
   src/service.cpp
   src/service_history.cpp
+  src/sync_noise.cpp
+  src/sync_merge.cpp
+  src/sync_store.cpp
+  src/sync_net.cpp
+  src/sync_apply.cpp
+  src/sync.cpp
   src/mcp.cpp
   src/explain.cpp
   src/passages.cpp
@@ -104,6 +110,7 @@ add_library(synapse_core STATIC
   src/ai.cpp
   src/server.cpp
   third_party/md4c/md4c.c
+  third_party/monocypher/monocypher.c
 )
 target_include_directories(synapse_core PUBLIC src)
 target_compile_definitions(synapse_core PUBLIC SYNAPSE_VERSION=\"${SYNAPSE_VERSION_STRING}\")
@@ -176,7 +183,7 @@ if(SYNAPSE_SANITIZE)
 endif()
 
 enable_testing()
-add_executable(synapse_tests tests/tests.cpp)
+add_executable(synapse_tests tests/tests.cpp tests/test_sync.cpp)
 target_link_libraries(synapse_tests PRIVATE synapse_core)
 set_target_properties(synapse_tests PROPERTIES BUILD_RPATH ${ORT_DIR}/lib)
 add_test(NAME synapse_tests COMMAND synapse_tests)

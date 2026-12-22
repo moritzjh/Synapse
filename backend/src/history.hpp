@@ -20,10 +20,12 @@
 
 // How a change to a note came about.
 struct SaveInfo {
-  const char* why = "edit";  // "edit" | "file" | "ai" | "import" | "restore"
+  const char* why = "edit";  // "edit" | "file" | "ai" | "import" | "restore" | "sync"
   bool keep = false;         // always keep the text from before, not only once per some minutes
   int64_t base = 0;          // updated_at of the text the writer started from (0 = unknown)
   int64_t* kept = nullptr;   // receives the id of the version kept before this change (0 = none)
+  int64_t expect = 0;        // change nothing unless this is still the updated_at of the note …
+  bool* stale = nullptr;     // … and tell so here (set both or none)
 };
 
 struct Version {
@@ -76,6 +78,8 @@ class History {
 
   std::vector<Version> list(const std::string& uid);
   std::optional<Version> get(const std::string& uid, int64_t version, std::string& content);
+  // The text a note had at `at` (its updated_at then), if it was kept; 0 = no.
+  int64_t version_at(const std::string& uid, int64_t at);
 
   // --- trash ---
   void deleted(int64_t note_id, const NoteText& n, const std::string& path, const std::string& trash,
