@@ -1,3 +1,4 @@
+import Hint from '../components/Hint'
 import { useState } from 'react'
 import type { Tree } from '../api'
 import { t } from '../i18n'
@@ -16,11 +17,11 @@ export default function BrainSection({ tree, onChanged }: { tree: Tree; onChange
       <h2>{t('Arbeitsweisen')} <span className="opt-tag">{t('optional')}</span></h2>
       <label className="brain-switch">
         <input type="checkbox" className="switch" checked={brain.on} onChange={(e) => set({ on: e.target.checked })} />
-        <span><b>{t('Zweites Gehirn')}</b>{t('Gedanken schnell in einem Eingang festhalten, in Projekte, Bereiche, Ressourcen und Archiv sortieren und Notizen Schritt für Schritt auf das Wichtigste verdichten.')}</span>
+        <span><b>{t('Zweites Gehirn')}</b>{t('Gedanken in einem Eingang sammeln und nach Projekten sortieren.')}</span>
       </label>
       <label className="brain-switch">
         <input type="checkbox" className="switch" checked={brain.wiki} onChange={(e) => set({ wiki: e.target.checked })} />
-        <span><b>{t('KI-Wiki')}</b>{t('Deine KI schlägt aus Quellen, die du auswählst, verlinkte Wiki-Seiten vor und hält sie aktuell; du nimmst jede Änderung selbst an.')}</span>
+        <span><b>{t('KI-Wiki')}</b>{t('Deine KI macht aus Notizen und PDFs ein Wiki.')}</span>
       </label>
       {error && <p className="error-text" role="alert">{error}</p>}
       {brain.on && <Folders key={JSON.stringify(brain.homes)} brain={brain} tree={tree} onSet={set} />}
@@ -49,7 +50,7 @@ function Folders({ brain, tree, onSet }: { brain: BrainOn; tree: Tree; onSet: (o
     <>
       <details className="brain-folders">
         <summary>{t('Vorhandene Ordner zuordnen')}</summary>
-        <p className="muted">{t('Die Ordner bleiben, wo sie sind. Sie erscheinen nur in der Übersicht unter der gewählten Art.')}</p>
+        <p className="muted">{t('Die Ordner bleiben, wo sie sind.')}</p>
         {own.length > 12 && <input className="text-input" value={query} placeholder={t('Ordner suchen')} aria-label={t('Ordner suchen')} onChange={(e) => setQuery(e.target.value)} />}
         {own.length === 0 && <p className="muted">{t('Es gibt keine weiteren Ordner.')}</p>}
         <ul>
@@ -69,7 +70,7 @@ function Folders({ brain, tree, onSet }: { brain: BrainOn; tree: Tree; onSet: (o
       </details>
       <details className="brain-folders">
         <summary>{t('Namen der fünf Ordner')}</summary>
-        <p className="muted">{t('Ein Ordner wird erst angelegt, wenn etwas hineinkommt. Eine Änderung hier verschiebt nichts, sie sagt nur, welcher Ordner gemeint ist.')}</p>
+        <Hint short={t('Eine Änderung hier verschiebt nichts.')} full={t('Ein Ordner wird erst angelegt, wenn etwas hineinkommt. Eine Änderung hier verschiebt nichts, sie sagt nur, welcher Ordner gemeint ist.')} />
         <div className="set-grid">
           {(['inbox', ...CATEGORIES] as Home[]).map((h) => (
             <label className="field" key={h}>

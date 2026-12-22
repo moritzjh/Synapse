@@ -1,3 +1,4 @@
+import { useBack } from '../back'
 import Hint from './Hint'
 import AiProblem from '../ai/Problem'
 import { useEffect, useRef, useState } from 'react'
@@ -53,8 +54,10 @@ export default function Explain({ note, onOpenNote, onStudy }: Props) {
 
   const again = () => {
     setResult(null)
-    setTimeout(() => input.current?.focus())
+    if (!matchMedia('(pointer: coarse)').matches) setTimeout(() => input.current?.focus())
   }
+
+  useBack(again, !!result)
 
   const head = (
     <div className="note-top">
@@ -153,10 +156,10 @@ export default function Explain({ note, onOpenNote, onStudy }: Props) {
             )}
             <div className="explain-actions">
               <button className="btn primary" onClick={compare} disabled={!text.trim() || busy}>
-                {busy ? t('Vergleiche …') : t('Mit der Notiz vergleichen')} <kbd>{t('Strg+Enter')}</kbd>
+                {busy ? t('Vergleiche …') : t('Vergleichen')} <kbd>{t('Strg+Enter')}</kbd>
               </button>
               {outline && outline.headings.length > 0 && (
-                <button className="btn ghost" onClick={() => setHints((h) => !h)}>{hints ? t('Überschriften verbergen') : t('Überschriften als Hilfe zeigen')}</button>
+                <button className="btn ghost" onClick={() => setHints((h) => !h)}>{hints ? t('Überschriften verbergen') : t('Überschriften zeigen')}</button>
               )}
               <span className="explain-meta">
                 {outline && (outline.passages === 1 ? t('1 Abschnitt') : t('{n} Abschnitte', { n: outline.passages }))}

@@ -1,3 +1,4 @@
+import { useBack } from '../back'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { titleOf, type Tree } from '../api'
 import { Icon } from '../components/Icons'
@@ -43,6 +44,7 @@ export default function SourcePicker({ tree, pdfs, scope, reading, onChange, onA
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
+  useBack(onClose)
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', esc)

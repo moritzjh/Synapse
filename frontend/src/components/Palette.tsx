@@ -1,3 +1,5 @@
+import { isPhone } from '../useMedia'
+import { useBack } from '../back'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { titleOf, type CanvasSummary, type NoteSummary } from '../api'
 import { useCanvasSearch } from '../canvas/search'
@@ -59,7 +61,7 @@ export default function Palette({ notes, canvases, current, commands, onOpenNote
       key: `c${c.path}`, group, title: c.title, icon: 'canvas', hint: parentOf(c.path), snippet: c.snippet, run: () => onOpenCanvas(c.path),
     })
     const command = (c: Command): Item => ({ key: c.id, group: t('Befehle'), title: c.title, icon: c.icon, run: c.run })
-    if (!q) return [...byRecency.filter((n) => n.id !== current).slice(0, 6).map((n) => note(n, t('Zuletzt geöffnet'))), ...commands.map(command)]
+    if (!q) return [...byRecency.filter((n) => n.id !== current).slice(0, 6).map((n) => note(n, t('Zuletzt geöffnet'))), ...(isPhone() ? [] : commands.map(command))]
 
     const best = <T,>(list: T[], score: (x: T) => number, max: number) =>
       list.map((x, i) => ({ x, i, s: score(x) })).filter((r) => r.s > 0).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, max)
@@ -91,6 +93,7 @@ export default function Palette({ notes, canvases, current, commands, onOpenNote
     onClose()
     before.current?.focus?.()
   }
+  useBack(close)
   const run = (item?: Item) => {
     if (!item) return
     onClose()

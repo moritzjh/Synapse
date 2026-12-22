@@ -1,4 +1,7 @@
+import { usePhone } from '../useMedia'
+import MoreMenu from './MoreMenu'
 import Hint from './Hint'
+import { TABS, type SettingsTab } from './settingsTabs'
 import { useEffect, useState } from 'react'
 import OcrSection from '../ocr/OcrSection'
 import ModelSection from './ModelSection'
@@ -56,9 +59,6 @@ async function waitForRestart() {
   location.reload()
 }
 
-export type SettingsTab = 'general' | 'learn' | 'devices' | 'ai'
-
-const TABS: [SettingsTab, string][] = [['general', 'Allgemein'], ['learn', 'Lernen und Notizen'], ['devices', 'Geräte'], ['ai', 'KI und Suche']]
 
 export default function Settings({ tab: first, phone, onTab, tree, onChanged, onImport, onOpenNote, onOpenCanvas }: { tab?: SettingsTab; phone: boolean; onTab: (tab: SettingsTab) => void; tree: Tree; onChanged: () => void; onImport: () => void; onOpenNote: (id: number) => void; onOpenCanvas: (path: string) => void }) {
   const [data, setData] = useState<SettingsData | null>(null)
@@ -224,7 +224,7 @@ function VaultSection({ data }: { data: SettingsData }) {
             <button className="btn primary" disabled={busy || !path.trim()} onClick={() => apply(path)}>{busy ? t('Wechselt…') : t('Diesen Ordner öffnen')}</button>
             <button className="btn ghost" onClick={() => { setEditing(false); setPath(data.vault.path) }}>{t('Abbrechen')}</button>
           </div>
-          <p className="muted small">{t('Du kannst einen leeren Ordner nehmen oder einen mit Notizen. Ein Obsidian-Vault funktioniert direkt.')}</p>
+          <p className="muted small">{t('Auch ein Obsidian-Vault funktioniert.')}</p>
         </div>
       )}
       {!editing && data.vault.recent.length > 0 && !data.vault.locked && (
@@ -302,6 +302,7 @@ function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Setting
   const [cfg, setCfg] = useState({ provider: data.ai.provider, model: data.ai.model, base_url: data.ai.base_url })
   const [newKey, setNewKey] = useState('') // write-only: the saved key is never sent to the browser
   const [state, setState] = useState<{ kind: 'idle' | 'saved' | 'testing' | 'ok' | 'error'; msg?: string }>({ kind: 'idle' })
+  const phone = usePhone()
   const info = cfg.provider ? PROVIDERS[cfg.provider] : null
   const providerChanged = cfg.provider !== data.ai.provider
   // a key belongs to its provider; the one of another provider is kept until its turn comes again
@@ -324,6 +325,11 @@ function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Setting
     return res
   }
   const saveAll = () => persist({ ...cfg, key: newKey })
+  const removeKey = () => void persist({ clear_key: true }).then(() => setState({ kind: 'saved' }))
+  const turnOff = () => {
+    setCfg({ provider: '', base_url: '', model: '' })
+    void persist(null as unknown as object).then(() => setState({ kind: 'saved' }))
+  }
   const test = async () => {
     setState({ kind: 'testing' })
     try {
@@ -365,11 +371,11 @@ function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Setting
                 value={newKey}
                 autoComplete="new-password"
                 spellCheck={false}
-                placeholder={hasKey ? t('Gespeichert (endet auf {hint}) – zum Ersetzen neuen einfügen', { hint: (providerChanged ? kept?.key_hint : data.ai.key_hint) || '••••' }) : info.needsKey ? t('Schlüssel einfügen') : t('falls nötig')}
+                placeholder={hasKey ? t('Gespeichert (endet auf {hint})', { hint: (providerChanged ? kept?.key_hint : data.ai.key_hint) || '••••' }) : info.needsKey ? t('Schlüssel einfügen') : t('falls nötig')}
                 onChange={(e) => { setNewKey(e.target.value); setState({ kind: 'idle' }) }}
               />
-              {hasKey && !providerChanged && (
-                <button className="btn ghost" type="button" onClick={() => persist({ clear_key: true }).then(() => setState({ kind: 'saved' }))}>{t('Entfernen')}</button>
+              {hasKey && !providerChanged && !phone && (
+                <button className="btn ghost" type="button" onClick={removeKey}>{t('Entfernen')}</button>
               )}
             </span>
             <span className="muted small">
@@ -385,17 +391,20 @@ function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Setting
           </label>
         )}
       </div>
-      {cfg.provider === 'ollama' && <p className="muted small">{t('Läuft komplett auf deinem Rechner. Modell vorher laden: ollama pull {model}', { model: cfg.model || info?.model || '' })}</p>}
+      {cfg.provider === 'ollama' && <p className="muted small">{t('Lade das Modell vorher: ollama pull {model}', { model: cfg.model || info?.model || '' })}</p>}
       <div className="set-row">
         <button className="btn primary" disabled={!dirty} onClick={() => saveAll().then(() => setState({ kind: 'saved' })).catch((e) => setState({ kind: 'error', msg: (e as Error).message }))}>{t('Speichern')}</button>
         {ready && <button className="btn" disabled={state.kind === 'testing'} onClick={test}>{state.kind === 'testing' ? t('Teste…') : t('Verbindung testen')}</button>}
-        {data.ai.provider && (
+        {data.ai.provider && phone && (
+          <MoreMenu items={[
+            hasKey && !providerChanged && { icon: 'x', label: t('Schlüssel entfernen'), run: removeKey },
+            { icon: 'trash', label: t('KI ausschalten'), danger: true, run: turnOff },
+          ]} />
+        )}
+        {data.ai.provider && !phone && (
           <button
             className="btn ghost danger"
-            onClick={() => {
-              setCfg({ provider: '', base_url: '', model: '' })
-              persist(null as unknown as object).then(() => setState({ kind: 'saved' }))
-            }}
+            onClick={turnOff}
           >
             {t('KI ausschalten')}
           </button>

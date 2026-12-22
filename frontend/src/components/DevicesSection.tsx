@@ -64,7 +64,7 @@ export default function DevicesSection() {
   const reachable = lan.on || data.login_required
   return (
     <section className="set-section">
-      <h2>{t('Geräte')}</h2>
+      <h2 className="same">{t('Geräte')}</h2>
       <p className="muted">
         {lan.available
           ? t('Öffne deine Notizen auf dem Handy. Dieser Computer muss dafür an sein.')
@@ -177,7 +177,7 @@ function ConnectCard({ data, onData, onClose }: { data: AccessData; onData: (d: 
     return (
       <div className="dev-card dev-done" role="status">
         <b>✓ {t('{name} ist verbunden', { name: joined })}</b>
-        <span className="muted small">{t('Tipp: Öffne dort im Browser-Menü „Zum Startbildschirm“, dann startet Synapse wie eine App.')}</span>
+        <span className="muted small">{t('Tipp: Wähle dort im Browser-Menü „Zum Startbildschirm“.')}</span>
         <button className="btn" onClick={onClose}>{t('Fertig')}</button>
       </div>
     )
@@ -196,7 +196,7 @@ function ConnectCard({ data, onData, onClose }: { data: AccessData; onData: (d: 
       <div className={`dev-qr ${expired ? 'expired' : ''}`} role="img" aria-label={t('QR-Code zum Verbinden')} dangerouslySetInnerHTML={{ __html: svg }} />
       <div className="dev-steps">
         <b>{t('Scanne den Code mit der Kamera deines Handys')}</b>
-        <span className="muted small">{t('Oder öffne diese Adresse im Browser des anderen Geräts und gib den Code ein:')}</span>
+        <span className="muted small">{t('Oder öffne diese Adresse und gib den Code ein:')}</span>
         {data.lan.on && data.lan.addresses.length > 1 && (
           <select className="text-input" aria-label={t('Netzwerk')} value={ip} onChange={(e) => setIp(e.target.value)}>
             {data.lan.addresses.map((a) => (
@@ -227,7 +227,7 @@ function PasswordBox({ set, fixed, busy, save }: { set: boolean; fixed: boolean;
       <p className="muted small">
         {set
           ? t('Synapse ist mit einem Passwort geschützt.')
-          : t('Es ist noch kein Passwort gesetzt. Lege eins fest, bevor du dieses Synapse über das Internet erreichbar machst.')}
+          : t('Ohne Passwort darf Synapse nicht ins Internet.')}
       </p>
       {open ? (
         <form
@@ -279,7 +279,7 @@ function KeyBox({ onCreated }: { onCreated: () => void }) {
             {/* only offered on https and localhost */}
             {navigator.clipboard && <button className="btn" onClick={() => navigator.clipboard.writeText(token).then(() => setCopied(true))}>{copied ? t('Kopiert') : t('Kopieren')}</button>}
           </div>
-          <p className="muted small">{t('Kopiere den Schlüssel jetzt, er wird nur einmal angezeigt. Trage ihn im Programm als Bearer-Token ein.')}</p>
+          <p className="muted small">{t('Kopiere ihn jetzt, er wird nur einmal angezeigt (Bearer-Token).')}</p>
         </>
       ) : (
         <div className="set-row">

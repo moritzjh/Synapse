@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/Icons'
 import { lang, locale, t } from '../../i18n'
-import { useMedia } from '../../useMedia'
+import { usePhone } from '../../useMedia'
 import { QuickAdd, RowProps, type Ctx } from './ctx'
 import { useKeepFocus, useRowDrag } from './drag'
 import { newProperty } from './model'
@@ -47,7 +47,7 @@ function weeksOf(month: string): string[][] {
 /** Month calendar by a date property. On a phone the days are small and the chosen one is listed below. */
 export default function CalendarView(ctx: Ctx) {
   const { db, view, rows, editable } = ctx
-  const phone = useMedia('(max-width: 720px)')
+  const phone = usePhone()
   const today = iso(new Date())
   const [month, setMonth] = useState(monthOf(today))
   const [day, setDay] = useState(today) // phone: the day that is listed

@@ -1,3 +1,4 @@
+import { useBack } from '../back'
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Doc } from '../editor/doc'
 import { locale, t } from '../i18n'
@@ -41,6 +42,7 @@ export function Dialog({ label, onClose, children }: { label: string; onClose: (
   const box = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
   close.current = onClose
+  useBack(onClose)
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
     box.current?.focus()

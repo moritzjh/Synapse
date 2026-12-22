@@ -1,3 +1,5 @@
+import Hint from './Hint'
+import { useBack } from '../back'
 import { useState } from 'react'
 import { titleOf, type NoteSummary } from '../api'
 import { Icon } from './Icons'
@@ -28,6 +30,7 @@ export default function MockResult({ test, notes, onClose, onOpenNote, onStudy, 
   const [scheduled, setScheduled] = useState<string | null>(test.scheduled ? t('In den Lernplan übernommen.') : null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  useBack(onClose)
 
   const grade = async (list: { position: number; grade: Grade }[]) => {
     const before = items
@@ -88,7 +91,7 @@ export default function MockResult({ test, notes, onClose, onOpenNote, onStudy, 
           <div className="mock-box">
             <p>
               <b>{open.length === 1 ? t('Noch 1 Frage zu bewerten') : t('Noch {n} Fragen zu bewerten', { n: open.length })}</b><br />
-              {t('Vergleiche deine Antwort mit der richtigen. Eindeutiges ist schon vorbewertet und lässt sich ändern.')}
+              {t('Vergleiche deine Antwort mit der richtigen.')}
             </p>
             {openBlank.length > 0 && (
               <button className="btn" onClick={() => grade(openBlank.map((i) => ({ position: i.position, grade: 0 as Grade })))}>
@@ -119,10 +122,10 @@ export default function MockResult({ test, notes, onClose, onOpenNote, onStudy, 
             ) : (
               canSchedule && (
                 <div className="mock-box">
-                  <p>
-                    <b>{t('Ergebnis für den Lernplan nutzen?')}</b><br />
-                    {t('Falsches kommt dann bald wieder dran, Gewusstes später. Das geht einmal pro Test, danach zählt eine geänderte Bewertung nur noch für das Ergebnis.')}
-                  </p>
+                  <div>
+                    <b>{t('Ergebnis für den Lernplan nutzen?')}</b>
+                    <Hint short={t('Falsches kommt dann bald wieder dran.')} full={t('Falsches kommt dann bald wieder dran, Gewusstes später. Das geht einmal pro Test, danach zählt eine geänderte Bewertung nur noch für das Ergebnis.')} />
+                  </div>
                   <button className="btn primary" disabled={busy} onClick={schedule}>{t('Übernehmen')}</button>
                 </div>
               )

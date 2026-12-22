@@ -49,10 +49,8 @@ export default {
   'Fang einfach an …': 'Just start writing …',
   'Überschriften der Notiz:': 'Headings of the note:',
   'Vergleiche …': 'Comparing …',
-  'Mit der Notiz vergleichen': 'Compare with the note',
   'Strg+Enter': 'Ctrl+Enter',
   'Überschriften verbergen': 'Hide headings',
-  'Überschriften als Hilfe zeigen': 'Show headings as a hint',
   '1 Abschnitt': '1 passage',
   '{n} Abschnitte': '{n} passages',
   'letzter Versuch: {n} % am {date}': 'last attempt: {n}% on {date}',
@@ -205,4 +203,13 @@ export default {
 
   // Graph presets
   'Klar': 'Clean',
+  'Prüfung ändern': 'Edit exam',
+  'Die Notizen dieser Prüfung haben noch keine Karten.': 'The notes of this exam have no cards yet.',
+  'Test abbrechen': 'Cancel test',
+  'Falsches kommt dann bald wieder dran.': 'What was wrong comes up again soon.',
+  'Vergleiche deine Antwort mit der richtigen.': 'Compare your answer with the right one.',
+  'Vergleichen': 'Compare',
+  'Überschriften zeigen': 'Show headings',
+  'Neue Leinwand': 'New canvas',
+  'Ähnliche Karten': 'Similar cards',
 } as Record<string, string>

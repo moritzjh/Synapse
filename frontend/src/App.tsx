@@ -5,7 +5,7 @@ import FolderPage from './components/FolderPage'
 import { RecoveredNotice } from './backups/BackupSection'
 import UpdateBanner from './components/UpdateBanner'
 import Home from './home/Home'
-import type { SettingsTab } from './components/Settings'
+import { TABS, type SettingsTab } from './components/settingsTabs'
 import Palette, { type Command } from './components/Palette'
 import { rememberNote, usePaletteKey } from './components/search'
 import type { StudyScope } from './components/Review'
@@ -24,7 +24,8 @@ import { NeedsConnection, OfflineLine, OfflineNote, OfflineNotes } from './offli
 import { localQueue, localTree } from './offline/pack'
 import { current as connection, useOffline } from './offline/state'
 import OfflineSection from './offline/OfflineSection'
-import { useMedia } from './useMedia'
+import { canGoBack, onLeave, setPages, useBack } from './back'
+import { usePhone } from './useMedia'
 import { t } from './i18n'
 import { later, preload } from './later'
 
@@ -64,7 +65,7 @@ export type View =
   | { kind: 'home' }
 
 /** Pages on which a phone shows the bar at the bottom. */
-const BROWSE: View['kind'][] = ['home', 'folder', 'exams', 'settings', 'graph', 'brain', 'inbox', 'wiki', 'trash']
+const BROWSE: View['kind'][] = ['home', 'folder', 'exams', 'settings', 'graph', 'brain', 'wiki', 'trash']
 
 export default function App() {
   const [tree, setTree] = useState<Tree>({ folders: [], notes: [] })
@@ -78,44 +79,35 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
   // On a phone the sidebar is a drawer over the page, opened from the bar at the top.
-  const phone = useMedia('(max-width: 720px)')
+  const phone = usePhone()
   const [drawer, setDrawer] = useState(false)
   useEffect(() => setDrawer(false), [view, importing])
   // On a phone every page can be left with "back", with the arrow as well as with the button or gesture of the phone.
   const trail = useRef<View[]>([])
-  const step = useRef<number>(history.state?.page ?? 0) // number of the entry the browser is at
-  const now = useRef({ view, drawer, phone, notes })
-  now.current = { view, drawer, phone, notes }
+  const now = useRef({ view, phone, tree })
+  now.current = { view, phone, tree }
   const setView = useCallback((next: View) => {
     const { view, phone } = now.current
     const page = (v: View) => JSON.stringify([v.kind, 'id' in v ? v.id : 'path' in v ? v.path : '', 'tab' in v ? v.tab : ''])
     if (phone && page(view) !== page(next)) {
       trail.current.push(view)
-      history.pushState({ page: ++step.current }, '')
+      setPages(trail.current.length)
     }
     show(next)
   }, [])
-  const back = useCallback(() => (trail.current.length ? history.back() : show({ kind: 'home' })), [])
-  useEffect(() => {
-    // also on a wide screen: a phone held sideways is one, and the entries are there
-    const gone = (e: PopStateEvent) => {
-      const { drawer, notes } = now.current
-      const steps = step.current - (Number(e.state?.page) || 0)
-      if (steps < 0) return history.go(steps) // "forward": what was there is not kept
-      if (!steps) return
-      step.current -= steps
-      if (drawer) {
-        history.pushState({ page: ++step.current }, '') // only the list closes
-        return setDrawer(false)
-      }
-      trail.current.length = Math.max(0, trail.current.length - steps + 1)
-      let to = trail.current.pop()
-      while (to?.kind === 'note' && !notes.some((n) => n.id === (to as { id: number }).id)) to = trail.current.pop() // deleted meanwhile
-      show(to ?? { kind: 'home' })
-    }
-    window.addEventListener('popstate', gone)
-    return () => window.removeEventListener('popstate', gone)
-  }, [])
+  const back = useCallback(() => (canGoBack() ? history.back() : show({ kind: 'home' })), [])
+  useBack(() => setDrawer(false), drawer)
+  useEffect(() => onLeave(() => {
+    const { tree } = now.current
+    const deleted = (v?: View) =>
+      v?.kind === 'note' ? !tree.notes.some((n) => n.id === v.id) : v?.kind === 'canvas' && !tree.canvases?.some((c) => c.path === v.path)
+    let to = trail.current.pop()
+    while (deleted(to)) to = trail.current.pop()
+    setPages(trail.current.length)
+    show(to ?? { kind: 'home' })
+  }), [])
+  /** To the page this one was opened from; a step back if that is where one came from. */
+  const up = (to: View) => (phone && trail.current[trail.current.length - 1]?.kind === to.kind ? back() : setView(to))
   useEffect(() => onAiSettings(() => setView({ kind: 'settings', tab: 'ai' })), [setView])
   useEffect(() => {
     if (!drawer) return
@@ -151,14 +143,14 @@ export default function App() {
       seen.current = true
       setError(null)
       refreshMeta()
-    } catch (e) {
+    } catch {
       if (connection().offline) {
         const kept = await localTree().catch(() => null)
         if (!seen.current && kept) setTree(kept)
         setError(null)
         return refreshMeta()
       }
-      setError(t('Backend nicht erreichbar ({message})', { message: (e as Error).message }))
+      setError(t('Synapse ist nicht erreichbar.'))
     }
   }, [refreshMeta])
 
@@ -276,18 +268,20 @@ export default function App() {
 
   const folderName = (path: string) => path.split('/').pop() || t('Notizen')
   const heading =
-    view.kind === 'note' || view.kind === 'explain' ? notes.find((n) => n.id === view.id)?.title.trim() || t('Ohne Titel')
+    view.kind === 'note' ? notes.find((n) => n.id === view.id)?.title.trim() || t('Ohne Titel')
     : view.kind === 'folder' ? folderName(view.path)
     : view.kind === 'canvas' ? canvasTitle(view.path)
     : view.kind === 'graph' ? t('Graph')
-    : view.kind === 'review' || view.kind === 'confuse' ? t('Lernen')
+    : view.kind === 'explain' ? t('Erklären')
+    : view.kind === 'review' ? t('Lernen')
+    : view.kind === 'confuse' ? t('Ähnliche Karten')
     : view.kind === 'exams' ? t('Prüfungen')
     : view.kind === 'test' ? t('Probeprüfung')
     : view.kind === 'ask' ? t('Notizen fragen')
     : view.kind === 'brain' ? t('Zweites Gehirn')
     : view.kind === 'inbox' ? t('Eingang')
     : view.kind === 'wiki' ? t('KI-Wiki')
-    : view.kind === 'settings' ? t('Einstellungen')
+    : view.kind === 'settings' ? t(TABS.find(([id]) => id === view.tab)?.[1] ?? 'Einstellungen')
     : view.kind === 'trash' ? t('Papierkorb')
     : 'Synapse'
 
@@ -327,7 +321,7 @@ export default function App() {
         <Palette notes={notes} canvases={tree.canvases ?? []} current={openId} commands={commands} onOpenNote={openNote} onOpenCanvas={openCanvas} onCreate={createNote} onClose={() => setSwitching(false)} />
       )}
       <main className="main">
-        {phone && !(view.kind === 'note' && !local) && (
+        {phone && !((view.kind === 'note' || view.kind === 'canvas') && !local) && (
           <header className="phone-bar">
             {view.kind === 'home' ? (
               <>
@@ -338,7 +332,7 @@ export default function App() {
               <>
                 <button className="icon-btn" aria-label={t('Zurück')} onClick={back}><Icon name="back" /></button>
                 <b>{heading}</b>
-                <span className="phone-bar-end" />
+                <span className="phone-bar-end" id="bar-end" key={view.kind} />
               </>
             )}
           </header>
@@ -377,7 +371,7 @@ export default function App() {
             showHistory={view.history}
             onHistoryClosed={() => view.history && setView({ kind: 'note', id: view.id })}
             jump={view.jump}
-            onBackToAsk={() => setView({ kind: 'ask' })}
+            onBackToAsk={() => up({ kind: 'ask' })}
             onBack={phone ? back : undefined}
           />
         ) : view.kind === 'canvas' ? (
@@ -386,6 +380,7 @@ export default function App() {
             path={view.path}
             tree={tree}
             phone={phone}
+            onBack={back}
             onOpenNote={openNote}
             onOpenCanvas={openCanvas}
             onOpenFolder={openFolder}
@@ -406,14 +401,14 @@ export default function App() {
         ) : view.kind === 'brain' ? (
           <BrainPage onOpenFolder={openFolder} onInbox={() => setView({ kind: 'inbox' })} onSettings={() => setView({ kind: 'settings', tab: 'learn' })} onChanged={refresh} />
         ) : view.kind === 'inbox' ? (
-          <InboxPage onOpenNote={openNote} onBack={() => setView({ kind: 'brain' })} onChanged={refresh} />
+          <InboxPage onOpenNote={openNote} onBack={() => up({ kind: 'brain' })} onChanged={refresh} />
         ) : view.kind === 'wiki' ? (
           <WikiPage tree={tree} onOpenNote={openNote} onSettings={() => setView({ kind: 'settings', tab: 'ai' })} onChanged={refresh} />
         ) : view.kind === 'confuse' ? (
           <Confuse
             exam={view.exam}
             scope={view.scope}
-            onBack={() => setView({ kind: 'review', exam: view.exam, scope: view.scope })}
+            onBack={() => up({ kind: 'review', exam: view.exam, scope: view.scope })}
             onOpenNote={openNote}
             onChanged={refreshMeta}
           />
@@ -440,7 +435,7 @@ export default function App() {
         ) : view.kind === 'exams' ? (
           <Exams exams={exams} notes={notes} onChanged={refreshMeta} onStudy={(exam) => setView({ kind: 'review', exam })} onTest={(exam) => setView({ kind: 'test', exam })} />
         ) : view.kind === 'test' ? (
-          <MockExam key={view.exam} examId={view.exam} exam={exams.find((e) => e.id === view.exam)} notes={notes} onBack={() => setView({ kind: 'exams' })} onOpenNote={openNote} onStudy={study} onChanged={refreshMeta} />
+          <MockExam key={view.exam} examId={view.exam} exam={exams.find((e) => e.id === view.exam)} notes={notes} onBack={() => up({ kind: 'exams' })} onOpenNote={openNote} onStudy={study} onChanged={refreshMeta} />
         ) : loaded && (
           <Home
             notes={notes}
@@ -460,7 +455,7 @@ export default function App() {
         <nav className="tab-bar" aria-label={t('Hauptmenü')}>
           <button className={!drawer && view.kind === 'home' ? 'on' : ''} onClick={() => setView({ kind: 'home' })}><Icon name="journal" />{t('Start')}</button>
           <button className={drawer ? 'on' : ''} aria-expanded={drawer} onClick={() => setDrawer(!drawer)}><Icon name="note" />{t('Notizen')}</button>
-          <button className="tab-new" aria-label={t('Neue Notiz')} onClick={() => createNote()}><Icon name="plus" /></button>
+          <button className="tab-new" aria-label={t('Neue Notiz')} onClick={() => createNote('', view.kind === 'folder' && !drawer ? { folder: view.path } : {})}><Icon name="plus" /></button>
           <button onClick={() => setView({ kind: 'review' })}><Icon name="cards" />{t('Lernen')}{due > 0 && <span className="tab-badge">{due > 99 ? '99+' : due}</span>}</button>
         </nav>
       )}

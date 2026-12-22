@@ -1,7 +1,8 @@
+import { useBack } from '../back'
 import { useEffect, useMemo, useState } from 'react'
 import { toDoc, type Doc } from '../editor/doc'
 import { Icon } from '../components/Icons'
-import { useMedia } from '../useMedia'
+import { isPhone, usePhone } from '../useMedia'
 import { t } from '../i18n'
 import { historyApi, type Version } from './api'
 import { compare, docPlainText, type Row } from './diff'
@@ -30,7 +31,7 @@ interface Props {
 
 /** Earlier versions of a note: look at them, compare them with the current text, bring one back. */
 export default function History({ noteId, title, current, onClose, onRestored }: Props) {
-  const phone = useMedia('(max-width: 720px)')
+  const phone = usePhone()
   const [versions, setVersions] = useState<Version[] | null>(null)
   const [selected, setSelected] = useState<Version | null>(null)
   const [doc, setDoc] = useState<Doc | null>(null)
@@ -43,7 +44,7 @@ export default function History({ noteId, title, current, onClose, onRestored }:
       .list(noteId)
       .then((v) => {
         setVersions(v)
-        if (v.length && !window.matchMedia('(max-width: 720px)').matches) setSelected(v[0])
+        if (v.length && !isPhone()) setSelected(v[0])
       })
       .catch(() => setError(t('Der Verlauf konnte nicht geladen werden.')))
   }, [noteId])
@@ -90,6 +91,7 @@ export default function History({ noteId, title, current, onClose, onRestored }:
     all[all.indexOf(document.activeElement as HTMLElement) + (e.key === 'ArrowDown' ? 1 : -1)]?.focus()
   }
 
+  useBack(() => setSelected(null), phone && !!selected)
   const showList = !phone || !selected
   const showDetail = !!selected
   return (

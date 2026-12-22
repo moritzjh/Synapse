@@ -1,3 +1,6 @@
+import MoreMenu from '../components/MoreMenu'
+import BarEnd from '../components/BarEnd'
+import { usePhone } from '../useMedia'
 import { useCallback, useEffect, useState } from 'react'
 import { getSession } from '../auth'
 import { titleOf } from '../api'
@@ -25,6 +28,8 @@ export default function Trash({ onChanged, onOpenNote }: { onChanged: () => void
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [mayPurge, setMayPurge] = useState(false)
+
+  const phone = usePhone()
 
   const load = useCallback(
     () => trashApi.list().then(setEntries).catch(() => setError(t('Der Papierkorb konnte nicht geladen werden.'))),
@@ -65,6 +70,9 @@ export default function Trash({ onChanged, onOpenNote }: { onChanged: () => void
     if (confirm(question)) run(async () => void (await trashApi.purge(keys)))
   }
 
+  const purgeAll = () => purge('all', t('Alles im Papierkorb endgültig löschen? Das lässt sich nicht rückgängig machen.'))
+  const purgeOne = (e: TrashEntry) => purge([e.key], t('„{title}“ endgültig löschen? Das lässt sich nicht rückgängig machen.', { title: titleOf(e.title) }))
+
   const view = (entry: TrashEntry) => {
     setViewing({ entry, doc: null })
     trashApi
@@ -90,13 +98,19 @@ export default function Trash({ onChanged, onOpenNote }: { onChanged: () => void
         <span>{titleOf(e.title)}</span>
         <small>{inFolder ? '' : [e.folder, `${dayOf(e.at)}, ${timeOf(e.at)}`].filter(Boolean).join(' · ')}</small>
       </button>
-      <button className="btn small" disabled={busy} onClick={() => restore([e])}>{t('Wiederherstellen')}</button>
-      {mayPurge && (
+      {phone && (
+        <MoreMenu label={t('Mehr zu „{title}“', { title: titleOf(e.title) })} items={[
+          { icon: 'undo', label: t('Wiederherstellen'), run: () => void restore([e]) },
+          mayPurge && { icon: 'trash', label: t('Endgültig löschen'), danger: true, run: () => purgeOne(e) },
+        ]} />
+      )}
+      {!phone && <button className="btn small" disabled={busy} onClick={() => restore([e])}>{t('Wiederherstellen')}</button>}
+      {!phone && mayPurge && (
         <button
           className="icon-btn"
           title={t('Endgültig löschen')}
           disabled={busy}
-          onClick={() => purge([e.key], t('„{title}“ endgültig löschen? Das lässt sich nicht rückgängig machen.', { title: titleOf(e.title) }))}
+          onClick={() => purgeOne(e)}
         >
           <Icon name="x" />
         </button>
@@ -106,11 +120,12 @@ export default function Trash({ onChanged, onOpenNote }: { onChanged: () => void
 
   return (
     <div className="scroll">
+      {mayPurge && !!entries?.length && <BarEnd><MoreMenu items={[{ icon: 'trash', label: t('Papierkorb leeren'), danger: true, run: purgeAll }]} /></BarEnd>}
       <div className="page trash-page">
         <div className="trash-head">
           <h1 className="page-title">{t('Papierkorb')}</h1>
           {mayPurge && !!entries?.length && (
-            <button className="btn ghost danger" disabled={busy} onClick={() => purge('all', t('Alles im Papierkorb endgültig löschen? Das lässt sich nicht rückgängig machen.'))}>
+            <button className="btn ghost danger" disabled={busy} onClick={purgeAll}>
               {t('Papierkorb leeren')}
             </button>
           )}
@@ -126,7 +141,7 @@ export default function Trash({ onChanged, onOpenNote }: { onChanged: () => void
           <div className="hist-empty">
             <Icon name="trash" />
             <p>{t('Der Papierkorb ist leer.')}</p>
-            <p className="muted">{t('Gelöschte Notizen landen hier und lassen sich samt Karteikarten und Lernstand zurückholen.')}</p>
+            <p className="muted">{t('Gelöschte Notizen kannst du hier zurückholen.')}</p>
           </div>
         )}
         {groups.map((g) =>

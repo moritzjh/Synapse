@@ -1,3 +1,4 @@
+import { usePhone } from '../useMedia'
 import { useEffect, useMemo, useState } from 'react'
 import type { NoteSummary } from '../api'
 import { Icon } from '../components/Icons'
@@ -34,6 +35,7 @@ interface Proposal {
 /** The proposals of a run: what is new, what changes, accepted one by one or all at once. */
 export default function ReviewPages({ wiki, run, notes, onReload, onChanged, onOpenNote, onDone }: Props) {
   const [proposals, setProposals] = useState<Proposal[] | null>(null)
+  const phone = usePhone()
   const [open, setOpen] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -133,6 +135,12 @@ export default function ReviewPages({ wiki, run, notes, onReload, onChanged, onO
   })
 
   const badge = { new: t('neu'), change: t('geändert'), remove: t('entfernen') }
+  const choice = (p: Proposal) => (
+    <span className="wiki-choice">
+      <button className="btn small" disabled={busy} onClick={() => decide(p, true)}>{p.kind === 'remove' ? t('Entfernen') : t('Übernehmen')}</button>
+      {p.key !== INDEX && <button className="btn small ghost" disabled={busy} onClick={() => decide(p, false)}>{p.kind === 'remove' ? t('Behalten') : t('Ablehnen')}</button>}
+    </span>
+  )
   return (
     <section className="wiki-review">
       <div className="wiki-review-head">
@@ -155,10 +163,7 @@ export default function ReviewPages({ wiki, run, notes, onReload, onChanged, onO
               <button className="brain-name" aria-expanded={open === p.key} onClick={() => setOpen(open === p.key ? null : p.key)}>
                 <Icon name="chevron" /> <span>{p.title}</span> <small className={`wiki-tag ${p.kind}`}>{badge[p.kind]}</small>
               </button>
-              <span>
-                <button className="btn small" disabled={busy} onClick={() => decide(p, true)}>{p.kind === 'remove' ? t('Entfernen') : t('Übernehmen')}</button>
-                {p.key !== INDEX && <button className="btn small ghost" disabled={busy} onClick={() => decide(p, false)}>{p.kind === 'remove' ? t('Behalten') : t('Ablehnen')}</button>}
-              </span>
+              {!phone && choice(p)}
             </div>
             {p.page?.edited && (
               <p className="wiki-edited">
@@ -168,6 +173,7 @@ export default function ReviewPages({ wiki, run, notes, onReload, onChanged, onO
               </p>
             )}
             {open === p.key && <Details p={p} onOpenNote={onOpenNote} />}
+            {phone && open === p.key && choice(p)}
           </li>
         ))}
       </ul>

@@ -1,3 +1,4 @@
+import { useBack } from '../back'
 import AiProblem from '../ai/Problem'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Tree } from '../api'
@@ -558,6 +559,7 @@ function History({ chats, current, onOpen, onDelete, onClose }: {
   onDelete: (c: ChatSummary) => void
   onClose: () => void
 }) {
+  useBack(onClose)
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', esc)

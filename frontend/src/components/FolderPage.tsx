@@ -1,3 +1,6 @@
+import MoreMenu from './MoreMenu'
+import BarEnd from './BarEnd'
+import { usePhone } from '../useMedia'
 import { useEffect, useMemo, useState } from 'react'
 import { api, cardApi, titleOf, type ReviewStats, type Tree } from '../api'
 import Crumbs from './Crumbs'
@@ -39,6 +42,7 @@ export default function FolderPage({ path, tree, onFolder, onNote, onCanvas, onC
   const children = path ? folder?.children ?? [] : nodes
   const name = path ? baseOf(path) : t('Notizen')
   const meta = tree.folder_meta?.[path]
+  const phone = usePhone()
   const [picking, setPicking] = useState(false)
   const [stats, setStats] = useState<ReviewStats | null>(null)
 
@@ -80,6 +84,13 @@ export default function FolderPage({ path, tree, onFolder, onNote, onCanvas, onC
 
   return (
     <div className="scroll">
+      <BarEnd>
+        <MoreMenu items={[
+          { icon: 'canvas', label: t('Neue Leinwand'), run: () => onCreateCanvas(path) },
+          { icon: 'folder', label: t('Neuer Unterordner'), run: newFolder },
+          !!path && { icon: 'edit', label: t('Farbe und Symbol ändern'), run: () => setPicking(true) },
+        ]} />
+      </BarEnd>
       <div className="note-top">
         <Crumbs folder={path} tree={tree} onFolder={onFolder} onNote={onNote} currentIsLast />
       </div>
@@ -114,7 +125,7 @@ export default function FolderPage({ path, tree, onFolder, onNote, onCanvas, onC
             {stats && stats.total > 0 && ` · ${cardCount(stats.total)}`}
           </span>
           <span className="folder-actions">
-            <button className="btn ghost" onClick={() => onCreateNote({ folder: path || undefined })}>
+            {!phone && <><button className="btn ghost" onClick={() => onCreateNote({ folder: path || undefined })}>
               <Icon name="plus" /> {t('Notiz')}
             </button>
             <button className="btn ghost" onClick={() => onCreateCanvas(path)}>
@@ -122,7 +133,7 @@ export default function FolderPage({ path, tree, onFolder, onNote, onCanvas, onC
             </button>
             <button className="btn ghost" onClick={newFolder}>
               <Icon name="folder" /> {t('Unterordner')}
-            </button>
+            </button></>}
             {stats && stats.total > 0 && (
               <button className="btn study-btn" onClick={() => onStudy(path, name)}>
                 <Icon name="cards" /> {t('Lernen')}

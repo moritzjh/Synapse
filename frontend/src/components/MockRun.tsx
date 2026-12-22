@@ -1,3 +1,5 @@
+import { usePhone } from '../useMedia'
+import MoreMenu from './MoreMenu'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from './Icons'
 import MathText from './MathText'
@@ -99,9 +101,12 @@ export default function MockRun({ test, onDone, onCancel }: Props) {
     timer.current = setTimeout(() => void save(), 600)
   }
 
+  const phone = usePhone()
+  const [all, setAll] = useState(false) // the numbers of all questions, on a phone only when asked for
   const item = test.items[index]
   const last = index === test.items.length - 1
   const blank = test.items.filter((i) => isBlank(answers[i.position])).length
+  const giveUp = () => confirm(t('Test abbrechen? Deine Antworten werden verworfen.')) && onCancel()
   const askFinish = () => {
     if (blank && !confirm(blank === 1 ? t('1 Frage ist noch leer. Trotzdem abgeben?') : t('{n} Fragen sind noch leer. Trotzdem abgeben?', { n: blank }))) return
     void finish()
@@ -110,27 +115,40 @@ export default function MockRun({ test, onDone, onCancel }: Props) {
   return (
     <div className="scroll">
       <div className="mock-top">
-        <b className="mock-name">{test.exam_name}</b>
+        {phone ? (
+          <button className={`mock-name mock-where ${all ? 'on' : ''}`} aria-expanded={all} onClick={() => setAll(!all)}>
+            {t('Frage {n} von {total}', { n: index + 1, total: test.items.length })} <Icon name="chevron" />
+          </button>
+        ) : <b className="mock-name">{test.exam_name}</b>}
         {left !== null && (
           <span className={`mock-clock ${left < 60_000 ? 'low' : ''}`} role="timer" aria-label={t('Verbleibende Zeit')}>{clock(left)}</span>
         )}
-        <button className="btn ghost" onClick={() => confirm(t('Test abbrechen? Deine Antworten werden verworfen.')) && onCancel()}>{t('Abbrechen')}</button>
-        <button className="btn" onClick={askFinish} disabled={finishing}>{t('Abgeben')}</button>
+        {phone ? (
+          <MoreMenu items={[
+            { icon: 'check', label: t('Abgeben'), run: askFinish },
+            { icon: 'x', label: t('Test abbrechen'), danger: true, run: giveUp },
+          ]} />
+        ) : (
+          <>
+            <button className="btn ghost" onClick={giveUp}>{t('Abbrechen')}</button>
+            <button className="btn" onClick={askFinish} disabled={finishing}>{t('Abgeben')}</button>
+          </>
+        )}
       </div>
       <div className="page mock-run">
-        <nav className="mock-dots" aria-label={t('Alle Fragen')}>
+        {(!phone || all) && <nav className="mock-dots" aria-label={t('Alle Fragen')}>
           {test.items.map((i, n) => (
             <button
               key={i.position}
               className={`${n === index ? 'on' : ''} ${isBlank(answers[i.position]) ? '' : 'answered'}`}
               aria-current={n === index ? 'step' : undefined}
               aria-label={isBlank(answers[i.position]) ? t('Frage {n}, leer', { n: n + 1 }) : t('Frage {n}, beantwortet', { n: n + 1 })}
-              onClick={() => setIndex(n)}
+              onClick={() => (setIndex(n), setAll(false))}
             >
               {n + 1}
             </button>
           ))}
-        </nav>
+        </nav>}
         <form
           key={item.position}
           className="mock-question"
@@ -139,7 +157,7 @@ export default function MockRun({ test, onDone, onCancel }: Props) {
             if (!last) setIndex(index + 1)
           }}
         >
-          <p className="mock-count">{t('Frage {n} von {total}', { n: index + 1, total: test.items.length })}</p>
+          {!phone && <p className="mock-count">{t('Frage {n} von {total}', { n: index + 1, total: test.items.length })}</p>}
           <Question item={item} answer={answers[item.position]} onChange={(a) => change(item.position, a)} />
           {error && <p className="error-text" role="alert">{error}</p>}
           <div className="mock-nav">
@@ -219,7 +237,7 @@ function Question({ item, answer, onChange }: { item: MockItem; answer: Answer; 
         autoFocus
         maxLength={5000}
         aria-label={t('Deine Antwort')}
-        placeholder={t('Deine Antwort – oder im Kopf beantworten und weiter')}
+        placeholder={t('Deine Antwort')}
         value={typeof answer === 'string' ? answer : ''}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {

@@ -1,3 +1,8 @@
+import Hint from '../components/Hint'
+import BarEnd from '../components/BarEnd'
+import { usePhone } from '../useMedia'
+import { useBack } from '../back'
+import MoreMenu from '../components/MoreMenu'
 import AiProblem from '../ai/Problem'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Tree } from '../api'
@@ -62,6 +67,7 @@ function WikiList({ tree, onOpen, onSettings }: Props & { onOpen: (id: number) =
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
   const { pdfs, reading, load } = usePdfs()
+  useBack(() => setForm(null), !!form && !!wikis?.length)
   useEffect(() => {
     wikiApi.list().then(setWikis).catch((e) => setError((e as Error).message))
   }, [])
@@ -85,7 +91,7 @@ function WikiList({ tree, onOpen, onSettings }: Props & { onOpen: (id: number) =
           <h1 className="page-title">{t('KI-Wiki')}</h1>
           {!form && !!wikis?.length && <button className="btn" onClick={() => setForm({ title: '', folder: '', scope: null })}><Icon name="plus" /> {t('Neues Wiki')}</button>}
         </header>
-        <p className="wiki-intro">{t('Aus deinen Notizen und PDFs macht deine KI ein Wiki: Seiten zu Themen, untereinander verlinkt, mit einem Link zur Quelle hinter jeder Aussage. Deine Quellen ändert sie nicht, und geschrieben wird nur, was du annimmst.')}</p>
+        <div className="wiki-intro"><Hint short={t('Deine KI macht aus Notizen und PDFs ein Wiki.')} full={t('Aus deinen Notizen und PDFs macht deine KI ein Wiki: Seiten zu Themen, untereinander verlinkt, mit einem Link zur Quelle hinter jeder Aussage. Deine Quellen ändert sie nicht, und geschrieben wird nur, was du annimmst.')} /></div>
         {!ai && (
           <div className="wiki-box">
             <p>{t('Dafür brauchst du eine eingerichtete KI.')}</p>
@@ -140,6 +146,9 @@ function WikiDetail({ id, tree, onBack, onOpenNote, onSettings, onChanged }: Pro
   const [picking, setPicking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { pdfs, reading, load: loadPdfs } = usePdfs()
+  const phone = usePhone()
+  useBack(onBack)
+  useBack(() => setConfirming(false), confirming)
   const mine = job?.wiki === id ? job : null
   const working = !!mine?.running
 
@@ -212,6 +221,12 @@ function WikiDetail({ id, tree, onBack, onOpenNote, onSettings, onChanged }: Pro
 
   return (
     <div className="scroll">
+      <BarEnd>
+        <MoreMenu items={[
+          !run && { icon: 'note', label: t('Quellen ändern'), run: () => setPicking(true) },
+          !working && { icon: 'x', label: t('Nicht mehr als Wiki führen'), run: () => void forget() },
+        ]} />
+      </BarEnd>
       <div className="page wiki-page">
         <button className="link-btn wiki-back" onClick={onBack}>{t('Alle Wikis')}</button>
         <h1 className="page-title">{wiki.title}</h1>
@@ -222,7 +237,7 @@ function WikiDetail({ id, tree, onBack, onOpenNote, onSettings, onChanged }: Pro
           <section className="wiki-box" aria-live="polite">
             <b>{mine.doing || t('Wird vorbereitet …')}</b>
             <progress max={Math.max(run!.expected, run!.used + 1)} value={run!.used} />
-            <p>{t('Anfragen: {used} von höchstens {limit}. Du kannst inzwischen etwas anderes machen.', { used: run!.used, limit: run!.limit })}</p>
+            <p>{t('Anfragen: {used} von höchstens {limit}', { used: run!.used, limit: run!.limit })}</p>
             <button className="btn" disabled={!working} onClick={stop}>{t('Anhalten')}</button>
           </section>
         ) : run && run.phase !== 'review' ? (
@@ -256,7 +271,7 @@ function WikiDetail({ id, tree, onBack, onOpenNote, onSettings, onChanged }: Pro
                   ].filter(Boolean).join(', ')}
                 </span>
               </p>
-              <button className="btn small" onClick={() => setPicking(true)}>{t('Quellen ändern')}</button>
+              {!phone && <button className="btn small" onClick={() => setPicking(true)}>{t('Quellen ändern')}</button>}
             </div>
             {plan.skipped.length > 0 && (
               <details className="wiki-more"><summary>{plan.skipped.length === 1 ? t('1 PDF hat keinen lesbaren Text') : t('{n} PDFs haben keinen lesbaren Text', { n: plan.skipped.length })}</summary><p>{plan.skipped.map((s) => s.title).join(', ')}</p></details>
@@ -311,12 +326,13 @@ function WikiDetail({ id, tree, onBack, onOpenNote, onSettings, onChanged }: Pro
           </section>
         )}
         {index && (
-          <section className="wiki-tools">
-            <p>{t('Andere KI-Programme, die mit Synapse verbunden sind (Einstellungen, MCP), können das Wiki lesen. Gib ihnen diesen Satz mit:')}</p>
+          <details className="wiki-tools">
+            <summary>{t('Mit anderen KI-Programmen nutzen')}</summary>
+            <p className="muted">{t('Gib einem verbundenen Programm (MCP) diesen Satz mit:')}</p>
             <p className="wiki-hint"><span>{hint(wiki)}</span> <CopyButton text={() => hint(wiki)} /></p>
-          </section>
+          </details>
         )}
-        <p className="brain-foot"><button className="link-btn" disabled={working} onClick={forget}>{t('Nicht mehr als Wiki führen')}</button></p>
+        {!phone && <p className="brain-foot"><button className="link-btn" disabled={working} onClick={forget}>{t('Nicht mehr als Wiki führen')}</button></p>}
       </div>
     </div>
   )

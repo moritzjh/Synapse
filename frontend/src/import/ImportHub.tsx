@@ -1,3 +1,5 @@
+import { usePhone } from '../useMedia'
+import { useBack } from '../back'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { Icon } from '../components/Icons'
@@ -68,6 +70,8 @@ export default function ImportHub({ onClose, onDone }: Props) {
   const [over, setOver] = useState(false)
   const stop = useRef<AbortController | null>(null)
   const busy = phase.step === 'work'
+  const phone = usePhone()
+  useBack(() => !busy && (phase.step === 'paste' || phase.step === 'check' || phase.step === 'error' ? setPhase({ step: 'pick' }) : onClose()))
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose()
@@ -147,12 +151,12 @@ export default function ImportHub({ onClose, onDone }: Props) {
               }}
             >
               <Icon name="import" />
-              <b>{t('Dateien oder Ordner hierher ziehen')}</b>
-              <span>{t('oder klicken und auswählen. Synapse erkennt selbst, woher sie kommen.')}</span>
+              <b>{phone ? t('Dateien auswählen') : t('Dateien oder Ordner hierher ziehen')}</b>
+              <span>{phone ? t('Zum Beispiel aus Anki, Notion oder Word') : t('oder klicken und auswählen')}</span>
               <input type="file" multiple className="visually-hidden" onChange={(e) => e.target.files && void look(picked(e.target.files))} autoFocus />
             </label>
             <div className="import-ways">
-              <label className="btn folder-pick">
+              {!phone && <label className="btn folder-pick">
                 <Icon name="folder" /> {t('Ordner wählen')}
                 <input
                   type="file"
@@ -161,10 +165,11 @@ export default function ImportHub({ onClose, onDone }: Props) {
                   webkitdirectory=""
                   onChange={(e) => e.target.files && void look(picked(e.target.files))}
                 />
-              </label>
+              </label>}
               <button className="btn" onClick={() => setPhase({ step: 'paste' })}><Icon name="cards" /> {t('Karten einfügen')}</button>
             </div>
-            <h3 className="import-how-title">{t('So bekommst du die Datei')}</h3>
+            <details className="import-how-all" open={!phone}>
+            <summary className="import-how-title">{t('So bekommst du die Datei')}</summary>
             <div className="import-how">
               {HOW.map(([name, text]) => (
                 <details key={name} name="import-how">
@@ -173,6 +178,7 @@ export default function ImportHub({ onClose, onDone }: Props) {
                 </details>
               ))}
             </div>
+            </details>
             {last && (
               <p className="import-last">
                 {t('Letzter Import: {notes}, {date}', { notes: notesText(last.made.length), date: new Date(last.at).toLocaleDateString(locale, { day: 'numeric', month: 'long' }) })}
@@ -266,7 +272,7 @@ function Check({ phase, onRun }: { phase: Extract<Phase, { step: 'check' }>; onR
                 {t('In den Ordner')}
                 <input className="text-input" value={p.folder} onChange={(e) => set(i, { folder: e.target.value })} />
               </label>
-              {phase.folders.includes(p.folder.trim()) && <span className="muted">{t('Den Ordner gibt es schon. Die Notizen kommen dazu, nichts wird überschrieben.')}</span>}
+              {phase.folders.includes(p.folder.trim()) && <span className="muted">{t('Den Ordner gibt es schon. Nichts wird überschrieben.')}</span>}
               {p.kind === 'pdf' && (
                 <label className="check">
                   <input type="checkbox" checked={!!p.keepPdf} onChange={(e) => set(i, { keepPdf: e.target.checked })} /> {t('Original-PDF anhängen')}
@@ -319,7 +325,7 @@ function Paste({ onCards }: { onCards: (plan: Plan) => void }) {
           <tbody>{rows.slice(0, 4).map(([a, b], i) => <tr key={i}><td>{a}</td><td>{b}</td></tr>)}</tbody>
         </table>
       )}
-      {text.trim() && !rows.length && <p className="error-text" role="status">{t('Synapse erkennt keine Karten. Wähle, was zwischen Frage und Antwort steht.')}</p>}
+      {text.trim() && !rows.length && <p className="error-text" role="status">{t('Keine Karten erkannt. Wähle, was zwischen Frage und Antwort steht.')}</p>}
       <div className="import-go">
         <button className="btn primary" disabled={!rows.length} onClick={() => onCards(listPlan(rows, title.trim() || t('Meine Karten'), both))}>
           {rows.length > 0 ? t('Weiter mit {cards}', { cards: cardsText(rows.length * (both ? 2 : 1)) }) : t('Weiter')}

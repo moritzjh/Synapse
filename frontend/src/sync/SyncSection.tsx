@@ -251,7 +251,7 @@ function ConnectCard({ data, onData, onClose }: { data: SyncStatus; onData: (d: 
         {pairing.state === 'waiting' ? (
           <span className="muted small" role="status">{t('Bestätige die Zahl jetzt auch auf dem anderen Gerät.')}</span>
         ) : (
-          <span className="muted small">{t('Schau auf beide Bildschirme. Nur wenn die Zahl gleich ist, sprechen die Geräte wirklich miteinander und niemand hört mit.')}</span>
+          <span className="muted small">{t('Nur bei gleicher Zahl hört niemand mit.')}</span>
         )}
         <div className="set-row">
           {pairing.state === 'compare' && <button className="btn primary" disabled={busy} onClick={() => run(() => syncApi.confirm(true))}>{t('Ja, dieselbe')}</button>}
@@ -265,7 +265,7 @@ function ConnectCard({ data, onData, onClose }: { data: SyncStatus; onData: (d: 
     return (
       <div className="dev-card dev-done" role="status">
         <b>✓ {t('{name} ist verbunden', { name: pairing.name })}</b>
-        <span className="muted small">{pairing.started_here ? t('Oben siehst du gleich, wie viele Notizen auf beiden Geräten sind. Dann kannst du sie zusammenführen.') : t('Auf dem anderen Gerät steht jetzt, wie viele Notizen beide haben. Führe sie dort zusammen.')}</span>
+        <span className="muted small">{pairing.started_here ? t('Oben kannst du die Notizen gleich zusammenführen.') : t('Führe die Notizen auf dem anderen Gerät zusammen.')}</span>
         <button className="btn" onClick={onClose}>{t('Fertig')}</button>
       </div>
     )
@@ -281,7 +281,7 @@ function ConnectCard({ data, onData, onClose }: { data: SyncStatus; onData: (d: 
     return (
       <div className="dev-card sync-card">
         <b>{t('Dieses Gerät wartet auf das andere')}</b>
-        <span className="small">{t('Öffne auf dem anderen Gerät Einstellungen → Geräte → „Computer oder Server verbinden“ und gib dort ein:')}</span>
+        <span className="small">{t('Gib auf dem anderen Gerät unter Einstellungen → Geräte ein:')}</span>
         {addresses.map((a) => (
           <span key={a.text} className="sync-address">
             <code className="set-code">{a.text}</code>

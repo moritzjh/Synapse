@@ -1,3 +1,6 @@
+import MoreMenu from '../components/MoreMenu'
+import BarEnd from '../components/BarEnd'
+import { usePhone } from '../useMedia'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, titleOf } from '../api'
 import { Icon, type IconName } from '../components/Icons'
@@ -67,6 +70,7 @@ export default function InboxPage({ onOpenNote, onBack, onChanged }: Props) {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(0)
   const field = useRef<HTMLInputElement>(null)
+  const phone = usePhone()
   const listRef = useRef<HTMLUListElement>(null)
 
   const inbox = useMemo(() => (brain.on ? brain.inbox : []), [brain])
@@ -160,11 +164,12 @@ export default function InboxPage({ onOpenNote, onBack, onChanged }: Props) {
   const total = inbox.length
   return (
     <div className="brain-sort">
-      <header>
+      {note && <BarEnd><span className="muted">{t('noch {n}', { n: waiting.length })}</span></BarEnd>}
+      {!phone && <header>
         <button className="icon-btn" title={t('Zurück')} aria-label={t('Zurück')} onClick={onBack}><Icon name="back" /></button>
         <h1>{t('Eingang sortieren')}</h1>
         {note && <span className="muted">{waiting.length === 1 ? t('noch 1') : t('noch {n}', { n: waiting.length })}</span>}
-      </header>
+      </header>}
       {undo && (
         <div className="trash-message" role="status">
           <span>{undo.text}</span>
@@ -231,8 +236,13 @@ export default function InboxPage({ onOpenNote, onBack, onChanged }: Props) {
             </ul>
             <footer>
               <button className="btn" onClick={skip}>{t('Später')} <kbd>→</kbd></button>
-              <button className="btn" onClick={() => onOpenNote(note.id)}>{t('Bearbeiten')}</button>
-              <button className="btn danger" disabled={busy} onClick={remove}><Icon name="trash" /> {t('Löschen')} <kbd>{t('Entf')}</kbd></button>
+              {phone ? (
+                <MoreMenu items={[
+                  { icon: 'edit', label: t('Bearbeiten'), run: () => onOpenNote(note.id) },
+                  { icon: 'trash', label: t('Löschen'), danger: true, run: () => void remove() },
+                ]} />
+              ) : <><button className="btn" onClick={() => onOpenNote(note.id)}>{t('Bearbeiten')}</button>
+              <button className="btn danger" disabled={busy} onClick={remove}><Icon name="trash" /> {t('Löschen')} <kbd>{t('Entf')}</kbd></button></>}
             </footer>
           </aside>
         </div>

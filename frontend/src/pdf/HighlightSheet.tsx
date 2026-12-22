@@ -1,3 +1,4 @@
+import { useBack } from '../back'
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../components/Icons'
 import { t } from '../i18n'
@@ -17,6 +18,7 @@ export default function HighlightSheet({ highlight, onChange, onCard, onNote, on
   const [comment, setComment] = useState(highlight.comment)
   const saved = useRef(highlight.comment.trim())
   const save = useRef(() => {})
+  useBack(onClose)
   save.current = () => {
     const text = comment.trim()
     if (text === saved.current) return

@@ -1,3 +1,6 @@
+import { useBack } from '../back'
+import MoreMenu from '../components/MoreMenu'
+import { usePhone } from '../useMedia'
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { Icon } from '../components/Icons'
@@ -21,6 +24,8 @@ export default function BrainPage({ onOpenFolder, onInbox, onSettings, onChanged
   const [message, setMessage] = useState<{ text: string; undo?: () => Promise<unknown> } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const phone = usePhone()
+  useBack(() => setForm(null), !!form)
   useEffect(() => void refreshBrain(), [])
 
   if (!brain.on)
@@ -98,7 +103,7 @@ export default function BrainPage({ onOpenFolder, onInbox, onSettings, onChanged
           <Icon name="inbox" />
           <p>
             <b>{waiting === 0 ? t('Der Eingang ist leer') : waiting === 1 ? t('1 Notiz im Eingang') : t('{n} Notizen im Eingang', { n: waiting })}</b>
-            <span>{waiting ? t('Entscheide für jede, wohin sie gehört.') : t('Halte Gedanken und Links hier fest und sortiere sie später.')}</span>
+            <span>{waiting ? t('Entscheide für jede, wohin sie gehört.') : t('Hier landen deine Gedanken und Links.')}</span>
           </p>
           {waiting > 0 && <button className="btn primary" onClick={onInbox}>{t('Sortieren')}</button>}
         </section>
@@ -106,7 +111,9 @@ export default function BrainPage({ onOpenFolder, onInbox, onSettings, onChanged
         <section className="brain-section">
           <div className="brain-title">
             <h2>{CATEGORY_NAME.projects}</h2>
-            {!form && <button className="btn small" onClick={() => setForm({ name: '', goal: '', due: '' })}><Icon name="plus" /> {t('Neues Projekt')}</button>}
+            {!form && (phone
+              ? <button className="icon-btn" title={t('Neues Projekt')} aria-label={t('Neues Projekt')} onClick={() => setForm({ name: '', goal: '', due: '' })}><Icon name="plus" /></button>
+              : <button className="btn small" onClick={() => setForm({ name: '', goal: '', due: '' })}><Icon name="plus" /> {t('Neues Projekt')}</button>)}
           </div>
           {form && !form.path && <ProjectForm form={form} busy={busy} onChange={setForm} onSave={save} onCancel={() => setForm(null)} />}
           {projects.length === 0 && !form && <p className="brain-empty">{CATEGORY_HELP.projects}</p>}
@@ -125,8 +132,13 @@ export default function BrainPage({ onOpenFolder, onInbox, onSettings, onChanged
                         <span>{countNotes(p.notes)}</span>
                       </small>
                     </div>
-                    <button className="icon-btn" title={t('Ziel und Datum ändern')} aria-label={t('Ziel und Datum von „{name}“ ändern', { name: p.name })} onClick={() => setForm({ path: p.path, name: p.name, goal: p.goal ?? '', due: p.due ?? '' })}><Icon name="edit" /></button>
-                    <button className="btn small" disabled={busy} title={t('Verschiebt den Ordner ins Archiv')} onClick={() => archive(p, 'projects')}>{t('Abschließen')}</button>
+                    {phone ? (
+                      <MoreMenu label={t('Mehr zu „{title}“', { title: p.name })} items={[
+                        { icon: 'edit', label: t('Ziel und Datum ändern'), run: () => setForm({ path: p.path, name: p.name, goal: p.goal ?? '', due: p.due ?? '' }) },
+                        { icon: 'archive', label: t('Abschließen'), run: () => void archive(p, 'projects') },
+                      ]} />
+                    ) : <><button className="icon-btn" title={t('Ziel und Datum ändern')} aria-label={t('Ziel und Datum von „{name}“ ändern', { name: p.name })} onClick={() => setForm({ path: p.path, name: p.name, goal: p.goal ?? '', due: p.due ?? '' })}><Icon name="edit" /></button>
+                    <button className="btn small" disabled={busy} title={t('Verschiebt den Ordner ins Archiv')} onClick={() => archive(p, 'projects')}>{t('Abschließen')}</button></>}
                   </>
                 )}
               </li>
@@ -166,8 +178,7 @@ export default function BrainPage({ onOpenFolder, onInbox, onSettings, onChanged
         </details>
 
         <p className="brain-foot">
-          {t('Deine vorhandenen Ordner kannst du in den Einstellungen zuordnen, ohne sie zu verschieben.')}{' '}
-          <button className="link-btn" onClick={onSettings}>{t('Ordner zuordnen')}</button>
+          <button className="link-btn" onClick={onSettings}>{t('Vorhandene Ordner zuordnen')}</button>
         </p>
       </div>
     </div>
@@ -199,7 +210,9 @@ function ProjectForm({ form, busy, onChange, onSave, onCancel }: { form: Form; b
 
 function AddFolder({ kind, home, onAdd }: { kind: 'areas' | 'resources'; home: string; onAdd: (path: string) => void }) {
   const [name, setName] = useState<string | null>(null)
+  const phone = usePhone()
   const label = kind === 'areas' ? t('Neuer Bereich') : t('Neue Ressource')
+  if (name === null && phone) return <button className="icon-btn" title={label} aria-label={label} onClick={() => setName('')}><Icon name="plus" /></button>
   if (name === null) return <button className="btn small" onClick={() => setName('')}><Icon name="plus" /> {label}</button>
   const add = () => {
     if (name.trim()) onAdd(`${home}/${name.trim().replace(/\//g, '-')}`)

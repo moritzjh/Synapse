@@ -34,8 +34,6 @@ export default {
   'Papierkorb': 'Trash',
   'Papierkorb leeren': 'Empty trash',
   'Der Papierkorb ist leer.': 'The trash is empty.',
-  'Gelöschte Notizen landen hier und lassen sich samt Karteikarten und Lernstand zurückholen.':
-    'Deleted notes end up here and can be brought back, together with their flashcards and learning progress.',
   'Der Papierkorb konnte nicht geladen werden.': 'The trash could not be loaded.',
   'Das hat nicht geklappt. Versuche es noch einmal.': 'That did not work. Please try again.',
   '1 Notiz konnte nicht wiederhergestellt werden.': '1 note could not be restored.',
@@ -61,4 +59,6 @@ export default {
   'Eintrag am {day}': 'Entry on {day}',
   '+ {n} weitere': '+ {n} more',
   'Ohne Datum': 'No date',
+  'Mehr zu „{title}“': 'More about “{title}”',
+  'Gelöschte Notizen kannst du hier zurückholen.': 'You can bring back deleted notes here.',
 }

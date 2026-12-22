@@ -1,3 +1,4 @@
+import { useBack } from '../back'
 import AiProblem from '../ai/Problem'
 import { useEffect, useRef, useState } from 'react'
 import { chat, isReady, PROVIDERS, useAi } from '../ai/client'
@@ -38,6 +39,8 @@ export default function CardDialog({ pdf, title, quote, notes, onSaved, onClose 
     window.addEventListener('keydown', esc, true)
     return () => window.removeEventListener('keydown', esc, true)
   }, [onClose, picking])
+
+  useBack(onClose)
 
   const suggest = async () => {
     setBusy('ai')

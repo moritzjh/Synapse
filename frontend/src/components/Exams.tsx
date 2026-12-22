@@ -1,3 +1,5 @@
+import { useBack } from '../back'
+import { usePhone } from '../useMedia'
 import { useState } from 'react'
 import { examApi, titleOf, type Exam, type ExamInput, type NoteSummary } from '../api'
 import { Icon } from './Icons'
@@ -21,6 +23,9 @@ const isoDate = (ms: number) => {
 export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Props) {
   const [editing, setEditing] = useState<Exam | 'new' | null>(null)
 
+  const phone = usePhone()
+  useBack(() => setEditing(null), !!editing)
+
   const save = async (input: ExamInput) => {
     if (editing === 'new') await examApi.create(input)
     else if (editing) await examApi.update(editing.id, input)
@@ -31,8 +36,8 @@ export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Prop
   return (
     <div className="scroll">
       <div className="page wide exam-page">
-        <h1 className="page-title">{t('Prüfungen')}</h1>
-        <p className="page-sub">{t('Synapse verteilt die Karten so, dass du rechtzeitig fertig bist.')}</p>
+        <h1 className="page-title">{phone && editing ? (editing === 'new' ? t('Prüfung anlegen') : t('Prüfung ändern')) : t('Prüfungen')}</h1>
+        {!(phone && editing) && <p className="page-sub">{t('Synapse verteilt die Karten so, dass du rechtzeitig fertig bist.')}</p>}
 
         {editing ? (
           <ExamForm
@@ -48,7 +53,7 @@ export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Prop
           </button>
         )}
 
-        <div className="exam-list">
+        {!(phone && editing) && <div className="exam-list">
           {exams.map((e) => {
             const p = e.progress
             const days = Math.ceil((e.date - Date.now()) / DAY)
@@ -89,7 +94,7 @@ export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Prop
             )
           })}
           {exams.length === 0 && !editing && <p className="muted">{t('Noch keine Prüfungen.')}</p>}
-        </div>
+        </div>}
       </div>
     </div>
   )
@@ -113,11 +118,15 @@ function ExamForm({ exam, notes, onSave, onCancel }: {
       else n.add(id)
       return n
     })
-  const visible = notes.filter((n) => n.title.toLowerCase().includes(filter.toLowerCase()))
+  // what is chosen already comes first, so nobody has to look for it
+  const [first] = useState(picked)
+  const visible = notes
+    .filter((n) => n.title.toLowerCase().includes(filter.toLowerCase()))
+    .sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)))
 
   return (
     <form
-      className="form"
+      className="form exam-form"
       onSubmit={(e) => {
         e.preventDefault()
         if (name.trim()) onSave({ name: name.trim(), date, note_ids: [...picked] })
@@ -126,7 +135,7 @@ function ExamForm({ exam, notes, onSave, onCancel }: {
       <div className="form-row">
         <label className="field">
           {t('Name')}
-          <input type="text" value={name} autoFocus placeholder={t('z. B. Biologie-Klausur')} onChange={(e) => setName(e.target.value)} />
+          <input type="text" value={name} autoFocus={!exam} placeholder={t('z. B. Biologie-Klausur')} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="field" style={{ flex: '0 0 180px' }}>
           {t('Datum')}
@@ -135,7 +144,7 @@ function ExamForm({ exam, notes, onSave, onCancel }: {
       </div>
       <div className="field">
         {t('Notizen ({n})', { n: picked.size })}
-        <input type="search" placeholder={t('Filtern')} value={filter} onChange={(e) => setFilter(e.target.value)} />
+        {notes.length > 8 && <input type="search" placeholder={t('Filtern')} value={filter} onChange={(e) => setFilter(e.target.value)} />}
         <div className="pick-list">
           {visible.map((n) => (
             <label key={n.id}>

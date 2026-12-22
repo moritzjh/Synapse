@@ -59,7 +59,7 @@ export default function MockExam({ examId, exam, notes, onBack, onOpenNote, onSt
 
   return (
     <div className="scroll">
-      <div className="page mock-page">
+      <div className="page mock-page mock-start">
         <button className="mock-back" onClick={onBack}><Icon name="back" /> {t('Prüfungen')}</button>
         <h1 className="page-title">{t('Probeprüfung')}</h1>
         <p className="page-sub">
@@ -72,7 +72,7 @@ export default function MockExam({ examId, exam, notes, onBack, onOpenNote, onSt
           </p>
         )}
         {list && list.available === 0 && (
-          <p className="muted">{t('Die Notizen dieser Prüfung haben noch keine Karten. Schreibe zum Beispiel „Frage >> Antwort“ in eine Notiz, dann kannst du dich testen.')}</p>
+          <p className="muted">{t('Die Notizen dieser Prüfung haben noch keine Karten.')}</p>
         )}
         {list && list.available > 0 && (
           <StartForm available={list.available} onStart={(q, m) => run(async () => setTest(await mockApi.start(examId, q, m)))} />

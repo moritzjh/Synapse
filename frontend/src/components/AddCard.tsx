@@ -1,3 +1,4 @@
+import { useBack } from '../back'
 import { useEffect, useRef, useState } from 'react'
 import { Selection } from '@tiptap/pm/state'
 import type { Editor, JSONContent } from '@tiptap/react'
@@ -61,6 +62,8 @@ export default function AddCard({ editor }: { editor: Editor }) {
     }
   }, [open, question, answer])
 
+  useBack(() => setOpen(false), open)
+
   const toggle = () => {
     if (!open) {
       const { from, to } = editor.state.selection
@@ -90,6 +93,7 @@ export default function AddCard({ editor }: { editor: Editor }) {
       <button className={`study-chip ${open ? 'on' : ''}`} aria-expanded={open} title={t('Karteikarte hinzufügen')} onClick={toggle}>
         <Icon name="plus" /> <span className="long">{t('Karteikarte')}</span><span className="short">{t('Karte')}</span>
       </button>
+      {open && <div className="more-scrim" onClick={() => setOpen(false)} />}
       {open && (
         <form
           className="add-card-form"
@@ -111,7 +115,7 @@ export default function AddCard({ editor }: { editor: Editor }) {
             <button type="submit" className="btn primary" disabled={!question.trim() || !answer.trim()}>{t('Hinzufügen')}</button>
             <span className="muted" role="status">{added > 0 ? (added === 1 ? t('1 Karte steht in der Notiz') : t('{n} Karten stehen in der Notiz', { n: added })) : ''}</span>
           </div>
-          <p className="muted small">{t('Schneller beim Schreiben:')} <code>{t('Frage >> Antwort')}</code></p>
+          <p className="muted small not-phone">{t('Schneller beim Schreiben:')} <code>{t('Frage >> Antwort')}</code></p>
         </form>
       )}
     </div>

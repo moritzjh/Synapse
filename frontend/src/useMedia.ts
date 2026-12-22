@@ -12,3 +12,8 @@ export function useMedia(query: string) {
   }, [query])
   return on
 }
+
+/** A phone, also one that is held sideways. */
+export const PHONE = '(max-width: 720px), (max-height: 500px) and (pointer: coarse)'
+export const isPhone = () => window.matchMedia(PHONE).matches
+export const usePhone = () => useMedia(PHONE)

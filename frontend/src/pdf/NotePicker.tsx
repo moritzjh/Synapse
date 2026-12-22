@@ -1,3 +1,4 @@
+import { useBack } from '../back'
 import { useEffect, useMemo, useState } from 'react'
 import { titleOf, type NoteSummary } from '../api'
 import { Icon } from '../components/Icons'
@@ -21,6 +22,8 @@ export default function NotePicker({ notes, heading, onPick, onClose }: Props) {
     window.addEventListener('keydown', esc, true)
     return () => window.removeEventListener('keydown', esc, true)
   }, [onClose])
+
+  useBack(onClose)
 
   const found = useMemo(() => {
     const recent = recentNotes()

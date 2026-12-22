@@ -1,3 +1,4 @@
+import { isPhone } from '../useMedia'
 /**
  * Reads the text of PDFs in the vault, page by page, so that questions can find it.
  * This happens in the browser because pdf.js is already here (import); the server
@@ -80,7 +81,7 @@ export function readNewPdfs(onProgress?: (pdf: PdfSource, page: number, total: n
         }
       }
     } while (again)
-    if (!matchMedia('(max-width: 720px)').matches) void readScans() // too much work for a phone
+    if (!isPhone()) void readScans() // too much work for a phone
   }
   running = run().finally(() => (running = null))
   return running

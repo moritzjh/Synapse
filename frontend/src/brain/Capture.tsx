@@ -1,3 +1,4 @@
+import { useBack } from '../back'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '../components/Icons'
 import { t } from '../i18n'
@@ -50,6 +51,7 @@ export default function Capture({ onOpenNote, onSaved }: { onOpenNote: (id: numb
     setOpen(false)
     before.current?.focus?.()
   }, [])
+  useBack(() => close(text), open)
 
   useEffect(() => {
     if (!on) return
@@ -147,7 +149,7 @@ export default function Capture({ onOpenNote, onSaved }: { onOpenNote: (id: numb
             />
             {error && <p className="error-text" role="alert">{error}</p>}
             <footer>
-              <span className="brain-hint">{brain && !offline ? t('Landet im Eingang. Die erste Zeile wird der Titel.') : t('Wird eine neue Notiz, sobald Synapse erreichbar ist.')}</span>
+              <span className="brain-hint">{brain && !offline ? t('Landet im Eingang.') : t('Wird eine neue Notiz, sobald Synapse erreichbar ist.')}</span>
               <button className="btn primary" disabled={!text.trim() || busy} onClick={save}>
                 {t('Behalten')} <kbd>{isMac ? '⌘↵' : t('Strg+↵')}</kbd>
               </button>

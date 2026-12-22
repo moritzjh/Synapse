@@ -1,3 +1,4 @@
+import { useBack } from '../back'
 import AiProblem from '../ai/Problem'
 import { useEffect, useRef, useState } from 'react'
 import { api, titleOf, type Tree } from '../api'
@@ -76,6 +77,7 @@ export default function CardsDialog({ question, answer, passages, cited, tree, o
     }
   }
 
+  useBack(onClose)
   const count = lines.split('\n').filter((l) => l.trim()).length
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

@@ -1,3 +1,4 @@
+import MoreMenu from '../components/MoreMenu'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { NoteSummary, Tree } from '../api'
 import Crumbs from '../components/Crumbs'
@@ -20,6 +21,7 @@ interface Props {
   path: string
   tree: Tree
   phone: boolean
+  onBack: () => void
   onOpenNote: (id: number) => void
   onOpenCanvas: (path: string) => void
   onOpenFolder: (path: string) => void
@@ -621,6 +623,7 @@ export default function CanvasPage(props: Props) {
   return (
     <div className="cv-page">
       <div className="note-top cv-top">
+        {phone && <button className="icon-btn" title={t('Zurück')} aria-label={t('Zurück')} onClick={props.onBack}><Icon name="back" /></button>}
         {!phone && <Crumbs folder={parentOf(path)} tree={tree} onFolder={props.onOpenFolder} onNote={onOpenNote} />}
         <input
           className="cv-name"
@@ -635,8 +638,13 @@ export default function CanvasPage(props: Props) {
         />
         <span className="save-state" role="status">{saveLabel}</span>
         <button className="icon-btn" title={t('Rückgängig (Strg+Z)')} disabled={!steps.undo} onClick={undo}><Icon name="undo" /></button>
-        <button className="icon-btn" title={t('Wiederholen (Strg+Umschalt+Z)')} disabled={!steps.redo} onClick={redo}><Icon name="redo" /></button>
-        <button className="icon-btn" title={t('Leinwand löschen')} onClick={() => props.onDelete(path)}><Icon name="trash" /></button>
+        {!phone && <button className="icon-btn" title={t('Wiederholen (Strg+Umschalt+Z)')} disabled={!steps.redo} onClick={redo}><Icon name="redo" /></button>}
+        {phone
+          ? <MoreMenu items={[
+              !!steps.redo && { icon: 'redo', label: t('Wiederholen'), run: redo },
+              { icon: 'trash', label: t('Leinwand löschen'), danger: true, run: () => props.onDelete(path) },
+            ]} />
+          : <button className="icon-btn" title={t('Leinwand löschen')} onClick={() => props.onDelete(path)}><Icon name="trash" /></button>}
       </div>
       {state === 'gone' && (
         <div className="hist-restored" role="alert">
@@ -717,7 +725,7 @@ export default function CanvasPage(props: Props) {
         <div className="cv-empty">
           <Icon name="canvas" />
           <p>{t('Ordne hier Notizen, Text, Bilder und Links frei an.')}</p>
-          <p className="muted">{phone ? t('Tippe doppelt auf eine freie Stelle für eine Textkarte oder nimm die Knöpfe unten.') : t('Doppelklicke auf eine freie Stelle für eine Textkarte oder ziehe Notizen aus der Seitenleiste hierher.')}</p>
+          <p className="muted">{phone ? t('Nimm die Knöpfe unten.') : t('Doppelklicke auf eine freie Stelle für eine Textkarte oder ziehe Notizen aus der Seitenleiste hierher.')}</p>
         </div>
       )}
 
@@ -741,18 +749,23 @@ export default function CanvasPage(props: Props) {
         </div>
       )}
 
-      <div className="cv-bar cv-tools" role="toolbar" aria-label={t('Werkzeuge')}>
+      {!(phone && barPlace && !dragging) && <div className="cv-bar cv-tools" role="toolbar" aria-label={t('Werkzeuge')}>
         {tool('text', t('Text'), () => addText(), false, !phone)}
         {tool('note', t('Notiz'), () => setPicking(true), false, !phone)}
         {tool('image', t('Bild oder PDF'), pickFiles, false, !phone)}
-        {tool('link', t('Weblink'), () => addLink(), false, !phone)}
+        {phone ? (
+          <MoreMenu items={[
+            { icon: 'link', label: t('Weblink'), run: () => addLink() },
+            { icon: 'frame', label: t('Gruppe'), run: addGroup },
+          ]} />
+        ) : <>{tool('link', t('Weblink'), () => addLink(), false, !phone)}
         {tool('frame', t('Gruppe'), addGroup, false, !phone)}
         <i className="cv-sep" />
         {tool('minus', t('Verkleinern'), () => zoomTo(eye.z / 1.25))}
-        {!phone && <button className="cv-tool cv-percent" title={t('Auf 100 %')} onClick={() => zoomTo(1)}>{Math.round(eye.z * 100)} %</button>}
-        {tool('plus', t('Vergrößern'), () => zoomTo(eye.z * 1.25))}
+        <button className="cv-tool cv-percent" title={t('Auf 100 %')} onClick={() => zoomTo(1)}>{Math.round(eye.z * 100)} %</button>
+        {tool('plus', t('Vergrößern'), () => zoomTo(eye.z * 1.25))}</>}
         {tool('fit', t('Alles zeigen (1)'), () => fit())}
-      </div>
+      </div>}
       <div className="cv-say" aria-live="polite">{only ? cardName(only, noteOf(only)) : selected.size > 1 ? t('{n} Karten ausgewählt', { n: selected.size }) : ''}</div>
       {message && <div className="cv-message" role="status">{message}</div>}
       {picking && (

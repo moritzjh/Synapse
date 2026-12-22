@@ -1,3 +1,4 @@
+import { useBack } from '../back'
 import AiProblem from './Problem'
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { Editor } from '@tiptap/react'
@@ -68,6 +69,7 @@ export default function AiPanel({ ai, noteId, title, notes, editor, flush, reque
   const abort = useRef<AbortController | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
   const handled = useRef(0)
+  useBack(onClose)
 
   useEffect(() => () => abort.current?.abort(), [])
   useEffect(() => {

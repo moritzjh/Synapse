@@ -6,7 +6,9 @@ import { Icon } from '../components/Icons'
 import { t } from '../i18n'
 import { ocrApi, type OcrStatus } from '../ocr/api'
 import { readPageNow, useOcrProgress } from '../ocr/runner'
-import { useMedia } from '../useMedia'
+import { usePhone } from '../useMedia'
+import { useBack } from '../back'
+import MoreMenu from '../components/MoreMenu'
 import { COLORS, colorName, pdfApi, samePlace, toColor, type Color, type Highlight, type Highlights, type Place } from './api'
 import CardDialog from './CardDialog'
 import { findExisting, type Found } from './existing'
@@ -42,7 +44,7 @@ type Hit = { page: number; range: Range4 }
 
 export default function Viewer({ target, notes, onOpenNote, onSettings, onChanged, onClose }: Props) {
   const pdf = useMemo(() => decodeURIComponent(target.url.split('#')[0].split('/').pop()!), [target.url])
-  const phone = useMedia('(max-width: 720px)')
+  const phone = usePhone()
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<{ text: string; action?: string; run?: () => void } | null>(null)
@@ -428,6 +430,9 @@ export default function Viewer({ target, notes, onOpenNote, onSettings, onChange
     outlineOf(doc).then((o) => !gone && setOutline(o), () => {})
     return () => void (gone = true)
   }, [doc])
+  useBack(onClose)
+  useBack(() => setSearching(false), searching)
+  useBack(() => setPanel(false), panel)
   const fromPanel = (to: Target) => {
     if (phone) setPanel(false)
     goTo(to)
@@ -484,23 +489,32 @@ export default function Viewer({ target, notes, onOpenNote, onSettings, onChange
       <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
         <div className="modal pdf-viewer" role="dialog" aria-modal="true" aria-label={title}>
           <header>
-            <button className={`icon-btn ${panel ? 'on' : ''}`} aria-label={t('Inhalt und Markierungen')} title={t('Inhalt und Markierungen')} aria-expanded={panel} onClick={() => setPanel(!panel)}><Icon name="sidebar" /></button>
+            {phone && <button className="icon-btn" aria-label={t('Zurück')} title={t('Zurück')} onClick={() => (panel ? setPanel(false) : onClose())}><Icon name="back" /></button>}
+            {!phone && <button className={`icon-btn ${panel ? 'on' : ''}`} aria-label={t('Inhalt und Markierungen')} title={t('Inhalt und Markierungen')} aria-expanded={panel} onClick={() => setPanel(!panel)}><Icon name="sidebar" /></button>}
             <b title={title}>{title}</b>
             {pages > 0 && (
               <span className="pdf-pages">
-                <button className="icon-btn" aria-label={t('Vorige Seite')} disabled={current <= 1} onClick={() => goTo({ page: current - 1 })}><Icon name="back" /></button>
+                {!phone && <button className="icon-btn" aria-label={t('Vorige Seite')} disabled={current <= 1} onClick={() => goTo({ page: current - 1 })}><Icon name="back" /></button>}
                 <PageInput page={current} total={pages} onGo={(page) => goTo({ page })} />
-                <button className="icon-btn" aria-label={t('Nächste Seite')} disabled={current >= pages} onClick={() => goTo({ page: current + 1 })}><Icon name="chevron" /></button>
+                {!phone && <button className="icon-btn" aria-label={t('Nächste Seite')} disabled={current >= pages} onClick={() => goTo({ page: current + 1 })}><Icon name="chevron" /></button>}
               </span>
             )}
-            <span className="pdf-zoom">
+            {!phone && <span className="pdf-zoom">
               <button className="icon-btn" aria-label={t('Kleiner')} title={t('Kleiner')} disabled={zoom <= MIN_ZOOM} onClick={() => changeZoom(1 / 1.2)}><span className="pdf-minus">−</span></button>
               <button className="pdf-percent" title={t('An die Breite anpassen')} onClick={() => setZoom(1)}>{Math.round(zoom * 100)} %</button>
               <button className="icon-btn" aria-label={t('Größer')} title={t('Größer')} disabled={zoom >= MAX_ZOOM} onClick={() => changeZoom(1.2)}><Icon name="plus" /></button>
-            </span>
+            </span>}
             <button className={`icon-btn ${searching ? 'on' : ''}`} aria-label={t('Im PDF suchen')} title={t('Im PDF suchen')} onClick={() => setSearching(!searching)}><Icon name="search" /></button>
-            <a className="btn ghost" href={`${target.url}#page=${current}`} target="_blank" rel="noreferrer">{t('In neuem Tab')}</a>
-            <button className="icon-btn" aria-label={t('Schließen')} onClick={onClose}><Icon name="x" /></button>
+            {phone && (
+              <MoreMenu items={[
+                { icon: 'sidebar', label: t('Inhalt und Markierungen'), run: () => setPanel(true) },
+                { icon: 'plus', label: t('Größer'), run: () => changeZoom(1.5) },
+                zoom > 1 && { icon: 'fit', label: t('An die Breite anpassen'), run: () => setZoom(1) },
+                { icon: 'link', label: t('In neuem Tab'), run: () => void window.open(`${target.url}#page=${current}`, '_blank', 'noreferrer') },
+              ]} />
+            )}
+            {!phone && <a className="btn ghost" href={`${target.url}#page=${current}`} target="_blank" rel="noreferrer">{t('In neuem Tab')}</a>}
+            {!phone && <button className="icon-btn" aria-label={t('Schließen')} onClick={onClose}><Icon name="x" /></button>}
           </header>
           {searching && (
             <div className="pdf-search">

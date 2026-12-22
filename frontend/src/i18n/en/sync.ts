@@ -62,14 +62,9 @@ export default {
   'Zahlen vergleichen': 'Compare the numbers',
   'Steht auf „{name}“ dieselbe Zahl?': 'Does “{name}” show the same number?',
   'Bestätige die Zahl jetzt auch auf dem anderen Gerät.': 'Now confirm the number on the other device, too.',
-  'Schau auf beide Bildschirme. Nur wenn die Zahl gleich ist, sprechen die Geräte wirklich miteinander und niemand hört mit.':
-    'Look at both screens. Only if the number is the same are the devices really talking to each other, with nobody listening in.',
   'Ja, dieselbe': 'Yes, the same',
   'Nein': 'No',
-  'Oben siehst du gleich, wie viele Notizen auf beiden Geräten sind. Dann kannst du sie zusammenführen.': 'In a moment you will see above how many notes are on both devices. Then you can bring them together.',
-  'Auf dem anderen Gerät steht jetzt, wie viele Notizen beide haben. Führe sie dort zusammen.': 'The other device now shows how many notes both have. Bring them together there.',
   'Dieses Gerät wartet auf das andere': 'This device is waiting for the other one',
-  'Öffne auf dem anderen Gerät Einstellungen → Geräte → „Computer oder Server verbinden“ und gib dort ein:': 'On the other device, open Settings → Devices → “Connect a computer or server” and enter:',
   'Wartet noch {time}': 'Waiting for another {time}',
   'Auf beiden Geräten muss Synapse laufen. Eins wartet, auf dem anderen gibst du dessen Adresse ein. Bei einem eigenen Server wartet der Server.':
     'Synapse must be running on both devices. One waits, on the other you enter its address. With your own server, the server is the one that waits.',
@@ -87,4 +82,8 @@ export default {
   'Vor dem Synchronisieren': 'Before syncing',
   'Hier geschrieben, während synchronisiert wurde': 'Written here while syncing',
   'Synchronisieren braucht deine Aufmerksamkeit': 'Sync needs your attention',
+  'Nur bei gleicher Zahl hört niemand mit.': 'Only with the same number is nobody listening in.',
+  'Oben kannst du die Notizen gleich zusammenführen.': 'You can merge the notes above in a moment.',
+  'Führe die Notizen auf dem anderen Gerät zusammen.': 'Merge the notes on the other device.',
+  'Gib auf dem anderen Gerät unter Einstellungen → Geräte ein:': 'On the other device, enter under Settings → Devices:',
 }

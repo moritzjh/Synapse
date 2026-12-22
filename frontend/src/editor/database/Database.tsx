@@ -1,3 +1,6 @@
+import { usePhone } from '../../useMedia'
+import { useBack } from '../../back'
+import MoreMenu from '../../components/MoreMenu'
 import { Node, mergeAttributes } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -29,6 +32,9 @@ function DatabaseView({ node, updateAttributes, deleteNode, editor }: ReactNodeV
   const view = db.views.find((v) => v.id === viewId) ?? db.views[0]
   const rows = useMemo(() => (view ? visibleRows(db, view) : db.rows), [db, view])
 
+  const phone = usePhone()
+  useBack(() => setPop(null), !!pop)
+
   const update = (fn: (d: DbAttrs) => void) => {
     const next = clone(db)
     fn(next)
@@ -56,6 +62,8 @@ function DatabaseView({ node, updateAttributes, deleteNode, editor }: ReactNodeV
     setPop({ pop: p, x: r.left - box.left, y: r.bottom - box.top + 4 })
   }
 
+  const show = (pop: Pop) => setPop({ pop, x: 0, y: 0 }) // on a phone it comes from the bottom, wherever the button is
+
   useEffect(() => {
     if (!pop) return
     const close = (e: MouseEvent) => {
@@ -64,6 +72,12 @@ function DatabaseView({ node, updateAttributes, deleteNode, editor }: ReactNodeV
     window.addEventListener('mousedown', close)
     return () => window.removeEventListener('mousedown', close)
   }, [pop])
+
+  const removeView = () => {
+    update((d) => void (d.views = d.views.filter((x) => x.id !== view.id)))
+    setViewId(db.views.find((x) => x.id !== view.id)?.id)
+  }
+  const removeAll = () => confirm(t('Datenbank löschen?')) && deleteNode()
 
   if (!view) return <NodeViewWrapper className="db" />
 
@@ -80,7 +94,19 @@ function DatabaseView({ node, updateAttributes, deleteNode, editor }: ReactNodeV
           onChange={(e) => update((d) => void (d.title = e.target.value))}
         />
         <div className="db-tools">
-          {editable && (
+          {editable && phone && (
+            <>
+              <button className="db-new" onClick={() => addRow()}>{t('Neu')}</button>
+              <MoreMenu items={[
+                { icon: 'sliders', label: view.filters.length ? `${t('Filter')} · ${view.filters.length}` : t('Filter'), on: view.filters.length > 0, run: () => show({ kind: 'filter' }) },
+                { icon: 'swap', label: t('Sortieren'), on: !!view.sort, run: () => show({ kind: 'sort' }) },
+                { icon: 'plus', label: t('Ansicht hinzufügen'), run: () => show({ kind: 'addView' }) },
+                db.views.length > 1 && { icon: 'x', label: t('Ansicht entfernen'), run: removeView },
+                { icon: 'trash', label: t('Datenbank löschen'), danger: true, run: removeAll },
+              ]} />
+            </>
+          )}
+          {editable && !phone && (
             <>
               <button className={view.filters.length ? 'on' : ''} onClick={(e) => open({ kind: 'filter' }, e)}>
                 {t('Filter')}{view.filters.length ? ` · ${view.filters.length}` : ''}
@@ -108,23 +134,20 @@ function DatabaseView({ node, updateAttributes, deleteNode, editor }: ReactNodeV
             {v.name}
           </button>
         ))}
-        {editable && (
+        {editable && !phone && (
           <button className="db-tab-add" title={t('Ansicht hinzufügen')} onClick={(e) => open({ kind: 'addView' }, e)}>+</button>
         )}
-        {editable && (
+        {editable && !phone && (
           <span className="db-tab-end">
             {db.views.length > 1 && (
               <button
                 title={t('Ansicht löschen')}
-                onClick={() => {
-                  update((d) => void (d.views = d.views.filter((x) => x.id !== view.id)))
-                  setViewId(db.views.find((x) => x.id !== view.id)?.id)
-                }}
+                onClick={removeView}
               >
                 {t('Ansicht entfernen')}
               </button>
             )}
-            <button title={t('Datenbank löschen')} onClick={() => confirm(t('Datenbank löschen?')) && deleteNode()}>{t('Löschen')}</button>
+            <button title={t('Datenbank löschen')} onClick={removeAll}>{t('Löschen')}</button>
           </span>
         )}
       </div>

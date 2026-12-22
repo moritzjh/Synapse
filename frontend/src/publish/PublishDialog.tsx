@@ -1,3 +1,4 @@
+import Hint from '../components/Hint'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, titleOf, type NoteSummary } from '../api'
 import { getSession } from '../auth'
@@ -101,11 +102,11 @@ export default function PublishDialog({ noteId, notes, onClose }: { noteId: numb
               <button key={k} role="tab" aria-selected={way === k} className={way === k ? 'on' : ''} onClick={() => pick(k)}>{label}</button>
             ))}
           </div>
-          <p className="muted small">
-            {way === 'file' && t('Eine einzelne Datei, die jeder Browser öffnet, auch ohne Internet. Du kannst sie verschicken oder ausdrucken.')}
-            {way === 'site' && t('Diese Notiz und verlinkte Notizen als kleine Website in einer ZIP-Datei. Entpackt läuft sie bei jedem Webspace, zum Beispiel kostenlos bei GitHub Pages.')}
-            {way === 'link' && t('Eine Adresse auf deinem Synapse-Server, unter der andere diese Seite lesen können. Ändern können sie nichts.')}
-          </p>
+          {way === 'site' ? (
+            <Hint short={t('Die Notiz und verlinkte Notizen als ZIP-Datei.')} full={t('Diese Notiz und verlinkte Notizen als kleine Website in einer ZIP-Datei. Entpackt läuft sie bei jedem Webspace, zum Beispiel kostenlos bei GitHub Pages.')} />
+          ) : (
+            <p className="muted small">{way === 'file' ? t('Eine Datei für jeden Browser, auch ohne Internet.') : t('Andere können die Seite lesen, aber nicht ändern.')}</p>
+          )}
 
           {contents && (
             <div className="pub-what">
@@ -119,7 +120,7 @@ export default function PublishDialog({ noteId, notes, onClose }: { noteId: numb
               </ul>
               {(unread.length > 0 || contents.files > 0 || contents.remote > 0) && <h3>{t('Das nicht')}</h3>}
               <ul>
-                {unread.length > 0 && <li className="no">{t('Verlinkte Notizen: {names}. Im Text stehen nur die Worte des Links.', { names: names(unread) })}</li>}
+                {unread.length > 0 && <li className="no">{t('Verlinkte Notizen: {names}', { names: names(unread) })}</li>}
                 {contents.files > 0 && <li className="no">{contents.files === 1 ? t('1 PDF oder andere Datei, auf die die Notiz verweist') : t('{n} PDFs oder andere Dateien, auf die die Notiz verweist', { n: contents.files })}</li>}
                 {contents.remote > 0 && <li className="no">{contents.remote === 1 ? t('1 Bild, das auf einer anderen Website liegt. Es wird als Link gezeigt.') : t('{n} Bilder, die auf anderen Websites liegen. Sie werden als Link gezeigt.', { n: contents.remote })}</li>}
               </ul>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from './Icons'
+import { useBack } from '../back'
 import { t } from '../i18n'
 
 export interface MoreItem {
@@ -16,6 +17,7 @@ export interface MoreItem {
 export default function MoreMenu({ items, label = t('Mehr') }: { items: (MoreItem | false | null | undefined)[]; label?: string }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  useBack(() => setOpen(false), open)
   useEffect(() => {
     if (!open) return
     const key = (e: KeyboardEvent) => {
@@ -39,6 +41,7 @@ export default function MoreMenu({ items, label = t('Mehr') }: { items: (MoreIte
       <button type="button" className={`icon-btn ${open ? 'on' : ''}`} title={label} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="more" />
       </button>
+      {open && <div className="more-scrim" onClick={() => setOpen(false)} />}
       {open && (
         <div className="more-menu" role="menu" aria-label={label}>
           {items.map((i) => i && (

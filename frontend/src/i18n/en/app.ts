@@ -3,7 +3,6 @@ export default {
   'Zuklappen': 'Collapse',
   'Aufklappen': 'Expand',
   // App
-  'Backend nicht erreichbar ({message})': 'Backend unreachable ({message})',
   'Neue Notiz': 'New note',
   'Ohne Titel': 'Untitled',
 
