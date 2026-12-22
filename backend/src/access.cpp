@@ -69,7 +69,15 @@ std::string clean_name(const std::string& raw) {
   return out.empty() ? "?" : out;
 }
 
+std::string new_password_hash(const std::string& password) {
+  const std::string salt = secrets::random_bytes(16);
+  return "pbkdf2:" + std::to_string(kIterations) + ":" + secrets::base64_encode(salt) + ":" + hash_password(password, salt, kIterations);
+}
+
 }  // namespace
+
+std::string Access::password_hash(const std::string& password) { return new_password_hash(password); }
+bool Access::password_matches(const std::string& hash, const std::string& password) { return password_ok(hash, password); }
 
 Access::Access(std::filesystem::path file, std::string fixed_password) : store_(std::move(file)), fixed_(std::move(fixed_password)) {
   if (damaged())
@@ -94,8 +102,7 @@ void Access::set_password(const std::string& password, const std::string& keep) 
   if (!password.empty()) {
     if (password.size() < kMinPassword) throw Denied(400, "password too short");
     if (password.size() > 1000) throw Denied(400, "password too long");
-    const std::string salt = secrets::random_bytes(16);
-    patch["password"] = "pbkdf2:" + std::to_string(kIterations) + ":" + secrets::base64_encode(salt) + ":" + hash_password(password, salt, kIterations);
+    patch["password"] = new_password_hash(password);
   }
   const json all = store_.get().value("devices", json::object());
   for (const auto& [id, d] : all.items())

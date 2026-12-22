@@ -2,6 +2,8 @@
 
 #include <httplib.h>
 
+#include "public_page.hpp"
+
 namespace {
 
 bool starts_with(const std::string& s, const char* prefix) { return s.rfind(prefix, 0) == 0; }
@@ -66,6 +68,13 @@ void ResponseHeaders::apply(const httplib::Request& req, httplib::Response& res)
 
   const std::string& p = req.path;
   const bool ok = res.status < 400;
+  if (PublicPages::owns(p)) {
+    replace(res, "Referrer-Policy", "no-referrer");  // a link on the page must not give away the address of the page
+    replace(res, "X-Robots-Tag", "noindex, nofollow, noarchive");
+    replace(res, "Cache-Control", "no-store");
+    if (!res.has_header("Content-Security-Policy")) replace(res, "Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; sandbox");
+    return;
+  }
   if (ok && starts_with(p, "/uploads/")) {
     upload_headers(res);
     // asks again each time, so a device that was removed does not keep seeing them

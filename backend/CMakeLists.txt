@@ -103,6 +103,10 @@ add_library(synapse_core STATIC
   src/sha256.cpp
   src/access.cpp
   src/headers.cpp
+  src/canvas_files.cpp
+  src/shares.cpp
+  src/public_page.cpp
+  src/save_file.cpp
   src/secrets.cpp
   src/ai.cpp
   src/server.cpp

@@ -17,6 +17,7 @@ import type { EditorAi } from '../editor/RichEditor'
 import History from '../history/History'
 import { historyApi } from '../history/api'
 import Distill, { type Level } from '../brain/Distill'
+import PublishDialog from '../publish/PublishDialog'
 
 interface Props {
   noteId: number
@@ -63,6 +64,7 @@ export default function NotePage(props: Props) {
   const [aiError, setAiError] = useState<string | null>(null)
   const [history, setHistory] = useState<{ current: Doc } | null>(null) // earlier versions are shown
   const [level, setLevel] = useState<Level>('all') // only marked passages or the summary are shown
+  const [publishing, setPublishing] = useState(false)
   const [undo, setUndo] = useState(0) // version from before the last restore
   const editorInstance = useRef<TiptapEditor | null>(null)
   const [editorObj, setEditorObj] = useState<TiptapEditor | null>(null)
@@ -348,6 +350,9 @@ export default function NotePage(props: Props) {
         <button className="icon-btn" title={t('Verlauf')} onClick={openHistory}>
           <Icon name="history" />
         </button>
+        <button className="icon-btn" title={t('Veröffentlichen')} onClick={() => flush().then(() => setPublishing(true))}>
+          <Icon name="share" />
+        </button>
         <button className={`icon-btn ${source !== null ? 'on' : ''}`} title={t('Markdown-Quelltext')} onClick={toggleSource}>
           <Icon name="code" />
         </button>
@@ -363,6 +368,7 @@ export default function NotePage(props: Props) {
           <Icon name="trash" />
         </button>
       </div>
+      {publishing && <PublishDialog noteId={noteId} notes={notes} onClose={() => setPublishing(false)} />}
       {history && (
         <History
           noteId={noteId}

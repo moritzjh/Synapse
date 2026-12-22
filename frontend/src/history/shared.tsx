@@ -66,7 +66,7 @@ export function Dialog({ label, onClose, children }: { label: string; onClose: (
   )
 }
 
-export function CopyButton({ text }: { text: () => string }) {
+export function CopyButton({ text, label = t('Text kopieren'), small }: { text: () => string; label?: string; small?: boolean }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try {
@@ -85,5 +85,5 @@ export function CopyButton({ text }: { text: () => string }) {
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
   }
-  return <button className="btn" onClick={copy}>{copied ? t('Kopiert') : t('Text kopieren')}</button>
+  return <button className={small ? 'btn small' : 'btn'} onClick={copy}>{copied ? t('Kopiert') : label}</button>
 }

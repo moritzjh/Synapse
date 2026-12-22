@@ -27,11 +27,15 @@ import BrainPage from './brain/BrainPage'
 import Capture, { openCapture } from './brain/Capture'
 import InboxPage from './brain/InboxPage'
 import WikiPage from './wiki/WikiPage'
+import CanvasPage from './canvas/CanvasPage'
+import { canvasApi } from './canvas/api'
+import { canvasTitle } from './canvas/names'
 import { useMedia } from './useMedia'
 import { t } from './i18n'
 
 export type View =
   | { kind: 'note'; id: number; history?: boolean; jump?: Jump }
+  | { kind: 'canvas'; path: string }
   | { kind: 'ask' }
   | { kind: 'brain' }
   | { kind: 'inbox' }
@@ -112,6 +116,25 @@ export default function App() {
   const createNoteRef = useRef(createNote)
   createNoteRef.current = createNote
 
+  const openCanvas = (path: string) => setView({ kind: 'canvas', path })
+  const createCanvas = async (folder = '') => {
+    try {
+      const { path } = await canvasApi.create(folder, t('Neue Leinwand'))
+      await refresh()
+      openCanvas(path)
+    } catch {
+      setError(t('Die Leinwand konnte nicht angelegt werden.'))
+    }
+  }
+  const createCanvasRef = useRef(createCanvas)
+  createCanvasRef.current = createCanvas
+  const deleteCanvas = async (path: string) => {
+    if (!confirm(t('„{name}“ löschen? (Die Datei landet im Papierkorb .trash)', { name: canvasTitle(path) }))) return
+    await canvasApi.remove(path).catch(() => {})
+    if (view.kind === 'canvas' && view.path === path) setView({ kind: 'folder', path: path.split('/').slice(0, -1).join('/') })
+    await refresh()
+  }
+
   const openDaily = async (date = isoDay()) => {
     try {
       const { id, created } = await api.openDaily(date, clock())
@@ -147,6 +170,7 @@ export default function App() {
   const brain = useBrain()
   const commands = useMemo((): Command[] => [
     { id: 'new', title: t('Neue Notiz'), icon: 'plus', keywords: 'new note notiz create anlegen', run: () => createNoteRef.current() },
+    { id: 'canvas', title: t('Neue Leinwand'), icon: 'canvas', keywords: 'canvas leinwand board whiteboard mindmap', run: () => createCanvasRef.current() },
     { id: 'today', title: t('Tagesnotiz von heute'), icon: 'journal', keywords: 'today daily heute tagebuch journal', run: () => openDailyRef.current() },
     { id: 'study', title: t('Lernen'), icon: 'cards', keywords: 'study review karten cards lernen', run: () => setView({ kind: 'review' }) },
     { id: 'exams', title: t('Prüfungen'), icon: 'calendar', keywords: 'exams test probeprüfung mock klausur', run: () => setView({ kind: 'exams' }) },
@@ -166,6 +190,7 @@ export default function App() {
   const heading =
     view.kind === 'note' || view.kind === 'explain' ? notes.find((n) => n.id === view.id)?.title.trim() || t('Ohne Titel')
     : view.kind === 'folder' ? folderName(view.path)
+    : view.kind === 'canvas' ? canvasTitle(view.path)
     : view.kind === 'graph' ? t('Graph')
     : view.kind === 'review' || view.kind === 'confuse' ? t('Lernen')
     : view.kind === 'exams' ? t('Prüfungen')
@@ -191,6 +216,8 @@ export default function App() {
         onNavigate={setView}
         onCreateNote={(where) => createNote('', where)}
         onDeleteNote={deleteNote}
+        onCreateCanvas={createCanvas}
+        onDeleteCanvas={deleteCanvas}
         onStudy={study}
         onImport={() => setImporting(true)}
         onToday={() => openDaily()}
@@ -210,7 +237,7 @@ export default function App() {
         />
       )}
       {switching && (
-        <Palette notes={notes} current={openId} commands={commands} onOpenNote={openNote} onCreate={createNote} onClose={() => setSwitching(false)} />
+        <Palette notes={notes} canvases={tree.canvases ?? []} current={openId} commands={commands} onOpenNote={openNote} onOpenCanvas={openCanvas} onCreate={createNote} onClose={() => setSwitching(false)} />
       )}
       <main className="main">
         {phone && (
@@ -257,6 +284,19 @@ export default function App() {
             jump={view.jump}
             onBackToAsk={() => setView({ kind: 'ask' })}
           />
+        ) : view.kind === 'canvas' ? (
+          <CanvasPage
+            key={view.path}
+            path={view.path}
+            tree={tree}
+            phone={phone}
+            onOpenNote={openNote}
+            onOpenCanvas={openCanvas}
+            onOpenFolder={openFolder}
+            onDelete={deleteCanvas}
+            onMoved={(path) => refresh().then(() => openCanvas(path))}
+            onChanged={refresh}
+          />
         ) : view.kind === 'explain' && notes.some((n) => n.id === view.id) ? (
           <Explain key={view.id} note={notes.find((n) => n.id === view.id)!} onOpenNote={openNote} onStudy={study} />
         ) : view.kind === 'ask' ? (
@@ -291,6 +331,8 @@ export default function App() {
             tree={tree}
             onFolder={openFolder}
             onNote={openNote}
+            onCanvas={openCanvas}
+            onCreateCanvas={createCanvas}
             onCreateNote={(where) => createNote('', where)}
             onStudy={study}
             onChanged={refresh}

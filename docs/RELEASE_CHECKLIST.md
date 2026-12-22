@@ -20,6 +20,7 @@ About 20 minutes. Do not release while a point under *Must* is open.
 
 - [ ] **New since the last release** (`git diff v<last>..HEAD`):
   - every new route in `server.cpp` is behind the guard, and it was decided whether paired devices may use it
+  - `public_page.cpp` still is the only way in without a login, and shows nothing but the published page
   - input is checked for type, size and nesting; no file path is built from it unchecked
   - no new `dangerouslySetInnerHTML`, `innerHTML` or `href` with text from notes, imports or an AI
   - no key, password or note text in logs or error messages
