@@ -57,6 +57,7 @@ struct Card {
   nlohmann::json data;
   fsrs::CardState sched;
   int64_t exam_date = 0;  // nearest upcoming exam covering the note (0 = none)
+  std::string note_uid, key;  // what it is on every device, unlike the id
 };
 
 struct Exam {
@@ -150,6 +151,7 @@ class NoteStore {
 
   // --- notes ---
   std::vector<NoteSummary> list();
+  std::map<int64_t, int64_t> content_sizes();  // bytes of each note
   std::optional<Note> get(int64_t id);
   // With the `uid` of a deleted note, that note comes back (history, learning progress, exams).
   Note create(const std::string& title, const std::string& content, const std::string& uid = "");

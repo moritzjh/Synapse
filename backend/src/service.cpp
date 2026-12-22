@@ -11,6 +11,7 @@
 #include "content.hpp"
 #include "explain.hpp"
 #include "markdown.hpp"
+#include "offline.hpp"
 #include "sync_merge.hpp"
 #include "wikilinks.hpp"
 
@@ -125,9 +126,9 @@ void validate_content(const std::string& title, const std::string& content) {
 
 }  // namespace
 
-json Service::create_note(const std::string& title, const std::string& content, const std::string& folder) {
+json Service::create_note(const std::string& title, const std::string& content, const std::string& folder, const std::string& uid) {
   validate_content(title, content);
-  Note n = store_.create(title, content);
+  Note n = store_.create(title, content, uid);
   semantic_.note_changed(n.id);
   vault_.export_note(n.id, folder);
   return to_json(n);
@@ -464,21 +465,53 @@ json Service::graph() {
 
 // ---- flashcards ------------------------------------------------------------------
 
+namespace {
+
+// How far away each of the four ratings would put the card
+json intervals(const Card& c, int64_t now, const fsrs::Params& params) {
+  json out = json::object();
+  for (int r = fsrs::Again; r <= fsrs::Easy; ++r)
+    out[std::to_string(r)] = fsrs::review(c.sched, static_cast<fsrs::Rating>(r), now, params, c.exam_date).due - now;
+  return out;
+}
+
+}  // namespace
+
 json Service::note_cards(int64_t note_id) { return arr(store_.note_cards(note_id)); }
 
-json Service::review_queue(const CardScope& scope, int limit) {
+json Service::review_queue(const CardScope& scope, int limit, bool refs) {
   int64_t now = now_ms();
   json a = json::array();
   fsrs::Params params = fsrs_params();
   for (const auto& c : store_.review_queue(now, study_options().new_cards_per_day, limit, scope)) {
     json j = to_json(c);
-    json preview = json::object();
-    for (int r = fsrs::Again; r <= fsrs::Easy; ++r)
-      preview[std::to_string(r)] = fsrs::review(c.sched, static_cast<fsrs::Rating>(r), now, params, c.exam_date).due - now;
-    j["intervals"] = preview;
+    j["intervals"] = intervals(c, now, params);
+    if (refs) j["ref"] = card_ref(c);
     a.push_back(j);
   }
   return a;
+}
+
+json Service::cards_ahead(int64_t until, int days, int limit) {
+  const int64_t now = now_ms();
+  const int per_day = study_options().new_cards_per_day;
+  const int today = store_.review_stats(now, per_day).new_available;
+  const fsrs::Params params = fsrs_params();
+  json a = json::array();
+  for (const auto& c : store_.review_queue(until, today + std::max(0, days - 1) * per_day, limit)) {
+    json j = to_json(c);
+    j["ref"] = card_ref(c);
+    j["intervals"] = intervals(c, std::max(now, c.sched.due), params);
+    // The device does not calculate: how far a card is away once it was rated 1, 2 or 3 and then "good"
+    json then = json::object();
+    for (int r = fsrs::Again; r <= fsrs::Good; ++r) {
+      const auto step = fsrs::review(c.sched, static_cast<fsrs::Rating>(r), std::max(now, c.sched.due), params, c.exam_date);
+      then[std::to_string(r)] = fsrs::review(step, fsrs::Good, step.due, params, c.exam_date).due - step.due;
+    }
+    j["then"] = then;
+    a.push_back(j);
+  }
+  return {{"cards", a}, {"new_today", today}, {"new_per_day", per_day}};
 }
 
 json Service::review_stats(const CardScope& scope) {

@@ -21,6 +21,7 @@
 #include "mcp.hpp"
 #include "models.hpp"
 #include "note_store.hpp"
+#include "offline.hpp"
 #include "passages.hpp"
 #include "pdf_notes.hpp"
 #include "scans.hpp"
@@ -192,7 +193,7 @@ bool is_public(const httplib::Request& req) {
   // device sync proves who is calling with keys of its own; a login does not count there (sync.hpp)
   if (p.rfind("/api/sync/", 0) == 0) return true;
   if (req.method != "GET" && req.method != "HEAD") return false;
-  if (p == "/" || p == "/index.html" || p == "/manifest.webmanifest" || p == "/manifest-share.webmanifest" || p == "/favicon.ico" || p.rfind("/assets/", 0) == 0) return true;
+  if (p == "/" || p == "/index.html" || p == "/manifest.webmanifest" || p == "/manifest-share.webmanifest" || p == "/sw.js" || p == "/favicon.ico" || p.rfind("/assets/", 0) == 0) return true;
   return p == "/apple-touch-icon.png" || p == "/icon-192.png" || p == "/icon-512.png" || p == "/icon-maskable.png";
 }
 
@@ -422,6 +423,7 @@ bool SynapseServer::serve_once(bool& restart) {
     wiki.follow_uid(from, to);
   };
   Sync sync(svc, store, sync_opts);
+  Offline offline(svc, store, sync.store(), brain);
 
   PublicPages pages(shares, [&] { return password_available && login_required && !access.damaged(); });
   auto is_remote = [&](const httplib::Request& req) { return lan_port > 0 && req.local_port == lan_port; };
@@ -1212,10 +1214,16 @@ bool SynapseServer::serve_once(bool& restart) {
     send_json(res, svc.mastery(at.empty() ? 0 : std::stoll(at), study.empty() ? 0 : std::stoi(study)));
   });
   srv.Get("/api/review/stats", [&](Req req, Res res) { send_json(res, svc.review_stats(scope_param(req))); });
-  srv.Get("/api/review/queue", [&](Req req, Res res) { send_json(res, svc.review_queue(scope_param(req))); });
+  srv.Get("/api/review/queue", [&](Req req, Res res) { send_json(res, svc.review_queue(scope_param(req), 100, true)); });
   srv.Post(R"(/api/cards/(\d+)/review)", [&](Req req, Res res) {
     send_json(res, svc.review_card(path_id(req), parse_body(req).value("rating", 0)));
   });
+
+  // ---- learning without a connection (offline.hpp) ----
+  // Made for paired devices: they get what they may read anyway, and add ratings and new notes.
+  srv.Get("/api/offline/pack", [&](Req, Res res) { send_json(res, offline.pack()); });
+  srv.Post("/api/offline/notes", [&](Req req, Res res) { send_json(res, offline.notes(parse_body(req))); });
+  srv.Post("/api/offline/deliver", [&](Req req, Res res) { send_json(res, offline.deliver(parse_body(req))); });
 
   // ---- exams ----
   srv.Get("/api/exams", [&](Req, Res res) { send_json(res, svc.list_exams()); });

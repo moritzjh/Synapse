@@ -251,12 +251,13 @@ json Brain::set_options(const json& body) {
   return overview();
 }
 
-json Brain::capture(const json& body) {
+json Brain::capture(const json& body, const std::string& uid) {
   const std::string text = fields::trimmed(fields::text(body, "text", kMaxCapture));
   std::string title = fields::trimmed(fields::text(body, "title", 1000));
   if (text.empty() && title.empty()) fields::bad("there is nothing to keep");
   const json data = snapshot();
-  if (!flag(data, "on")) throw ServiceError(409, "the inbox is turned off");
+  const bool on = flag(data, "on");
+  if (!on && uid.empty()) throw ServiceError(409, "the inbox is turned off");
 
   auto lines = lines_of(text);
   if (title.empty()) {
@@ -282,7 +283,7 @@ json Brain::capture(const json& body) {
     blocks.push_back(std::move(p));
   }
   if (blocks.empty()) blocks.push_back({{"type", "paragraph"}});
-  const json note = svc_.create_note(title, json{{"type", "doc"}, {"content", blocks}}.dump(), string_of(object_of(data, "homes"), "inbox"));
+  const json note = svc_.create_note(title, json{{"type", "doc"}, {"content", blocks}}.dump(), on ? string_of(object_of(data, "homes"), "inbox") : "", uid);
   return {{"id", note["id"]}, {"title", note["title"]}};
 }
 

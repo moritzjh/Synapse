@@ -53,7 +53,8 @@ constexpr const char* kCardColumns = R"sql(
   c.id, c.note_id, n.title, c.kind, c.front, c.data,
   c.state, c.stability, c.difficulty, c.due, c.last_review, c.reps, c.lapses,
   (SELECT MIN(e.date) FROM exams e JOIN exam_notes en ON en.exam_id = e.id
-   WHERE en.note_id = c.note_id AND e.date > CAST(strftime('%s', 'now') AS INTEGER) * 1000) AS exam_date
+   WHERE en.note_id = c.note_id AND e.date > CAST(strftime('%s', 'now') AS INTEGER) * 1000) AS exam_date,
+  n.uid, c.key
 )sql";
 
 }  // namespace
@@ -314,6 +315,14 @@ std::vector<NoteSummary> NoteStore::list() {
   )sql");
   std::vector<NoteSummary> out;
   while (s.step()) out.push_back({s.col_int(0), s.col_text(1), s.col_int(2), s.col_text(3), s.col_int(4)});
+  return out;
+}
+
+std::map<int64_t, int64_t> NoteStore::content_sizes() {
+  std::lock_guard lock(mu_);
+  Stmt s(db_, "SELECT id, length(CAST(content AS BLOB)) FROM notes");
+  std::map<int64_t, int64_t> out;
+  while (s.step()) out[s.col_int(0)] = s.col_int(1);
   return out;
 }
 
@@ -620,7 +629,7 @@ std::vector<Card> NoteStore::query_cards(Stmt& s) {
   std::vector<Card> out;
   while (s.step()) {
     Card c{s.col_int(0), s.col_int(1), s.col_text(2), s.col_text(3), s.col_text(4),
-           json::parse(s.col_text(5), nullptr, false), {}, s.col_int(13)};
+           json::parse(s.col_text(5), nullptr, false), {}, s.col_int(13), s.col_text(14), s.col_text(15)};
     c.sched.state = static_cast<fsrs::State>(s.col_int(6));
     c.sched.stability = s.col_double(7);
     c.sched.difficulty = s.col_double(8);

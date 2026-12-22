@@ -24,7 +24,9 @@ class Brain {
   // {on?, wiki?, homes?: {inbox, projects, areas, resources, archive}, folders?: {path: category}, lang?}
   nlohmann::json set_options(const nlohmann::json& body);
   // {text, title?, lang?} → {id}. A thought or a link becomes a note in the inbox.
-  nlohmann::json capture(const nlohmann::json& body);
+  // `uid`: the id a thought got on a phone without a connection (offline.hpp). That one is kept in any case, at the
+  // top of the vault while the mode is off.
+  nlohmann::json capture(const nlohmann::json& body, const std::string& uid = "");
   // Folders a note of the inbox may belong to, best first: [{path, category, because}]
   nlohmann::json suggest(int64_t note_id);
 
