@@ -718,6 +718,11 @@ static void test_access() {
     CHECK(phone.Post("/api/access/pair", me, "{}", J)->status == 403);
     CHECK(phone.Get("/api/fs/dirs", me)->status == 403);
     CHECK(phone.Post("/mcp", me, "{}", J)->status == 403);
+    // text recognition: reading a page yes, downloading, switching and removing it no
+    CHECK(phone.Post("/api/ocr/download", me, "{}", J)->status == 403 && phone.Post("/api/ocr/cancel", me, "{}", J)->status == 403);
+    CHECK(phone.Put("/api/ocr", me, R"({"auto":false})", J)->status == 403 && phone.Delete("/api/ocr", me)->status == 403);
+    CHECK(json::parse(phone.Get("/api/ocr", me)->body)["manage"] == false && phone.Post("/api/ocr/page?name=x.pdf&page=1", me, "", J)->status == 404);
+    CHECK(phone.Get("/api/ocr")->status == 401 && phone.Get("/api/pdf/highlights?pdf=x.pdf")->status == 401 && phone.Get("/api/pdf/highlights?pdf=x.pdf", me)->status == 404);
     CHECK(json::parse(phone.Get("/api/auth/session", me)->body)["manage"] == false);
     // neither the token nor anything that opens the door is stored
     std::stringstream file;
