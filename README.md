@@ -176,7 +176,7 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 - **Notion** (export as "Markdown & CSV", the zip as is): pages, subpages, images, links become wikilinks, databases become tables
 - **Obsidian** vault folders, including `![[image]]` embeds, and any **Markdown** files
 - **RemNote** Markdown exports: `<>`, `::`, `;;` and `>>>` become Synapse cards
-- **PDF** (lecture slides, scripts): text with headings and lists becomes a note, the original PDF is attached. Scanned PDFs need OCR first
+- **PDF** (lecture slides, scripts): text with headings and lists becomes a note, the original PDF is attached. Scanned PDFs cannot become a note this way; add them on the page **Ask** and turn on text recognition to search and highlight them
 - **Anki** decks (`.apkg` / `.colpkg`, old and new format): cloze, reversed cards, images and MathJax are kept
 
 **Optional AI with your own key**, right where you work instead of in a separate chat:
@@ -193,7 +193,13 @@ For frontend development run `npm run dev` in `frontend/` (proxies `/api` to por
 - Ask a question about everything, a folder, or just the notes and PDFs you pick. Synapse finds the passages that fit and opens them at the right place: in the note, or on the page of the PDF. This works without any AI, on your computer
 - With your own AI key you get a written answer that uses only these passages, with numbered citations to click. It says so when your material does not contain the answer, and you can ask follow-up questions
 - Only your question, the conversation and the passages found for it go to the provider you chose, never the whole vault. You see them before the first question is sent
-- Save an answer as a note or turn it into flashcards; both keep the links to the sources. Scanned PDFs contain no text and are marked as such
+- Save an answer as a note or turn it into flashcards; both keep the links to the sources
+
+**Read PDFs, highlight, make cards**
+- Click a link to a PDF in a note (or a source on the page **Ask**) to read it: contents, search, zoom, and it opens again where you stopped
+- Select text and pick one of four colors, with a comment if you like. From a highlight you make a flashcard (question and answer, or cloze; with your own AI key you get a suggestion to edit) or insert it into a note as a quote. The link opens the PDF at exactly that place, and cards show their source while you study
+- Your highlights are an ordinary note next to your others ("Script – Highlights"), readable in Obsidian or any editor. The PDF file itself is never changed. Highlights another PDF program has saved in the file can be taken over
+- **Text recognition for scans and pictures** (Settings → Text in scans and pictures, optional 27 MB download): scanned pages and pictures in your notes become searchable, scanned pages can be highlighted like any other. It runs on your computer, page by page in the background, and can be paused. It reads printed text, not handwriting. On our [test pages](scripts/ocr-eval) (German and English, tilted, noisy, 120 to 300 dpi) 0.2 % of the characters were wrong; faint, noisy scans at low resolution are worse
 
 <p align="center"><img src="docs/screenshots/ai-demo.gif" alt="The AI writes a card answer, explains a selected passage, adds flashcards to the note live and explains a card while studying" width="860"></p>
 
@@ -371,7 +377,7 @@ and embeddings are verified against the Hugging Face reference implementation.
 - [ ] Sync between devices, directly from one to the other without a server, or through your own server
 - [ ] Offline use on the phone
 - [x] Templates and daily notes, quick switcher, version history and trash, calendar and board views
-- [ ] Publishing a note as a page, canvas
+- [x] Publishing a note as a page, canvas
 - [ ] PDF highlights → cards, OCR for scanned PDFs
 - [x] Ask your notes and PDFs: answers with numbered sources that open the passage (NotebookLM-style)
 - [ ] Second brain mode: inbox, projects / areas / resources / archive, step-by-step summaries
@@ -396,3 +402,4 @@ Docker image with that version and creates a draft release; publishing it makes 
 [MIT](LICENSE). Bundled third-party code: [cpp-httplib](https://github.com/yhirose/cpp-httplib) (MIT),
 [nlohmann/json](https://github.com/nlohmann/json) (MIT), [hnswlib](https://github.com/nmslib/hnswlib) (Apache-2.0),
 [md4c](https://github.com/mity/md4c) (MIT). ONNX Runtime (MIT) and the embedding model (MIT) are downloaded at build time.
+The optional text recognition uses the PP-OCRv6 models of [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) (Apache-2.0), downloaded on request.

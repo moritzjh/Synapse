@@ -33,7 +33,7 @@ export function scopeLabel(scope: Scope, tree: Tree, pdfs: PdfSource[]): string 
 function pdfState(p: PdfSource, reading: Record<string, string>): string {
   if (reading[p.name]) return reading[p.name]
   if (p.status === 'new') return t('Text wird noch gelesen')
-  if (p.status === 'empty') return t('Eingescannt, enthält keinen Text – kann nicht durchsucht werden')
+  if (p.status === 'empty') return t('Eingescannt. Die Texterkennung in den Einstellungen macht es durchsuchbar')
   if (p.status === 'unreadable') return t('Lässt sich nicht lesen (beschädigt oder mit Passwort)')
   const pages = p.pages === 1 ? t('1 Seite') : t('{n} Seiten', { n: p.pages })
   return p.empty_pages ? `${pages}, ${t('davon {n} ohne Text', { n: p.empty_pages })}` : pages

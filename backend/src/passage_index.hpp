@@ -28,7 +28,8 @@
 class PassageIndex {
  public:
   // `attachments` is the folder with the vault's PDFs.
-  PassageIndex(NoteStore& store, SemanticIndex& semantic, const std::string& db_path, std::filesystem::path attachments);
+  PassageIndex(NoteStore& store, SemanticIndex& semantic, const std::string& db_path, std::filesystem::path attachments,
+               ImageText image_text = {});
   ~PassageIndex();
 
   void note_changed(int64_t id);
@@ -66,6 +67,12 @@ class PassageIndex {
 
   // All passages of a PDF, in order. Empty if it is not there or its text is not known.
   std::vector<Passage> pdf_passages(const std::string& name);
+  // The text of one page of a scan, recognised later. False if the PDF or its other pages are not known.
+  bool set_page_text(const std::string& name, int page, const std::string& text);
+  // Forgets that the text of these PDFs was read, so that it is read again.
+  void read_again(const std::vector<std::string>& names);
+  // A scan often still has a page number or a stamp as text; that does not count.
+  static bool has_text(const std::string& page);
 
   struct Progress {
     size_t notes = 0;     // waiting to be split
@@ -96,6 +103,7 @@ class PassageIndex {
   NoteStore& store_;
   SemanticIndex& semantic_;
   std::filesystem::path attachments_;
+  ImageText image_text_;
 
   std::mutex mu_;  // database and vectors
   std::unique_ptr<Db> db_;

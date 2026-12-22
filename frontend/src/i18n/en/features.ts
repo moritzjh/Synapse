@@ -106,7 +106,7 @@ export default {
     'Tip: you can also open an Obsidian vault directly (Settings → Switch vault) instead of copying it.',
   'In RemNote: Dokument oder Ordner → ••• → Exportieren → „RemNote (.rem)“ (am besten) oder Markdown.': 'In RemNote: document or folder → ••• → Export → "RemNote (.rem)" (best) or Markdown.',
   'Eingescannte PDFs ohne Textebene lassen sich nicht lesen.': 'Scanned PDFs without a text layer cannot be read.',
-  'Das PDF enthält keinen Text (eingescannt?). Ohne Texterkennung lässt es sich nicht importieren.': 'The PDF contains no text (scanned?). It cannot be imported without OCR.',
+  'Das PDF enthält keinen Text (eingescannt?). Füge es stattdessen unter „Fragen“ hinzu, dort liest es die Texterkennung.': 'This PDF contains no text (scanned?). Add it on the page “Ask” instead, there the text recognition can read it.',
   'Keine PDF-Datei gefunden.': 'No PDF file found.',
   'Lese {name} – Seite {p} von {n}': 'Reading {name} – page {p} of {n}',
   'Original-PDF': 'Original PDF',

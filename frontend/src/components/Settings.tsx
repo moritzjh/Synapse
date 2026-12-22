@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import OcrSection from '../ocr/OcrSection'
 import ModelSection from './ModelSection'
 import DevicesSection from './DevicesSection'
 import SharesSection from '../publish/SharesSection'
@@ -75,6 +76,7 @@ export default function Settings({ tree, onChanged, onImport }: { tree: Tree; on
         <NotesSection data={data.notes} tree={tree} onChanged={onChanged} onSave={async (notes) => { const next = await save({ notes }); setData(next); onChanged(); return next.notes }} />
         <BrainSection tree={tree} onChanged={onChanged} />
         {!data.remote && <ModelSection />}
+        {!data.remote && <OcrSection />}
         <section className="set-section">
           <h2>{t('Sprache')}</h2>
           <div className="seg">

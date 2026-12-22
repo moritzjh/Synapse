@@ -352,7 +352,7 @@ export default function App() {
           </div>
         )}
       </main>
-      <PdfLinks />
+      <PdfLinks notes={notes} onOpenNote={openNote} onSettings={() => setView({ kind: 'settings' })} onChanged={refresh} />
       <Capture onOpenNote={openNote} onSaved={refresh} />
     </div>
   )
