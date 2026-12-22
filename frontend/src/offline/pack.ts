@@ -47,6 +47,9 @@ let vault = ''
 export const now = () => Date.now() + clock
 const today = () => new Date(now()).toDateString()
 
+/** Whether something that waits was made with the notes that are open here. Others are not shown to anybody. */
+export const isOurs = (item: Item) => vault !== '' && item.vault === vault
+
 /** Copies are there and may be used. */
 export const ready = () => enabled() && vault !== ''
 

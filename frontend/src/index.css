@@ -2557,4 +2557,6 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
 .offline-list button { display: flex; align-items: center; gap: 10px; padding: 10px 8px; text-align: left; border-radius: 8px; overflow-wrap: anywhere; }
 .offline-list button:hover { background: var(--bg-hover); }
 .offline-list svg.icon { color: var(--muted); }
+.offline-page .img-block.selected .img-frame { outline: none; }
+.offline-page .ProseMirror .ProseMirror-selectednode { background: none; }
 .offline-hint { margin: 4px 0 18px; font-size: 13px; color: var(--text-2); }

@@ -14,6 +14,8 @@ export default {
   'Noch nicht gesendet: {what}. Das passiert von selbst, sobald Synapse wieder erreichbar ist.': 'Not sent yet: {what}. That happens by itself as soon as Synapse can be reached again.',
   'Lass Synapse geöffnet: Neu öffnen kannst du es hier erst wieder mit Verbindung.': 'Keep Synapse open: here you can only open it again once there is a connection.',
   'Synapse konnte das nicht annehmen. Kopiere den Text, bevor du ihn löschst.': 'Synapse could not accept this. Copy the text before you delete it.',
+  'Zu einem anderen Vault gehören: {what}. Das wird gesendet, wenn er wieder geöffnet ist.': 'From another vault: {what}. That is sent once it is open again.',
+  'Das Diagramm wird erst mit Verbindung gezeichnet.': 'The diagram is drawn once there is a connection.',
   'Diesen Gedanken löschen?': 'Delete this thought?',
   'Stand der Notizen: {when}': 'Notes from: {when}',
   'Verbindet…': 'Connecting…',

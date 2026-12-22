@@ -54,7 +54,7 @@ async function removeWorker() {
 }
 
 /** "3 Bewertungen und 1 Gedanke" */
-export function inWords({ ratings, thoughts } = current()): string {
+export function inWords({ ratings, thoughts }: { ratings: number; thoughts: number } = current()): string {
   const r = ratings === 1 ? t('1 Bewertung') : t('{n} Bewertungen', { n: ratings })
   const g = thoughts === 1 ? t('1 Gedanke') : t('{n} Gedanken', { n: thoughts })
   return ratings && thoughts ? t('{a} und {b}', { a: r, b: g }) : thoughts ? g : r

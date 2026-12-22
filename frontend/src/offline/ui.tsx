@@ -9,7 +9,7 @@ import { t } from '../i18n'
 import { ago, inWords } from '.'
 import * as outbox from './outbox'
 import type { Thought } from './outbox'
-import { exchange, localImage, localNote, localQueue } from './pack'
+import { exchange, isOurs, localImage, localNote, localQueue } from './pack'
 import { canStartOffline, useOffline } from './state'
 
 /** One quiet line at the top while there is no connection, or something still waits to be sent. */
@@ -45,7 +45,9 @@ function Details({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     outbox.waiting().then(setItems).catch(() => {})
   }, [waits])
-  const thoughts = items.filter((i): i is Thought => i.kind === 'thought')
+  const thoughts = items.filter((i): i is Thought => i.kind === 'thought' && isOurs(i))
+  const foreign = items.filter((i) => !isOurs(i))
+  const own = { ratings: items.length - foreign.length - thoughts.length, thoughts: thoughts.length }
   return (
     <Dialog label={t('Verbindung')} onClose={onClose}>
       <div className="offline-details">
@@ -54,7 +56,13 @@ function Details({ onClose }: { onClose: () => void }) {
           <button className="icon-btn" aria-label={t('Schließen')} onClick={onClose}><Icon name="x" /></button>
         </header>
         {state.offline && <p>{t('Synapse ist gerade nicht erreichbar. Du kannst Karten lernen, Notizen lesen und Gedanken festhalten.')}</p>}
-        {waits > 0 && <p>{t('Noch nicht gesendet: {what}. Das passiert von selbst, sobald Synapse wieder erreichbar ist.', { what: inWords(state) })}</p>}
+        {own.ratings + own.thoughts > 0 && <p>{t('Noch nicht gesendet: {what}. Das passiert von selbst, sobald Synapse wieder erreichbar ist.', { what: inWords(own) })}</p>}
+        {foreign.length > 0 && (
+          <p>
+            {t('Zu einem anderen Vault gehören: {what}. Das wird gesendet, wenn er wieder geöffnet ist.', { what: inWords({ ratings: foreign.filter((i) => i.kind === 'rating').length, thoughts: foreign.filter((i) => i.kind === 'thought').length }) })}{' '}
+            <button className="md-link" onClick={() => confirm(t('Wirklich löschen? Das lässt sich nicht rückgängig machen.')) && void outbox.drop(foreign)}>{t('Löschen')}</button>
+          </p>
+        )}
         {state.offline && !canStartOffline() && <p>{t('Lass Synapse geöffnet: Neu öffnen kannst du es hier erst wieder mit Verbindung.')}</p>}
         {thoughts.length > 0 && (
           <ul className="offline-thoughts">
