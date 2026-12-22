@@ -102,16 +102,6 @@ json clean_message(const json& m) {
   return out;
 }
 
-std::string url_of(const std::string& pdf) {
-  static const char* hex = "0123456789ABCDEF";
-  std::string out = "/uploads/";
-  for (unsigned char c : pdf) {
-    if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') out += static_cast<char>(c);
-    else out += {'%', hex[c >> 4], hex[c & 15]};
-  }
-  return out;
-}
-
 std::string folder_of(const std::string& path) {
   const size_t slash = path.rfind('/');
   return slash == std::string::npos ? "" : path.substr(0, slash);
@@ -119,8 +109,8 @@ std::string folder_of(const std::string& path) {
 
 }  // namespace
 
-Ask::Ask(NoteStore& store, PassageIndex& passages, SemanticIndex& semantic, const std::string& chats_db)
-    : store_(store), passages_(passages), semantic_(semantic) {
+Ask::Ask(NoteStore& store, PassageIndex& passages, SemanticIndex& semantic, const std::string& chats_db, Scans* scans)
+    : store_(store), passages_(passages), semantic_(semantic), scans_(scans) {
   auto open = [&] {
     db_ = std::make_unique<Db>(chats_db);
     db_->exec(R"sql(
@@ -190,7 +180,7 @@ json Ask::search(const json& body) {
     } else {
       p["pdf"] = h.pdf;
       p["page"] = h.passage.page;
-      p["url"] = url_of(h.pdf) + "#page=" + std::to_string(h.passage.page);
+      p["url"] = file_url(h.pdf) + "#page=" + std::to_string(h.passage.page);
     }
     list.push_back(std::move(p));
   }
@@ -202,7 +192,7 @@ json Ask::sources() {
   json pdfs = json::array();
   for (const auto& p : passages_.pdfs())
     pdfs.push_back({{"name", p.name}, {"title", p.title}, {"version", p.version}, {"status", p.status}, {"pages", p.pages},
-                    {"empty_pages", p.empty_pages}, {"notes", p.notes}, {"url", url_of(p.name)}});
+                    {"empty_pages", p.empty_pages}, {"notes", p.notes}, {"url", file_url(p.name)}});
   const auto pending = passages_.pending();
   return {{"pdfs", pdfs}, {"semantic", semantic_.enabled()}, {"pending", pending.notes + pending.passages}};
 }
@@ -216,8 +206,18 @@ json Ask::set_pdf_text(const json& body) {
     if (pages.back().size() > kMaxPageText) bad("a page is too long");
     std::erase(pages.back(), '\0');
   }
+  // scanned pages: with the text that was recognised before, the others are noted down for that
+  std::vector<int> without_text;
+  if (scans_)
+    for (size_t i = 0; i < pages.size(); ++i) {
+      if (PassageIndex::has_text(pages[i])) continue;
+      const int page = static_cast<int>(i) + 1;
+      without_text.push_back(page);
+      if (std::string text = scans_->page_text(name, page); !text.empty()) pages[i] = std::move(text);
+    }
   // `name` is only compared with the files that are there, it never becomes a path
   if (!passages_.set_pdf_text(name, version, text_field(body, "title", 500), pages)) throw ServiceError(404, "PDF not found");
+  if (scans_) scans_->set_pages_without_text(name, without_text);
   return sources();
 }
 

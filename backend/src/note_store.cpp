@@ -297,6 +297,15 @@ std::string NoteStore::index_note(int64_t id, const std::string& content, const 
   return text;
 }
 
+std::vector<int64_t> NoteStore::containing(const std::string& text) {
+  std::lock_guard lock(mu_);
+  Stmt s(db_, "SELECT id FROM notes WHERE instr(content, ?) > 0 ORDER BY id");
+  s.bind(1, text);
+  std::vector<int64_t> out;
+  while (s.step()) out.push_back(s.col_int(0));
+  return out;
+}
+
 std::vector<NoteSummary> NoteStore::list() {
   std::lock_guard lock(mu_);
   Stmt s(db_, R"sql(

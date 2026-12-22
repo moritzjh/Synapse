@@ -22,6 +22,9 @@
 #include "markdown.hpp"
 #include "mock_exam.hpp"
 #include "note_templates.hpp"
+#include "pdf_notes.hpp"
+#include "scans.hpp"
+#include "unzip.hpp"
 #include "service.hpp"
 #include "sha256.hpp"
 #include "secrets.hpp"
@@ -1338,7 +1341,186 @@ static void test_ask() {
   fs::remove_all(dir);
 }
 
+static void test_pdf() {
+  // archive with a stored, a fixed and a dynamic Huffman entry, made with Python's zipfile
+  const std::string hex =
+      "504b0304140000000000000021508316dc8c01000000010000000b000000612f6f746865722e74787478504b030414000000080000002150342a6e5a070000000c00000009000000666978"
+      "65642e7478744b4c4a4e842100504b030414000000080000002150d2ad49f5dc000000cf0d0000080000006c6f6e672e747874ed93b911c3300c045b51097cc447ad3857a6fe6327dcf58c"
+      "983a44240aefe1804bc7e77e9efbc8eb7baeef85bdaf4769eb51b19cc4749226552a4978ceb11ea3e022949c8ee5b2136546020d310dd7251a913b8a31b81a75263d6955c0377135920a3d"
+      "a7f33a26e919cb044e1717052b75b2ddc107d049bd41aba1a56e8f2dd8740bf6774b41084ba042cfdb780e2c0592224d122795922ba5d0ef427e2b7269ae1138aedae57b0e1e8827d3b7b3"
+      "32c9c9c1e7714abfa7283ee6ad9b0c140621e45024bdfe4359a1ac5056282b9415ca0a6585b24259a1acbf2beb0b504b01021403140000000000000021508316dc8c01000000010000000b"
+      "0000000000000000000000800100000000612f6f746865722e747874504b0102140314000000080000002150342a6e5a070000000c00000009000000000000000000000080012a00000066"
+      "697865642e747874504b0102140314000000080000002150d2ad49f5dc000000cf0d00000800000000000000000000008001580000006c6f6e672e747874504b05060000000003000300a6"
+      "0000005a0100000000";
+  std::string zip;
+  for (size_t i = 0; i < hex.size(); i += 2) zip += static_cast<char>(std::stoi(hex.substr(i, 2), nullptr, 16));
+  std::string expected;
+  for (int i = 0; i < 400; ++i) expected += std::to_string(i * i % 97) + " Zelle ";
+  CHECK(unzip_entry(zip, "a/other.txt", 100) == "x" && unzip_entry(zip, "fixed.txt", 100) == "abcabcabcabc" && unzip_entry(zip, "long.txt", 10000) == expected);
+  auto fails = [](auto&& f) {
+    try {
+      f();
+    } catch (const std::exception&) {
+      return true;
+    }
+    return false;
+  };
+  CHECK(fails([&] { unzip_entry(zip, "none", 100); }) && fails([&] { unzip_entry(zip, "long.txt", 100); }) && fails([&] { unzip_entry("", "x", 1); }));
+  for (size_t i = 0; i < zip.size(); ++i) {  // damaged anywhere: an error or a wrong text, never a crash
+    std::string broken = zip;
+    broken[i] = static_cast<char>(broken[i] ^ 0x55);
+    fails([&] { unzip_entry(broken, "long.txt", 10000); });
+    fails([&] { unzip_entry(zip.substr(0, i), "fixed.txt", 10000); });
+  }
+
+  // reading order: a heading, two columns, a footer; and a table row by row
+  auto line = [](const std::string& text, float x, float y, float w) {
+    Ocr::Line l;
+    l.text = text;
+    const float box[] = {x, y, x + w, y, x + w, y + 20, x, y + 20};
+    std::copy(std::begin(box), std::end(box), l.box);
+    return l;
+  };
+  std::vector<Ocr::Line> lines = {line("R1", 520, 100, 400), line("L2 Wasser-", 50, 130, 400), line("Kopf", 50, 20, 860), line("L1", 50, 101, 400),
+                                  line("R2", 520, 131, 400), line("stoff", 50, 160, 400), line("Fuß", 50, 700, 860), line("R3", 520, 161, 400)};
+  sort_reading_order(lines);
+  CHECK(Ocr::running_text(lines) == "Kopf\nL1 L2 Wasserstoff\nR1 R2 R3\nFuß");
+  lines = {line("b", 520, 100, 40), line("c", 50, 130, 40), line("a", 50, 101, 40), line("d", 520, 131, 40)};
+  sort_reading_order(lines);
+  CHECK(Ocr::running_text(lines) == "a b c d");
+
+  // links to files
+  CHECK(parse_file_link("/uploads/a%20b.pdf#page=3")->name == "a b.pdf" && parse_file_link("attachments/x.pdf#page=3")->fragment == "page=3");
+  for (const char* bad : {"/uploads/../x.pdf", "/uploads/%2e%2e%2fx.pdf", "/uploads/a%2Fb.pdf", "/uploads/a%5Cb.pdf", "https://x/uploads/a.pdf", "/uploads/", "/uploads/.x.pdf", "/uploads/a%00.pdf"})
+    CHECK(!parse_file_link(bad));
+  CHECK(doc_to_markdown(markdown_to_doc("[x](attachments/a.pdf#page=2)")).find("](attachments/a.pdf#page=2)") != std::string::npos);
+  CHECK(markdown_to_doc("[x](attachments/a.pdf#page=2)").dump().find("/uploads/a.pdf#page=2") != std::string::npos);
+
+  // which place in a PDF a card comes from
+  auto source = [](const std::string& md, size_t card = 0) {
+    const auto cards = extract_cards(markdown_to_doc(md));
+    return card < cards.size() && cards[card].data.contains("source") ? cards[card].data["source"]["url"].get<std::string>() : std::string("-");
+  };
+  const std::string at = "[Seite 5](attachments/a.pdf#page=5&selection=1,2,3,4)", url = "/uploads/a.pdf#page=5&selection=1,2,3,4";
+  CHECK(source("> Text\n>\n> " + at + "\n\nA >> B") == url);
+  CHECK(source("> Text\n>\n> " + at + "\n\nKommentar\n\nA >> B\n\nListe >>\n\n- eins\n- zwei\n\nC >> D", 2) == url);
+  CHECK(source("> Text\n>\n> " + at + "\n\nKommentar\n\nmehr Text\n\nA >> B") == "-");
+  CHECK(source("> Text\n>\n> " + at + "\n\n# Neu\n\nA >> B") == "-");
+  CHECK(source("A >> B\n\nC >> D\n\nQuelle: " + at) == url && source("A >> B\n\nC >> D\n\nQuelle: " + at, 1) == url);
+  CHECK(source("PDF: " + at + "\n\nA >> B") == url && source("A >> B " + at) == url && source("A >> B\n\n[x](https://a.de/x.pdf#page=5)") == "-");
+
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-pdf-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir / "vault" / "attachments");
+  for (const char* f : {"a b.pdf", "scan.pdf"}) std::ofstream(dir / "vault" / "attachments" / f) << "%PDF " << f;
+  std::ofstream(dir / "vault" / "attachments" / "p.png") << "PNG";
+  std::ofstream(dir / "vault" / "secret.pdf") << "%PDF";
+  auto status_of = [](auto&& f) {
+    try {
+      f();
+    } catch (const ServiceError& e) {
+      return e.status;
+    }
+    return 200;
+  };
+  {
+    NoteStore store((dir / "t.db").string());
+    SemanticIndex semantic(store, nullptr);
+    Vault vault(store, dir / "vault", [](int64_t) {}, [](int64_t) {});
+    Service svc(store, semantic, vault);
+    const int64_t lecture = svc.create_note_markdown("Vorlesung", "[Skript](/uploads/a%20b.pdf) ![Tafel](/uploads/p.png)", "Bio")["id"];
+
+    PdfNotes notes(
+        store, svc, [&](const std::string& n) { return n == "a b.pdf"; }, [](const std::string&) { return std::string("Skript"); });
+    auto mark = [](int page, const std::string& selection, const std::string& text) {
+      return json{{"pdf", "a b.pdf"}, {"lang", "de"}, {"page", page}, {"selection", selection}, {"text", text}, {"color", "green"}};
+    };
+    auto with = [&](int page, const std::string& selection, const json& more) {
+      json j = mark(page, selection, "Text");
+      if (more.is_object()) j.update(more);
+      return j;
+    };
+    CHECK(notes.list("a b.pdf") == json({{"note_id", 0}, {"items", json::array()}}));
+    json first = mark(5, "3,0,4,10", "Der {{Kern}} >> speichert\ndie DNA"), second = mark(2, "10,0,11,2", "Zelle");
+    second["comment"] = "wichtig :: ja\nzweite Zeile";
+    json r = notes.add({{"pdf", "a b.pdf"}, {"lang", "de"}, {"items", {first, second, first}}});
+    CHECK(r["items"].size() == 2 && r["items"][0]["page"] == 2 && r["items"][1]["color"] == "green");
+    CHECK(r["items"][0]["comment"].get<std::string>().find("zweite Zeile") != std::string::npos);
+    const int64_t id = r["note_id"];
+    CHECK(svc.note_cards(id).empty());  // nothing in the PDF's text becomes a card
+    CHECK(fs::exists(dir / "vault" / "Bio" / "Skript – Markierungen.md"));
+    CHECK(svc.note_markdown(id).find("[Seite 5](attachments/a%20b.pdf#page=5&selection=3,0,4,10&color=green)") != std::string::npos);
+    // the same after a round trip through the file
+    svc.update_note_markdown(id, "Umbenannt", svc.note_markdown(id));
+    CHECK(notes.list("a b.pdf") == r);
+
+    // cards below their highlight, colour, comment, and removing it
+    CHECK(notes.insert(with(5, "3,0,4,10", {{"note_id", 0}, {"cards", "Was speichert der Kern? >> DNA"}}))["note_id"] == id);
+    CHECK(notes.list("a b.pdf")["items"][1]["cards"] == 1);
+    CHECK(svc.note_cards(id)[0]["data"]["source"]["url"] == "/uploads/a%20b.pdf#page=5&selection=3,0,4,10&color=green");
+    r = notes.change(with(5, "3,0,4,10", {{"color", "blue"}, {"comment", "neu"}}));
+    CHECK(r["items"][1]["color"] == "blue" && r["items"][1]["comment"] == "neu" && r["items"][1]["cards"] == 1);
+    r = notes.change(with(5, "3,0,4,10", {{"color", "blue"}, {"comment", ""}}));
+    CHECK(r["items"][1]["comment"] == "" && r["items"][1]["cards"] == 1 && r["items"][0]["comment"] != "");
+    const int64_t card = svc.note_cards(id)[0]["id"];
+    r = notes.remove(mark(5, "3,0,4,10", ""));
+    CHECK(r["items"].size() == 1 && svc.note_cards(id).size() == 1 && svc.note_cards(id)[0]["id"] == card);
+    CHECK(svc.note_cards(id)[0]["data"].contains("source"));
+    CHECK(status_of([&] { notes.remove(mark(5, "3,0,4,10", "")); }) == 404);
+
+    // into another note
+    notes.insert(with(3, "1,0,1,5", {{"note_id", lecture}}));
+    notes.insert(with(3, "1,0,1,5", {{"note_id", lecture}, {"cards", "Ein {{Wort}}"}}));
+    const std::string md = svc.note_markdown(lecture);
+    CHECK(md.find("> Text") != std::string::npos && md.find("Quelle: [Skript, Seite 3](attachments/a%20b.pdf#page=3&selection=1,0,1,5&color=green)") != std::string::npos);
+    CHECK(svc.note_cards(lecture)[0]["data"]["source"]["label"] == "Skript, Seite 3");
+    CHECK(notes.list("a b.pdf")["items"].size() == 1);
+
+    for (const json& bad : {with(0, "1,0,1,5", {}), with(3, "1,0,1", {}), with(3, "1,0,1,5&x=1", {}), with(3, "", {}), with(3, "1,0,1,5", {{"text", 5}}), with(3, "1,0,1,5", {{"text", " "}}), json(5)})
+      CHECK(status_of([&] { notes.add({{"pdf", "a b.pdf"}, {"items", {bad}}}); }) == 400);
+    CHECK(status_of([&] { notes.add({{"pdf", "../secret.pdf"}, {"items", {first}}}); }) == 404 && status_of([&] { notes.list("nope.pdf"); }) == 404);
+    CHECK(status_of([&] { notes.insert(with(3, "1,0,1,5", {{"note_id", lecture}, {"cards", "nur Text"}})); }) == 400);
+    CHECK(status_of([&] { notes.insert(with(3, "1,0,1,5", {{"note_id", 9999}})); }) == 404);
+
+    // scans: what is waiting, what is refused, and where recognised text goes
+    Scans scans(store, (dir / "t.ocr.db").string(), dir / "vault" / "attachments", dir / "no-model");
+    PassageIndex index(store, semantic, (dir / "t.sources.db").string(), dir / "vault" / "attachments", [](const std::string& src) { return src == "/uploads/p.png" ? std::string("Tafelbild Osmose") : std::string(); });
+    Ask ask(store, index, semantic, (dir / "t.chats.db").string(), &scans);
+    std::string version;
+    const json known = ask.sources()["pdfs"];
+    for (const auto& p : known)
+      if (p["name"] == "scan.pdf") version = p["version"];
+    CHECK(!scans.knows("scan.pdf"));
+    ask.set_pdf_text({{"name", "scan.pdf"}, {"version", version}, {"pages", {"", "Eine Seite mit richtigem Text darauf.", "7"}}});
+    CHECK(scans.knows("scan.pdf"));
+    auto waiting = [&] { return scans.pending(); };
+    CHECK(waiting().size() == 2 && waiting()[0]["pages"] == json({1, 3}) && waiting()[1]["kind"] == "image");
+    CHECK(scans.page("scan.pdf", 1)["state"] == "none");
+    CHECK(scans.skip("scan.pdf", 3)["state"] == "empty" && scans.skip("p.png", 0)["state"] == "empty");
+    CHECK(waiting().size() == 1 && waiting()[0]["pages"] == json::array({1}));
+    fs::rename(dir / "vault" / "attachments" / "scan.pdf", dir / "vault" / "attachments" / "moved.pdf");
+    CHECK(waiting().empty() && scans.page("moved.pdf", 3)["state"] == "empty");  // found again by its content
+    fs::rename(dir / "vault" / "attachments" / "moved.pdf", dir / "vault" / "attachments" / "scan.pdf");
+    const auto go_on = [] { return false; };
+    CHECK(status_of([&] { scans.read("scan.pdf", 1, "1234", 2, 2, go_on); }) == 409);  // not installed
+    CHECK(status_of([&] { scans.read("scan.pdf", 1, "123", 2, 2, go_on); }) == 400 && status_of([&] { scans.read("scan.pdf", 1, "", 100000, 0, go_on); }) == 400);
+    CHECK(status_of([&] { scans.read("scan.pdf", 0, "1234", 2, 2, go_on); }) == 400 && status_of([&] { scans.read("p.png", 1, "1234", 2, 2, go_on); }) == 400);
+    for (const char* f : {"../secret.pdf", "nope.pdf", "", ".", "t.db"}) CHECK(status_of([&] { scans.page(f, 1); }) == 404);
+    CHECK(index.set_page_text("scan.pdf", 1, "Photosynthese findet in den Chloroplasten statt.") && !index.set_page_text("scan.pdf", 9, "Photosynthese findet in den Chloroplasten statt."));
+    auto hit = ask.search({{"question", "Photosynthese"}})["passages"];
+    CHECK(hit.size() == 1 && hit[0]["page"] == 1);
+    for (const auto& p : ask.sources()["pdfs"])
+      if (p["name"] == "scan.pdf") CHECK(p["empty_pages"] == 1 && p["status"] == "ok");
+    for (int i = 0; i < 100 && index.pending().notes; i++) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    hit = ask.search({{"question", "Osmose"}})["passages"];
+    CHECK(hit.size() == 1 && hit[0]["note_id"] == lecture && hit[0]["anchor"] == "/uploads/p.png");
+  }
+  fs::remove_all(dir);
+}
+
 int main() {
+  test_pdf();
   test_headers();
   test_hostile_input();
   test_templates();

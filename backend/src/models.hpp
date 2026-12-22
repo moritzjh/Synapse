@@ -9,6 +9,11 @@
 #include <thread>
 #include <vector>
 
+// Loads a file into `to` and compares it with its SHA-256 digest. `done` counts the bytes. Returns "" or
+// what went wrong: "not-writable" | "cancelled" | "checksum" | "download: …".
+std::string download_file(const std::string& url, const std::filesystem::path& to, const std::string& sha256, std::atomic<uint64_t>& done,
+                          std::atomic<bool>& cancel);
+
 // Embedding models for "similar notes": the one shipped with the app ("builtin") and
 // optional, larger ones that are downloaded on request into <config>/models/<id>.
 //

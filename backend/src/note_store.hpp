@@ -157,6 +157,9 @@ class NoteStore {
   // Keeps the text for the trash. `trash` is where the file went, `batch` the folder deleted with it.
   bool remove(int64_t id, const std::string& trash = "", const std::string& batch = "");
 
+  // Notes whose stored content contains this text, for finding out where a file is used.
+  std::vector<int64_t> containing(const std::string& text);
+
   // --- history and trash, see history.hpp ---
   std::vector<Version> versions(int64_t id);
   std::optional<std::pair<Version, std::string>> version(int64_t id, int64_t version);  // with its content

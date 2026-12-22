@@ -63,6 +63,41 @@ int on_progress(void* user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
 
 }  // namespace
 
+std::string download_file(const std::string& url, const fs::path& to, const std::string& sha256, std::atomic<uint64_t>& done, std::atomic<bool>& cancel) {
+  std::ofstream out(to, std::ios::binary);
+  if (!out) return "not-writable";
+  Sha256 hash;
+  Sink sink{&out, &hash, &done, &cancel};
+  CURL* curl = curl_easy_init();
+  if (!curl) return "download";
+  char err[CURL_ERROR_SIZE] = {0};
+  curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+  curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);  // Hugging Face redirects to its CDN
+  curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
+  curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
+  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, on_write);
+  curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
+  curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+  curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, on_progress);
+  curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &sink);
+  curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, err);
+  curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+  curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 20L);
+  curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);  // give up if nothing arrives for a minute
+  curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
+  curl_easy_setopt(curl, CURLOPT_USERAGENT, "Synapse");
+#ifdef CURLSSLOPT_NATIVE_CA
+  curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NATIVE_CA));  // Windows certificate store
+#endif
+  CURLcode rc = curl_easy_perform(curl);
+  curl_easy_cleanup(curl);
+  out.close();
+  if (cancel) return "cancelled";
+  if (rc != CURLE_OK) return std::string("download: ") + (err[0] ? err : curl_easy_strerror(rc));
+  if (!out) return "not-writable";
+  return hash.hex() == sha256 ? "" : "checksum";
+}
+
 ModelManager::ModelManager(fs::path dir, std::string builtin_dir) : dir_(std::move(dir)), builtin_dir_(std::move(builtin_dir)) {
   // leftovers of an interrupted download
   std::error_code ec;
@@ -121,44 +156,7 @@ void ModelManager::run(Model m) {
 
   for (const auto& f : m.files) {
     if (!error.empty()) break;
-    std::ofstream out(part / f.target, std::ios::binary);
-    if (!out) {
-      error = "not-writable";
-      break;
-    }
-    Sha256 hash;
-    Sink sink{&out, &hash, &job_done_, &cancel_};
-    std::string url = "https://huggingface.co/" + m.repo + "/resolve/" + m.revision + "/" + f.path;
-    CURL* curl = curl_easy_init();
-    if (!curl) {
-      error = "download";
-      break;
-    }
-    char err[CURL_ERROR_SIZE] = {0};
-    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
-    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);  // Hugging Face redirects to its CDN
-    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
-    curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, on_write);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
-    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, on_progress);
-    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &sink);
-    curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, err);
-    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 20L);
-    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);  // give up if nothing arrives for a minute
-    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "Synapse");
-#ifdef CURLSSLOPT_NATIVE_CA
-    curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NATIVE_CA));  // Windows certificate store
-#endif
-    CURLcode rc = curl_easy_perform(curl);
-    curl_easy_cleanup(curl);
-    out.close();
-    if (cancel_) error = "cancelled";
-    else if (rc != CURLE_OK) error = std::string("download: ") + (err[0] ? err : curl_easy_strerror(rc));
-    else if (hash.hex() != f.sha256) error = "checksum";
+    error = download_file("https://huggingface.co/" + m.repo + "/resolve/" + m.revision + "/" + f.path, part / f.target, f.sha256, job_done_, cancel_);
   }
 
   if (error.empty()) {

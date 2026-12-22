@@ -24,7 +24,7 @@ struct CardDraft {
   std::string key;   // stable identity within a note (kind + front)
   std::string kind;  // basic | reverse | list | cloze | occlusion
   std::string front;
-  nlohmann::json data;  // kind-specific payload shown on the back
+  nlohmann::json data;  // kind-specific payload shown on the back; "source": {url, label} if it comes from a PDF
 };
 
 std::vector<CardDraft> extract_cards(const nlohmann::json& doc);
