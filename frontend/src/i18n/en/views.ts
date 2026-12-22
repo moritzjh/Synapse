@@ -156,6 +156,12 @@ export default {
   'Einblenden': 'Show',
   'Ausblenden': 'Hide',
   '{n} / {total} Notizen': '{n} / {total} notes',
+  'Zurück zur Übersicht': 'Back to the overview',
+  'Jeder Kreis ist ein Thema. Ein Klick zeigt die Notizen darin.': 'Each circle is a topic. Click it to see its notes.',
+  'Jeder Kreis ist ein Ordner. Ein Klick zeigt die Notizen darin.': 'Each circle is a folder. Click it to see its notes.',
+  'Zu sehen sind die {n} Notizen mit den meisten Verbindungen, {left} weitere nicht.': 'Showing the {n} notes with the most connections, {left} more are hidden.',
+  'Zu sehen sind die größten Themen, {left} weitere Notizen nicht. Ein Klick zeigt die Notizen darin.': 'Showing the largest topics, {left} more notes are hidden. Click one to see its notes.',
+  'Zu sehen sind die größten Ordner, {left} weitere Notizen nicht. Ein Klick zeigt die Notizen darin.': 'Showing the largest folders, {left} more notes are hidden. Click one to see its notes.',
   'Klick öffnet · Rechtsklick zeigt die Umgebung · Ziehen pinnt': 'Click opens · Right-click shows neighborhood · Drag pins',
 
   // Graph panel

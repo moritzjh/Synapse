@@ -7,6 +7,7 @@ import GraphPanel from './graph/GraphPanel'
 import { useMedia } from '../useMedia'
 import { locale, t } from '../i18n'
 import { topics } from './graph/topics'
+import { MANY, overview, strongest } from './graph/overview'
 import { hull, loadSettings, matchesGroup, mix, palette, saveSettings, withAlpha, type Palette, type Settings, type Status } from './graph/settings'
 
 interface GNode {
@@ -18,6 +19,8 @@ interface GNode {
   degree: number
   status: Status
   cards: number
+  /** A folder or topic of the overview: what is inside. */
+  bubble?: { key: string; notes: number[] }
   x?: number
   y?: number
   vx?: number
@@ -29,6 +32,8 @@ interface GLink {
   target: number | GNode
   kind: 'link' | 'semantic' | 'child'
   weight: number
+  /** Between two folders of the overview: how many connections this line stands for. */
+  count?: number
 }
 
 // Group names are identifiers (stored in settings.hiddenGroups) – translate only for display.
@@ -51,8 +56,20 @@ const STATUS_LABEL: Record<Status, string> = {
   none: t('Keine Karten'),
 }
 
+/** What is known of all these notes together. */
+function together(rows: (NoteMastery | undefined)[]): Pick<NoteMastery, 'cards' | 'new' | 'retention'> {
+  const sum = { cards: 0, new: 0, retention: 0 }
+  for (const m of rows) {
+    if (!m) continue
+    sum.cards += m.cards
+    sum.new += m.new
+    sum.retention += m.retention * (m.cards - m.new)
+  }
+  return { ...sum, retention: sum.retention / Math.max(1, sum.cards - sum.new) }
+}
+
 /** Mean recall probability of a note's studied cards → a status. */
-function statusOf(m: NoteMastery | undefined): Status {
+function statusOf(m: Pick<NoteMastery, 'cards' | 'new' | 'retention'> | undefined): Status {
   if (!m || !m.cards) return 'none'
   if (m.new === m.cards) return 'new'
   return m.retention >= 0.9 ? 'strong' : m.retention >= 0.75 ? 'fading' : 'weak'
@@ -99,6 +116,12 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
     return nodes.filter((n) => !n.path.includes('/')).length > nodes.length / 2 ? 'topics' : 'folders'
   }, [settings.view, raw])
   const byMastery = view === 'mastery'
+  const [inside, setInside] = useState('') // the folder or topic of the overview that is open
+  const [insideOf, setInsideOf] = useState(view)
+  if (insideOf !== view) {
+    setInsideOf(view)
+    setInside('')
+  }
 
   useEffect(() => {
     api.graph().then(setRaw).catch(() => setRaw({ nodes: [], edges: [] }))
@@ -200,7 +223,7 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
   )
 
   const data = useMemo(() => {
-    if (!raw) return { nodes: [] as GNode[], links: [] as GLink[] }
+    if (!raw) return { nodes: [] as GNode[], links: [] as GLink[], left: 0 }
     const s = settings
     const hidden = new Set(s.hiddenGroups)
     const shownByTime = reveal !== null ? new Set(order.slice(0, reveal)) : null
@@ -228,8 +251,11 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
     if (focus !== undefined && ids.has(focus)) {
       const adj = new Map<number, number[]>()
       for (const l of links) {
-        adj.set(l.source, [...(adj.get(l.source) ?? []), l.target])
-        adj.set(l.target, [...(adj.get(l.target) ?? []), l.source])
+        for (const [a, b] of [[l.source, l.target], [l.target, l.source]]) {
+          const list = adj.get(a)
+          if (list) list.push(b)
+          else adj.set(a, [b])
+        }
       }
       const keep = new Set([focus])
       let frontier = [focus]
@@ -249,10 +275,39 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
     }
     if (!s.orphans) nodes = nodes.filter((n) => degree.has(n.id) || n.id === focus)
 
+    const shown = overview(nodes, focus !== undefined ? 'none' : view === 'topics' ? 'group' : 'folder', inside, degree)
+    const bubbles = shown.bubbles.map((b, i): GNode => {
+      const m = together(b.notes.map((n) => mastery.get(n.id)))
+      return { id: -1 - i, title: groupLabel(b.name), path: b.key, group: b.key, color: b.notes[0].color, degree: 0, status: statusOf(m), cards: m.cards, bubble: { key: b.key, notes: b.notes.map((n) => n.id) } }
+    })
+    if (shown.bubbles.length || shown.left || (inside && focus === undefined)) {
+      const place = new Map<number, number>(shown.single.map((n) => [n.id, n.id]))
+      for (const b of bubbles) for (const id of b.bubble!.notes) place.set(id, b.id)
+      const lines = new Map<string, (typeof links)[number] & { count: number }>()
+      degree.clear()
+      for (const l of links) {
+        const a = place.get(l.source), b = place.get(l.target)
+        if (a === undefined || b === undefined || a === b) continue
+        const key = a < b ? `${a} ${b}` : `${b} ${a}`
+        const known = lines.get(key)
+        if (known) known.count++
+        else {
+          lines.set(key, { ...l, source: a, target: b, kind: a < 0 || b < 0 ? 'link' : l.kind, count: 1 })
+          degree.set(a, (degree.get(a) ?? 0) + 1)
+          degree.set(b, (degree.get(b) ?? 0) + 1)
+        }
+      }
+      nodes = shown.single
+      links = bubbles.length ? strongest([...lines.values()]) : [...lines.values()]
+      for (const b of bubbles) b.degree = degree.get(b.id) ?? 0
+    }
+
     // keep positions of nodes that already exist (time-lapse adds nodes without reshuffling)
-    const prev = new Map(prevNodes.current.map((n) => [n.id, n]))
+    const prev = new Map(prevNodes.current.map((n) => [n.bubble?.key ?? n.id, n]))
+    for (const b of bubbles) Object.assign(b, { x: prev.get(b.path)?.x, y: prev.get(b.path)?.y })
     return {
-      nodes: nodes.map((n): GNode => {
+      left: shown.left,
+      nodes: [...bubbles, ...nodes.map((n): GNode => {
         const p = prev.get(n.id)
         const m = mastery.get(n.id)
         return {
@@ -267,12 +322,14 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
           x: p?.x,
           y: p?.y,
         }
-      }),
+      })],
       links: links.map((l) => ({ ...l })),
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [raw, mastery, settings.hiddenGroups, settings.subpages, settings.links, settings.semantic, settings.minSimilarity, settings.orphans, settings.depth, focus, classify, reveal, order])
+  }, [raw, mastery, settings.hiddenGroups, settings.subpages, settings.links, settings.semantic, settings.minSimilarity, settings.orphans, settings.depth, focus, classify, reveal, order, inside, view])
   prevNodes.current = data.nodes
+  const overviewOpen = data.nodes.some((n) => n.bubble)
+  const crowded = overviewOpen || data.left > 0
 
   const neighbors = useMemo(() => {
     const m = new Map<number, Set<number>>()
@@ -288,14 +345,16 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return q ? new Set(data.nodes.filter((n) => n.title.toLowerCase().includes(q)).map((n) => n.id)) : null
-  }, [query, data])
+    if (!q) return null
+    const found = new Set((raw?.nodes ?? []).filter((n) => n.title.toLowerCase().includes(q)).map((n) => n.id))
+    return new Set(data.nodes.filter((n) => (n.bubble ? n.title.toLowerCase().includes(q) || n.bubble.notes.some((id) => found.has(id)) : found.has(n.id) || n.title.toLowerCase().includes(q))).map((n) => n.id))
+  }, [query, data, raw])
 
   const lit = useMemo(() => (hover !== null ? new Set([hover, ...(neighbors.get(hover) ?? [])]) : matches), [hover, neighbors, matches])
 
   // Folder view: size = how connected a note is. Knowledge view: size = how many cards it holds.
   const radius = (n: GNode) =>
-    Math.min(13, byMastery ? (n.cards ? 3.2 + Math.sqrt(n.cards) * 1.25 : 2.4) : 2.8 + Math.sqrt(n.degree) * 1.5) * settings.nodeSize
+    n.bubble ? Math.min(60, 9 + Math.sqrt(n.bubble.notes.length) * 1.3) : Math.min(13, byMastery ? (n.cards ? 3.2 + Math.sqrt(n.cards) * 1.25 : 2.4) : 2.8 + Math.sqrt(n.degree) * 1.5) * settings.nodeSize
 
   // ---- forces -----------------------------------------------------------------------------
 
@@ -304,12 +363,14 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
     if (!g) return
     const charge = g.d3Force('charge') as unknown as { strength: (v: (n: GNode) => number) => void; distanceMax: (v: number) => void } | undefined
     // unconnected notes push less, so they settle around the rest instead of drifting off
-    charge?.strength((n) => -settings.repel * (n.degree ? 1 : 0.45))
+    charge?.strength((n) => -settings.repel * (n.bubble ? 3 : n.degree ? 1 : 0.45))
     charge?.distanceMax(300)
-    const link = g.d3Force('link') as unknown as { distance: (v: number) => void; strength: (v: number) => void } | undefined
-    link?.distance(settings.distance)
-    link?.strength(settings.linkForce)
-    g.d3Force('collide', forceCollide<GNode>((n) => radius(n) + 7) as never)
+    const link = g.d3Force('link') as unknown as { distance: (v: (l: GLink) => number) => void; strength: (v: number) => void } | undefined
+    const size = (v: number | GNode) => (typeof v === 'object' && v.bubble ? radius(v) : 0)
+    link?.distance((l) => settings.distance + size(l.source) + size(l.target))
+    // in the overview nearly everything is connected: as strong as usual, all circles would be pulled onto one spot
+    link?.strength(overviewOpen ? settings.linkForce / 10 : settings.linkForce)
+    g.d3Force('collide', forceCollide<GNode>((n) => radius(n) + (n.bubble ? 16 : 7)) as never)
     // drawn to the middle more strongly along the short side, so the graph takes the shape of the window
     const shape = Math.min(1.6, Math.max(0.6, box.current ? box.current.clientHeight / Math.max(1, box.current.clientWidth) : 1))
     const pull = (n: GNode) => (n.degree ? 1 : 2) // nothing else holds an unconnected note
@@ -373,7 +434,7 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
   // another grouping is another layout: show all of it again
   useEffect(() => {
     fitted.current = false
-  }, [view])
+  }, [view, inside])
 
   // ---- time-lapse (Obsidian's "Animate") -------------------------------------------------------
 
@@ -416,7 +477,9 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
     for (const n of data.nodes) {
       if (n.x === undefined || n.y === undefined) continue
       if (!hasRegion(n.group)) continue
-      groups.set(n.group, [...(groups.get(n.group) ?? []), n])
+      const own = groups.get(n.group)
+      if (own) own.push(n)
+      else groups.set(n.group, [n])
     }
     const dim = lit !== null
     const pad = REGION_PAD
@@ -476,21 +539,38 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
     ctx.lineJoin = 'round'
     const threshold = 0.3 + settings.textFade * 2
     const zoomFade = Math.max(0, Math.min(1, (scale - threshold) / 0.5))
-    const placed: [number, number, number, number][] = []
-    for (const n of data.nodes) {
+    // What is taken, sorted into squares, so that a label only looks at what is near.
+    const cell = 60 / Math.min(1, scale)
+    const squares = new Map<string, [number, number, number, number, number][]>()
+    const near = function* (x: number, y: number, w: number, h: number) {
+      for (let i = Math.floor(x / cell); i <= Math.floor((x + w) / cell); i++) for (let j = Math.floor(y / cell); j <= Math.floor((y + h) / cell); j++) yield `${i} ${j}`
+    }
+    const place = (x: number, y: number, w: number, h: number, id = 0) => {
+      for (const key of near(x, y, w, h)) {
+        const list = squares.get(key)
+        if (list) list.push([x, y, w, h, id])
+        else squares.set(key, [[x, y, w, h, id]])
+      }
+    }
+    const { x: left, y: top } = fg.current?.screen2GraphCoords(0, 0) ?? { x: -Infinity, y: -Infinity }
+    const { x: right, y: bottom } = fg.current?.screen2GraphCoords(size.w, size.h) ?? { x: Infinity, y: Infinity }
+    const visible = data.nodes.filter((n) => n.x !== undefined && n.y !== undefined && n.x > left - 80 && n.x < right + 80 && n.y > top - 80 && n.y < bottom + 80)
+    for (const n of visible) {
       if (n.x === undefined || n.y === undefined) continue
       const r = radius(n) + 1.5 / scale
-      placed.push([n.x - r, n.y - r, 2 * r, 2 * r])
+      place(n.x - r, n.y - r, 2 * r, 2 * r, n.id)
     }
-    if (settings.regions) placed.push(...captions.current)
-    const hits = (x: number, y: number, w: number, h: number, own: number) =>
-      placed.some(([px, py, pw, ph], i) => i !== own && x < px + pw && x + w > px && y < py + ph && y + h > py)
-    const priority = (n: GNode) => (n.id === hover ? 1e6 : 0) + (n.id === focus ? 1e5 : 0) + (lit?.has(n.id) ? 1e4 : 0) + (byMastery ? n.cards : n.degree)
-    const index = new Map(data.nodes.map((n, i) => [n.id, i]))
-    for (const n of [...data.nodes].sort((a, b) => priority(b) - priority(a))) {
+    if (settings.regions) for (const c of captions.current) place(...c)
+    const hits = (x: number, y: number, w: number, h: number, own: number) => {
+      for (const key of near(x, y, w, h))
+        if (squares.get(key)?.some(([px, py, pw, ph, id]) => id !== own && x < px + pw && x + w > px && y < py + ph && y + h > py)) return true
+      return false
+    }
+    const priority = (n: GNode) => (n.id === hover ? 1e6 : 0) + (n.id === focus ? 1e5 : 0) + (lit?.has(n.id) ? 1e4 : 0) + (n.bubble ? 1000 + n.bubble.notes.length : byMastery ? n.cards : n.degree)
+    for (const n of visible.sort((a, b) => priority(b) - priority(a))) {
       if (n.x === undefined || n.y === undefined) continue
       const important = n.id === hover || n.id === focus || (lit?.has(n.id) ?? false)
-      const hub = byMastery ? n.cards >= 6 : n.degree >= 5
+      const hub = n.bubble ? true : byMastery ? n.cards >= 6 : n.degree >= 5
       let a = 1
       if (settings.labels === 'hover') a = important ? 1 : 0
       else if (settings.labels === 'auto') a = important ? 1 : Math.max(zoomFade && 0.65 + zoomFade * 0.35, hub ? 0.92 : n.degree >= 3 ? zoomFade * 0.5 + 0.4 : 0)
@@ -504,17 +584,16 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
       const h = fs * 1.25
       const r = radius(n)
       const gap = (n.id === hover || n.id === focus ? 9 : 5) / scale
-      const own = index.get(n.id)!
-      const spots: [number, number, CanvasTextAlign][] = [
+      const spots: [number, number, CanvasTextAlign][] = n.bubble ? [[n.x, n.y + r + gap + h / 2, 'center'], [n.x, n.y - r - gap - h / 2, 'center']] : [
         [n.x + r + gap, n.y, 'left'],
         [n.x - r - gap, n.y, 'right'],
         [n.x, n.y + r + gap + h / 2, 'center'],
         [n.x, n.y - r - gap - h / 2, 'center'],
       ]
-      const spot = spots.find(([x, y, align]) => !hits(align === 'left' ? x : align === 'right' ? x - w : x - w / 2, y - h / 2, w, h, own)) ?? (important ? spots[0] : null)
+      const spot = spots.find(([x, y, align]) => !hits(align === 'left' ? x : align === 'right' ? x - w : x - w / 2, y - h / 2, w, h, n.id)) ?? (important ? spots[0] : null)
       if (!spot) continue
       const [x, y, align] = spot
-      placed.push([align === 'left' ? x : align === 'right' ? x - w : x - w / 2, y - h / 2, w, h])
+      place(align === 'left' ? x : align === 'right' ? x - w : x - w / 2, y - h / 2, w, h)
       ctx.textAlign = align
       ctx.globalAlpha = a
       ctx.lineWidth = 3.5 / scale
@@ -557,6 +636,11 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
     const rank = (g: string) => (hasRegion(g) ? names.indexOf(g) : 1e6)
     return [...seen.entries()].sort((a, b) => rank(a[0]) - rank(b[0]))
   }, [raw, classify, view, topicOf, folders])
+  // The circles of an overview carry their names. Otherwise the first ones, and always those that are switched off.
+  const chips = useMemo(() => {
+    const off = (name: string) => settings.hiddenGroups.includes(name)
+    return legend.filter(([name], i) => off(name) || (!crowded && !inside && i < 14))
+  }, [legend, crowded, inside, settings.hiddenGroups])
   const statusCounts = useMemo(() => {
     const c = new Map<Status, number>()
     for (const n of data.nodes) c.set(n.status, (c.get(n.status) ?? 0) + 1)
@@ -621,9 +705,15 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
             <button className="icon-btn" title={t('Ganzen Graph zeigen')} onClick={() => onFocus(undefined)}><Icon name="x" /></button>
           </span>
         )}
+        {!focusTitle && inside && (
+          <span className="graph-focus">
+            <Icon name="folder" /> {groupLabel(inside).split('/').join(' › ')}
+            <button className="icon-btn" title={t('Zurück zur Übersicht')} onClick={() => setInside('')}><Icon name="x" /></button>
+          </span>
+        )}
         <span className="spacer" />
         <span className="graph-actions">
-          <button className="icon-btn" title={t('Zeitraffer: Notizen in der Reihenfolge ihrer Entstehung')} onClick={animate} disabled={reveal !== null}>
+          <button className="icon-btn" title={t('Zeitraffer: Notizen in der Reihenfolge ihrer Entstehung')} onClick={animate} disabled={reveal !== null || crowded || order.length > MANY}>
             <Icon name="play" />
           </button>
           <button className="icon-btn" title={t('Alles zeigen')} onClick={() => fit(500)}>
@@ -646,9 +736,9 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
           ))}
         </div>
       ) : (
-        legend.length > 1 && (
+        legend.length > 1 && chips.length > 0 && (
           <div className="graph-legend">
-            {legend.map(([name, color]) => {
+            {chips.map(([name, color]) => {
               const off = settings.hiddenGroups.includes(name)
               return (
                 <button
@@ -687,6 +777,28 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
           const isHover = n.id === hover
           const marked = isHover || n.id === focus || (matches?.has(n.id) && hover === null)
           const r = radius(n) * (isHover ? 1.15 : 1)
+          if (n.bubble) {
+            const color = nodeColor(n)
+            ctx.globalAlpha = e
+            ctx.beginPath()
+            ctx.arc(n.x!, n.y!, r, 0, Math.PI * 2)
+            ctx.fillStyle = mix(pal.bg, color, isHover ? 0.32 : 0.2)
+            ctx.fill()
+            ctx.lineWidth = (marked ? 2.5 : 1.5) / scale
+            ctx.strokeStyle = color
+            ctx.stroke()
+            const count = n.bubble.notes.length.toLocaleString(locale)
+            const fs = Math.min(13 / scale, (r * 1.7) / Math.max(2, count.length * 0.62))
+            if (fs * scale >= 7) {
+              ctx.font = `600 ${fs}px ${FONT}`
+              ctx.textAlign = 'center'
+              ctx.textBaseline = 'middle'
+              ctx.fillStyle = pal.text
+              ctx.fillText(count, n.x!, n.y!)
+            }
+            ctx.globalAlpha = 1
+            return
+          }
           const hollow = byMastery && (n.status === 'new' || n.status === 'none')
           ctx.globalAlpha = e
           ctx.beginPath()
@@ -733,7 +845,7 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
           const strength = Math.min(1, Math.max(0, (l.weight - 0.5) / 0.25))
           return tinted ? withAlpha(s.color, 0.2 + strength * 0.25) : withAlpha(pal.label, 0.16 + strength * 0.2)
         }}
-        linkWidth={(l) => settings.linkWidth * (hover !== null && linkTouches(l, hover) ? 1.4 : l.kind === 'semantic' ? 0.6 + 2.4 * Math.max(0, l.weight - 0.5) : 1.1)}
+        linkWidth={(l) => (l.count ? 0.6 + Math.log2(l.count) * 0.35 : 1) * settings.linkWidth * (hover !== null && linkTouches(l, hover) ? 1.4 : l.kind === 'semantic' ? 0.6 + 2.4 * Math.max(0, l.weight - 0.5) : 1.1)}
         linkCanvasObjectMode={() => 'after'}
         linkCanvasObject={drawSimilarity}
         linkDirectionalArrowLength={(l) => (settings.arrows && l.kind === 'link' ? 3.5 * settings.linkWidth : 0)}
@@ -743,8 +855,8 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
           setHover(n ? n.id : null)
           setTip(n && fg.current ? fg.current.graph2ScreenCoords(n.x!, n.y!) : null)
         }}
-        onNodeClick={(n, e) => (e.shiftKey || e.altKey ? onFocus(n.id) : onOpen(n.id))}
-        onNodeRightClick={(n) => onFocus(n.id)}
+        onNodeClick={(n, e) => (n.bubble ? (setHover(null), setTip(null), setInside(n.bubble.key)) : e.shiftKey || e.altKey ? onFocus(n.id) : onOpen(n.id))}
+        onNodeRightClick={(n) => (n.bubble ? setInside(n.bubble.key) : onFocus(n.id))}
         onNodeDragEnd={(n) => {
           // pin dragged notes where they were dropped, like Obsidian
           ;(n as GNode & { fx?: number; fy?: number }).fx = n.x
@@ -757,8 +869,9 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
       {hovered && tip && (
         <div className="graph-tip" style={{ left: Math.min(Math.max(tip.x - 20, 12), size.w - 250), top: tip.y + 26 > size.h - 96 ? tip.y - 96 : tip.y + 26 }}>
           <b>{hovered.title}</b>
-          <span className="graph-tip-path">{hovered.path.split('/').slice(0, -1).join(' › ') || t('Notizen')}</span>
-          {hoveredMastery ? (
+          {hovered.bubble && <span className="graph-tip-row">{t('{n} Notizen', { n: hovered.bubble.notes.length.toLocaleString(locale) })}{hovered.cards > 0 && ` · ${t('{n} Karten', { n: hovered.cards.toLocaleString(locale) })}`}</span>}
+          {!hovered.bubble && <span className="graph-tip-path">{hovered.path.split('/').slice(0, -1).join(' › ') || t('Notizen')}</span>}
+          {hovered.bubble ? null : hoveredMastery ? (
             <span className="graph-tip-row">
               <i className={`status-dot status-${hovered.status}`} />
               {STATUS_LABEL[hovered.status]}
@@ -825,7 +938,14 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
           <Icon name="cards" /> {t('Schwächste Notiz lernen')}
         </button>
       ) : (
-        <div className="graph-hint">{t('Klick öffnet · Rechtsklick zeigt die Umgebung · Ziehen pinnt')}</div>
+        <div className="graph-hint">
+          {overviewOpen && data.left
+            ? view === 'topics' ? t('Zu sehen sind die größten Themen, {left} weitere Notizen nicht. Ein Klick zeigt die Notizen darin.', { left: data.left.toLocaleString(locale) }) : t('Zu sehen sind die größten Ordner, {left} weitere Notizen nicht. Ein Klick zeigt die Notizen darin.', { left: data.left.toLocaleString(locale) })
+            : overviewOpen
+            ? view === 'topics' ? t('Jeder Kreis ist ein Thema. Ein Klick zeigt die Notizen darin.') : t('Jeder Kreis ist ein Ordner. Ein Klick zeigt die Notizen darin.')
+            : data.left ? t('Zu sehen sind die {n} Notizen mit den meisten Verbindungen, {left} weitere nicht.', { n: data.nodes.length.toLocaleString(locale), left: data.left.toLocaleString(locale) })
+            : t('Klick öffnet · Rechtsklick zeigt die Umgebung · Ziehen pinnt')}
+        </div>
       )}
     </div>
   )
