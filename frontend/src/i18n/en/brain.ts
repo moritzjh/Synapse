@@ -142,7 +142,6 @@ export default {
   'Ordner „{folder}“': 'Folder “{folder}”',
   'Wird vorbereitet …': 'Preparing …',
   'Anfragen: {used} von höchstens {limit}. Du kannst inzwischen etwas anderes machen.': 'Requests: {used} of {limit} at most. You can do something else in the meantime.',
-  'Anhalten': 'Stop',
   'Angehalten': 'Stopped',
   'Noch zu lesen: {n}': 'Still to read: {n}',
   'Noch zu schreiben: {n}': 'Still to write: {n}',
