@@ -31,7 +31,7 @@ export default function HighlightSheet({ highlight, onChange, onCard, onNote, on
   useEffect(() => () => save.current(), [])
 
   return (
-    <div className="pdf-sheet" role="group" aria-label={t('Markierung')}>
+    <div className="pdf-sheet" role="group" aria-label={t('Diese Markierung')}>
       <div className="pdf-sheet-top">
         {COLORS.map((c) => (
           <button key={c} className={`pdf-color ${c}`} aria-pressed={highlight.color === c} aria-label={colorName(c)} title={colorName(c)} onClick={() => void onChange({ color: c })} />

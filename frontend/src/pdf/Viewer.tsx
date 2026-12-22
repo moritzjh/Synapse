@@ -467,7 +467,7 @@ export default function Viewer({ target, notes, onOpenNote, onSettings, onChange
   const title = (named || target.title).replace(/\.pdf$/i, '')
   const toolbar = picked && !dialog && (
     <div
-      className="pdf-tools" role="toolbar" aria-label={t('Auswahl')}
+      className="pdf-tools" role="toolbar" aria-label={t('Ausgewählter Text')}
       style={phone ? undefined : { left: Math.min(Math.max(picked.x, 230), window.innerWidth - 230), top: Math.min(Math.max(picked.y - 52, 76), window.innerHeight - 80) }}
       onPointerDown={(e) => e.preventDefault()} // keeps the selection
       onMouseDown={(e) => e.preventDefault()}
@@ -519,7 +519,7 @@ export default function Viewer({ target, notes, onOpenNote, onSettings, onChange
           {offered.length > 0 && (
             <div className="pdf-notice">
               <span>{offered.length === 1 ? t('In diesem PDF steckt 1 Markierung aus einem anderen Programm.') : t('In diesem PDF stecken {n} Markierungen aus einem anderen Programm.', { n: offered.length })}</span>
-              <button className="btn" onClick={() => void takeOver()}>{t('Übernehmen')}</button>
+              <button className="btn" onClick={() => void takeOver()}>{t('Markierungen übernehmen')}</button>
               <button className="icon-btn" aria-label={t('Nicht mehr fragen')} title={t('Nicht mehr fragen')} onClick={() => (dismiss(pdf), setForeign([]))}><Icon name="x" /></button>
             </div>
           )}

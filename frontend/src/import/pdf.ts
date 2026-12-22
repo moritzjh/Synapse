@@ -2,7 +2,7 @@
  * PDF → Markdown with pdf.js: text lines are grouped by position, larger
  * fonts become headings, bullets become lists, hyphenation at line ends is
  * undone and repeated headers/footers and page numbers are dropped.
- * Scanned PDFs without a text layer cannot be read (no OCR).
+ * Scanned PDFs have no text to import; for them there is the text recognition (ocr/).
  */
 import * as pdfjs from 'pdfjs-dist'
 import type { PDFPageProxy } from 'pdfjs-dist'
@@ -79,7 +79,7 @@ export async function pdfToMarkdown(data: ArrayBuffer, onPage?: (done: number, t
     }
     onPage?.(p, doc.numPages)
   }
-  if (!lines.length) throw new Error(t('Das PDF enthält keinen Text (eingescannt?). Ohne Texterkennung lässt es sich nicht importieren.'))
+  if (!lines.length) throw new Error(t('Das PDF enthält keinen Text (eingescannt?). Füge es stattdessen unter „Fragen“ hinzu, dort liest es die Texterkennung.'))
 
   // body size = the font size with the most characters
   const bySize = new Map<number, number>()

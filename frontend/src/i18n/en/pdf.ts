@@ -13,7 +13,7 @@ export default {
   'Nächster Treffer': 'Next match',
   'Seite': 'Page',
   'Seite {n}': 'Page {n}',
-  'Auswahl': 'Selection',
+  'Ausgewählter Text': 'Selected text',
   'Diese Seite lässt sich nicht anzeigen.': 'This page cannot be shown.',
   'Dieses PDF hat kein Inhaltsverzeichnis.': 'This PDF has no table of contents.',
   // highlights
@@ -22,7 +22,7 @@ export default {
   'Blau': 'Blue',
   'Rot': 'Red',
   '{color} markieren': 'Highlight in {color}',
-  'Markierung': 'Highlight',
+  'Diese Markierung': 'This highlight',
   'Markierung löschen': 'Delete highlight',
   'Markierung entfernt.': 'Highlight removed.',
   'Markierung entfernt. Die Karten dazu bleiben in der Notiz.': 'Highlight removed. Its cards stay in the note.',
@@ -41,7 +41,7 @@ export default {
   'Nicht gespeichert: {message}': 'Not saved: {message}',
   'In diesem PDF steckt 1 Markierung aus einem anderen Programm.': 'This PDF contains 1 highlight from another program.',
   'In diesem PDF stecken {n} Markierungen aus einem anderen Programm.': 'This PDF contains {n} highlights from another program.',
-  'Übernehmen': 'Take over',
+  'Markierungen übernehmen': 'Take over',
   'Nicht mehr fragen': 'Do not ask again',
   '{n} Markierungen übernommen.': '{n} highlights taken over.',
   // cards
