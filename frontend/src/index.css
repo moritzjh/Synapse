@@ -2595,13 +2595,13 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
 .sync-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .sync-peer { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
 .sync-head { display: flex; align-items: center; gap: 10px; font-size: 14.5px; font-weight: 500; }
-.sync-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--green); }
-.sync-dot.offline { background: var(--muted); }
-.sync-dot.ask, .sync-dot.ask_delete { background: var(--amber); }
-.sync-dot.error { background: var(--red); }
-.sync-dot.syncing { background: var(--accent); animation: sync-pulse 1.2s ease-in-out infinite; }
+.sync-head .sync-dot { display: block; max-width: none; margin: 0; padding: 0; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--green); }
+.sync-head .sync-dot.offline { background: var(--muted); }
+.sync-head :is(.sync-dot.ask, .sync-dot.ask_delete) { background: var(--amber); }
+.sync-head .sync-dot.error { background: var(--red); }
+.sync-head .sync-dot.syncing { background: var(--accent); animation: sync-pulse 1.2s ease-in-out infinite; }
 @keyframes sync-pulse { 50% { opacity: 0.3; } }
-@media (prefers-reduced-motion: reduce) { .sync-dot.syncing { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sync-head .sync-dot.syncing { animation: none; } }
 .set-section .sync-peer p { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
 .sync-detail { overflow-wrap: anywhere; }
 .sync-auto { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); margin-left: auto; cursor: pointer; min-height: 28px; }
@@ -2770,7 +2770,7 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
 .phone .mock-nav .btn { flex: 1; justify-content: center; }
 .phone .mock-nav .btn.primary { flex: 2; }
 .phone .mock-grade button:not(.mock-source) { flex: 1; min-height: 44px; font-size: 14px; }
-.phone .mock-source { flex-basis: 100%; min-height: 40px; text-align: left; }
+.phone .mock-grade > .mock-source { flex: 1 1 100%; max-width: none; margin: 0; min-height: 40px; text-align: left; }
 .phone .mock-box { flex-wrap: wrap; }
 .phone .mock-box > .btn { flex: 1 1 100%; }
 .phone .mock-topic { min-height: 44px; }
@@ -2855,3 +2855,8 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
 .phone .connections :is(h2, h3, .conn-head) button, .phone .pdf-tabs button, .phone .mock-history li > button:first-child { min-height: 44px; }
 .phone .fc-note { min-height: 40px; }
 .phone .conn-toggle { min-height: 40px; }
+.add-card-foot > :empty { display: none; }
+@media (max-height: 500px) { /* a phone on its side: the list needs the room, so everything scrolls together */
+  .phone .sidebar { overflow-y: auto; }
+  .phone .sidebar .tree { flex: none; overflow: visible; }
+}

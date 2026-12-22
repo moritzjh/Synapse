@@ -24,7 +24,6 @@ export default {
     'Keep two computers or your own Synapse server up to date with each other. Each device has all notes and also works on its own. Your changes are exchanged as soon as both can reach each other.',
   'Auf zwei Geräten zugleich geändert': 'Changed on two devices at once',
   '{n}-mal auf zwei Geräten zugleich geändert': 'Changed on two devices at once: {n}',
-  'Es ist nichts verloren: Beide Fassungen sind da. Öffne sie und wähle, was bleiben soll.': 'Nothing is lost: both versions are there. Open them and choose what to keep.',
   'zweite Fassung': 'second version',
   'Beide behalten und hier nicht mehr anzeigen': 'Keep both and stop showing it here',
   'Behalten': 'Keep',
@@ -85,4 +84,5 @@ export default {
   'Führe die Notizen auf dem anderen Gerät zusammen.': 'Merge the notes on the other device.',
   'Gib auf dem anderen Gerät unter Einstellungen → Geräte ein:': 'On the other device, enter under Settings → Devices:',
   'Danach haben beide Geräte alle Notizen, nichts wird gelöscht.': 'Afterwards both devices have all notes, nothing is deleted.',
+  'Beide Fassungen sind da: Öffne sie und wähle, was bleiben soll.': 'Both versions are there: open them and choose what to keep.',
 }

@@ -93,7 +93,7 @@ export default function SyncSection({ onOpenNote, onOpenCanvas }: { onOpenNote: 
       {conflicts.length > 0 && (
         <div className="sync-conflicts">
           <b>{conflicts.length === 1 ? t('Auf zwei Geräten zugleich geändert') : t('{n}-mal auf zwei Geräten zugleich geändert', { n: conflicts.length })}</b>
-          <p className="muted small">{t('Es ist nichts verloren: Beide Fassungen sind da. Öffne sie und wähle, was bleiben soll.')}</p>
+          <p className="muted small">{t('Beide Fassungen sind da: Öffne sie und wähle, was bleiben soll.')}</p>
           <ul>
             {conflicts.map((c) => (
               <li key={c.canvas ?? c.id}>
