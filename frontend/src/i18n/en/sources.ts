@@ -12,7 +12,7 @@ export default {
   'Alle Notizen und PDFs': 'All notes and PDFs',
   '{name} + {n} weitere': '{name} + {n} more',
   'Text wird noch gelesen': 'Text is still being read',
-  'Eingescannt, enthält keinen Text – kann nicht durchsucht werden': 'Scanned, contains no text – cannot be searched',
+  'Eingescannt. Die Texterkennung in den Einstellungen macht es durchsuchbar': 'Scanned. Text recognition (in the settings) makes it searchable',
   'Lässt sich nicht lesen (beschädigt oder mit Passwort)': 'Cannot be read (damaged or password-protected)',
   '1 Seite': '1 page',
   '{n} Seiten': '{n} pages',

@@ -7,6 +7,7 @@ import { Icon } from './Icons'
 import { escapeSnippet, PALETTE_KEY, useSearch } from './search'
 import { ancestors, baseOf, buildTree, parentOf, type TreeNode } from './tree'
 import { lang, setLang, t } from '../i18n'
+import OcrProgress from '../ocr/OcrProgress'
 
 interface Props {
   /** Shown as a drawer: never collapsed to the icon rail. */
@@ -420,6 +421,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
       )}
 
       <div className="side-footer">
+        <OcrProgress active={!phone} />
         {indexing && (
           <div className="side-status" title={status?.semantic.model}>
             <span className="side-status-dot" />

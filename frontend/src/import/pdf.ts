@@ -8,6 +8,8 @@ import * as pdfjs from 'pdfjs-dist'
 import type { PDFPageProxy } from 'pdfjs-dist'
 import { t } from '../i18n'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import jbig2 from 'pdfjs-dist/wasm/jbig2.wasm?url'
+import openjpeg from 'pdfjs-dist/wasm/openjpeg.wasm?url'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -50,7 +52,18 @@ export async function pageRows(page: PDFPageProxy): Promise<Row[]> {
   return rows.sort((a, b) => b.y - a.y)
 }
 
-export const openPdfFile = (data: ArrayBuffer) => pdfjs.getDocument({ data: new Uint8Array(data) }).promise
+/** Decoders for pictures that scanners like to use. pdf.js asks for them by file name. */
+class Decoders {
+  async fetch({ filename }: { filename: string }): Promise<Uint8Array> {
+    const url = { 'jbig2.wasm': jbig2, 'openjpeg.wasm': openjpeg }[filename]
+    const res = url ? await fetch(url) : null
+    if (!res?.ok) throw new Error(`not available: ${filename}`)
+    return new Uint8Array(await res.arrayBuffer())
+  }
+}
+
+export const openPdfFile = (data: ArrayBuffer) =>
+  pdfjs.getDocument({ data: new Uint8Array(data), wasmUrl: '/', BinaryDataFactory: Decoders, useWorkerFetch: false }).promise
 
 export async function pdfToMarkdown(data: ArrayBuffer, onPage?: (done: number, total: number) => void): Promise<{ markdown: string; pages: number }> {
   const doc = await openPdfFile(data)

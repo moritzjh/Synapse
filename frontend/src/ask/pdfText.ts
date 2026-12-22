@@ -5,6 +5,7 @@
  */
 import { uploadImage } from '../editor/upload'
 import { t } from '../i18n'
+import { readScans } from '../ocr/runner'
 import { askApi, type PdfSource } from './api'
 
 const MAX_PAGES = 5000
@@ -24,7 +25,7 @@ async function readPages({ openPdfFile, pageRows }: typeof import('../import/pdf
         if (!line) continue
         const paragraph = !prev || prev.y - row.y > row.size * 1.7 || Math.abs(prev.size - row.size) > 0.5 || /^[•◦▪–*-]\s/.test(line)
         if (paragraph) text += (text ? '\n' : '') + line
-        else if (/\p{L}-$/u.test(text) && /^\p{Ll}/u.test(line)) text = text.slice(0, -1) + line // undo hyphenation
+        else if (/\p{L}[-\u2010\u00ad]$/u.test(text) && /^\p{Ll}/u.test(line)) text = text.slice(0, -1) + line // undo hyphenation
         else text += ' ' + line
         prev = row
       }
@@ -79,6 +80,7 @@ export function readNewPdfs(onProgress?: (pdf: PdfSource, page: number, total: n
         }
       }
     } while (again)
+    if (!matchMedia('(max-width: 720px)').matches) void readScans() // too much work for a phone
   }
   running = run().finally(() => (running = null))
   return running

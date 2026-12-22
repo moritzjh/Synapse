@@ -32,12 +32,30 @@ export const SourceHit = Extension.create({
 
 type Block = { text: string; pos: number; end: number; heading: string; isHeading: boolean }
 
+/** The passage is text that was recognised in a picture. */
+function showPicture(editor: Editor, src: string): boolean {
+  let at = -1
+  let end = 0
+  editor.state.doc.descendants((node, pos) => {
+    if (at < 0 && node.type.name === 'image' && node.attrs.src === src) [at, end] = [pos, pos + node.nodeSize]
+    return at < 0
+  })
+  if (at < 0) return false
+  const el = editor.view.nodeDOM(at)
+  if (el instanceof HTMLElement) el.scrollIntoView({ block: 'center' })
+  const mark = (blocks: { from: number; to: number }[]) => editor.view.dispatch(editor.state.tr.setMeta(hitKey, blocks).setMeta('addToHistory', false))
+  mark([{ from: at, to: end }])
+  setTimeout(() => !editor.isDestroyed && mark([]), 6000)
+  return true
+}
+
 /**
  * Scrolls to a passage and marks it for a few seconds. The place is found by its text, so it
  * still works when the note was edited elsewhere. False if the passage is no longer there
  * (then it goes to its heading, if that still exists).
  */
 export function showPassage(editor: Editor, jump: Jump): boolean {
+  if (jump.anchor.startsWith('/uploads/')) return showPicture(editor, jump.anchor)
   const blocks: Block[] = []
   let heading = ''
   editor.state.doc.descendants((node, pos) => {
