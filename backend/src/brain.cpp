@@ -294,7 +294,9 @@ json Brain::suggest(int64_t note_id) {
   if (!note) throw ServiceError(404, "note not found");
   json near = svc_.similar(note_id, 20);
   // just written, or not close enough to anything for a link
-  if (near.empty()) near = svc_.semantic_search(fields::shortened(note->title + "\n" + plain_text(parse_content(note->content)), 2000), 20);
+  if (near.empty())
+    for (const auto& n : svc_.semantic_search(fields::shortened(note->title + "\n" + plain_text(parse_content(note->content)), 2000), 20))
+      if (n["score"].get<double>() >= 0.5) near.push_back(n);  // below that, notes share little more than their language
 
   const auto cats = categories(data);
   std::map<int64_t, std::string> paths;

@@ -380,8 +380,8 @@ and embeddings are verified against the Hugging Face reference implementation.
 - [x] Publishing a note as a page, canvas
 - [x] PDF highlights → cards, OCR for scanned PDFs
 - [x] Ask your notes and PDFs: answers with numbered sources that open the passage (NotebookLM-style)
-- [ ] Second brain mode: inbox, projects / areas / resources / archive, step-by-step summaries
-- [ ] AI wiki mode: the AI keeps a linked wiki up to date from your sources, for you and for other AI tools via MCP
+- [x] Second brain mode: inbox, projects / areas / resources / archive, step-by-step summaries
+- [x] AI wiki mode: the AI keeps a linked wiki up to date from your sources, for you and for other AI tools via MCP
 
 ## Security
 
