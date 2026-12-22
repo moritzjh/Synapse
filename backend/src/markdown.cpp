@@ -82,7 +82,7 @@ struct MarkSpec {
 
 // Canonical nesting order so that the same marks always produce the same output.
 std::vector<MarkSpec> marks_of(const json& text_node, bool& is_code) {
-  static const std::vector<std::string> order = {"link", "bold", "italic", "strike", "highlight", "underline"};
+  static const std::vector<std::string> order = {"highlight", "link", "bold", "italic", "strike", "underline"};
   is_code = false;
   std::vector<MarkSpec> out;
   const auto& marks = text_node.value("marks", json::array());
@@ -411,6 +411,7 @@ struct Builder {
     // TipTap requires list items / cells to contain at least a paragraph.
     if ((t == "listItem" || t == "taskItem" || t == "tableCell" || t == "tableHeader") && f.node["content"].empty())
       f.node["content"].push_back({{"type", "paragraph"}, {"content", json::array()}});
+    if (is_inline_container(t)) resolve_highlights(f.node["content"]);
     if (t == "paragraph" && f.implicit && f.node["content"].empty()) return;
     if (f.node.contains("content") && f.node["content"].empty() && (t == "paragraph" || t == "heading"))
       f.node.erase("content");
@@ -440,21 +441,92 @@ struct Builder {
       node["_code"] = node.value("_code", "") + text;
       return;
     }
-    // ==highlight== is not part of CommonMark; split it out here.
-    size_t pos = 0;
-    while (pos < text.size()) {
-      size_t open = text.find("==", pos);
-      size_t close = open == std::string::npos ? std::string::npos : text.find("==", open + 2);
-      if (open == std::string::npos || close == std::string::npos || close == open + 2) {
-        append_text(text.substr(pos), marks);
-        return;
-      }
-      if (open > pos) append_text(text.substr(pos, open - pos), marks);
-      auto hl = marks;
-      hl.push_back({{"type", "highlight"}});
-      append_text(text.substr(open + 2, close - open - 2), hl);
-      pos = close + 2;
+    const bool code = std::any_of(marks.begin(), marks.end(), [](const json& m) { return m.value("type", "") == "code"; });
+    std::string out;
+    for (size_t i = 0; i < text.size(); ++i) {
+      if (text[i] == kHighlight) continue;  // only ours
+      if (!code && text.compare(i, 2, "==") == 0) out += kHighlight, ++i;
+      else out += text[i];
     }
+    append_text(out, marks);
+  }
+
+  // ==highlight== is not part of CommonMark. It may reach over **bold** and other marks, so each "==" is
+  // first kept as one character and the pairs are found when the whole paragraph is there. Escaped ones
+  // arrive in pieces ("\\==") and are not mistaken for it.
+  static constexpr char kHighlight = '\x01';
+
+  static void resolve_highlights(json& inlines) {
+    struct At { size_t node, pos; };
+    std::vector<std::pair<At, At>> pairs;
+    std::optional<At> open;
+    auto space = [](char c) { return c == ' ' || c == '\t' || c == '\n'; };
+    // the character before or after a "==", across nodes; anything but text counts as a letter, the edges as space
+    auto beside = [&](At a, int step) {
+      for (auto n = static_cast<ptrdiff_t>(a.node), i = static_cast<ptrdiff_t>(a.pos) + step;;) {
+        const json& node = inlines[static_cast<size_t>(n)];
+        if (node.value("type", "") == "hardBreak") return ' ';
+        if (node.value("type", "") != "text") return 'x';
+        const auto& t = node["text"].get_ref<const std::string&>();
+        if (i >= 0 && i < static_cast<ptrdiff_t>(t.size())) return t[static_cast<size_t>(i)];
+        n += step;
+        if (n < 0 || n >= static_cast<ptrdiff_t>(inlines.size())) return ' ';
+        const json& next = inlines[static_cast<size_t>(n)];
+        i = step > 0 || next.value("type", "") != "text" ? 0 : static_cast<ptrdiff_t>(next["text"].get_ref<const std::string&>().size()) - 1;
+      }
+    };
+    bool any = false;
+    for (size_t n = 0; n < inlines.size(); ++n) {
+      if (inlines[n].value("type", "") != "text") continue;
+      const std::string t = inlines[n]["text"];
+      for (size_t i = t.find(kHighlight); i != std::string::npos; i = t.find(kHighlight, i + 1)) {
+        any = true;
+        const At at{n, i};
+        const char before = beside(at, -1), after = beside(at, 1);
+        if (open && !space(before) && before != kHighlight) {
+          pairs.push_back({*open, at});
+          open.reset();
+        } else if (!space(after) && after != kHighlight) {
+          open = at;
+        }
+      }
+    }
+    if (!any) return;
+    json out = json::array();
+    size_t next = 0;  // pair
+    bool on = false;
+    for (size_t n = 0; n < inlines.size(); ++n) {
+      if (inlines[n].value("type", "") != "text") {
+        out.push_back(std::move(inlines[n]));
+        continue;
+      }
+      const std::string t = inlines[n]["text"];
+      std::string piece;
+      auto flush = [&] {
+        if (piece.empty()) return;
+        json node = inlines[n];
+        node["text"] = piece;
+        if (on) {
+          if (!node.contains("marks")) node["marks"] = json::array();
+          node["marks"].push_back({{"type", "highlight"}});
+        }
+        piece.clear();
+        if (!out.empty() && out.back().value("type", "") == "text" && out.back().value("marks", json::array()) == node.value("marks", json::array()))
+          out.back()["text"] = out.back()["text"].get<std::string>() + node["text"].get<std::string>();
+        else out.push_back(std::move(node));
+      };
+      for (size_t i = 0; i < t.size(); ++i) {
+        const At* edge = next < pairs.size() ? (on ? &pairs[next].second : &pairs[next].first) : nullptr;
+        if (edge && edge->node == n && edge->pos == i) {
+          flush();
+          if (on) ++next;
+          on = !on;
+        } else if (t[i] == kHighlight) piece += "==";
+        else piece += t[i];
+      }
+      flush();
+    }
+    inlines = std::move(out);
   }
 
   void append_text(const std::string& text, const std::vector<json>& m) {

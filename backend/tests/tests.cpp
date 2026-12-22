@@ -1080,6 +1080,30 @@ static void test_passages() {
   CHECK(term_stem("kerns") == "kern" && term_stem("dna") == "dna");
 }
 
+static void test_highlights() {
+  auto inlines = [](const std::string& md) { return markdown_to_doc(md)["content"][0]["content"]; };
+  auto has = [](const json& n, const char* mark) {
+    for (const auto& m : n.value("marks", json::array())) if (m["type"] == mark) return true;
+    return false;
+  };
+  // reaches over other marks, as in Obsidian
+  auto c = inlines("vor ==eins **zwei** drei== nach");
+  CHECK(c.size() == 5 && !has(c[0], "highlight") && has(c[1], "highlight") && has(c[2], "highlight") && has(c[2], "bold") && has(c[3], "highlight") && !has(c[4], "highlight"));
+  for (const char* md : {"vor ==eins **zwei** drei== nach\n", "==**alles**==\n", "==a==b==c==\n", "==zwei  \nZeilen==\n", "==ein [Link](https://a.de) darin==\n", "a \\== b \\==\n",
+                         "x\\==y\\==z\n", "==Mark== und $x==y$ und `a==b==c`\n", "- ==Punkt **eins**==\n- zwei\n", "> [!summary]\n> Kurz ==gesagt==.\n"})
+    CHECK(doc_to_markdown(markdown_to_doc(md)) == md);
+  // not a highlight: comparisons, a single mark, nothing in between, the character used inside
+  for (const char* md : {"wenn a == b und c == d", "nur ==eins", "====", "a ==== b"}) {
+    c = inlines(md);
+    CHECK(c.size() == 1 && c[0]["text"] == md && !c[0].contains("marks"));
+  }
+  CHECK(inlines("a\x01""b\x01")[0]["text"] == "ab");
+  CHECK(!has(inlines("`a==b==c`")[0], "highlight"));
+  // the older way of writing it still reads the same
+  c = inlines("**==x==**");
+  CHECK(c.size() == 1 && has(c[0], "bold") && has(c[0], "highlight"));
+}
+
 static void test_ask() {
   namespace fs = std::filesystem;
   const fs::path dir = fs::temp_directory_path() / ("synapse-ask-" + std::to_string(getpid()));
@@ -1197,6 +1221,7 @@ int main() {
   test_mock_exams();
   test_passages();
   test_ask();
+  test_highlights();
   test_access();
   test_secrets();
   test_sha256();
