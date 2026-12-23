@@ -62,7 +62,7 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
   // found, but not sent yet: the user first sees what would leave the computer
   const [review, setReview] = useState<{ history: AskMessage[]; question: string; passages: Passage[] } | null>(null)
   const [consent, setConsent] = useState('') // given on this visit, in case it cannot be stored
-  const chatId = useRef<number | null>(null)
+  const shown = useRef<{ id: number | null }>({ id: null }) // the conversation on the screen; an answer keeps the one it belongs to
   const abort = useRef<AbortController | null>(null)
   const alive = useRef(true)
   const thread = useRef<HTMLDivElement>(null)
@@ -90,8 +90,10 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
     try {
       const c = await askApi.chat(id)
       if (!alive.current) return
-      chatId.current = lastChat = id
+      shown.current = { id }
+      lastChat = id
       setMessages(c.messages)
+      setBusy(null)
       setScope(c.scope)
     } catch {
       lastChat = null
@@ -126,28 +128,31 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
     else el.scrollTop = el.scrollHeight
   }, [messages, busy, review])
 
-  const save = async (all: AskMessage[]) => {
+  const save = async (to: { id: number | null }, all: AskMessage[]) => {
     const body = { title: all[0]?.content.replace(/\s+/g, ' ').slice(0, 120) ?? '', scope, messages: all }
     try {
-      if (chatId.current) {
-        await askApi.updateChat(chatId.current, body).catch(async (e) => {
+      if (to.id) {
+        await askApi.updateChat(to.id, body).catch(async (e) => {
           if (e.status !== 404) throw e
-          chatId.current = (await askApi.createChat(body)).id // deleted elsewhere meanwhile
+          to.id = (await askApi.createChat(body)).id // deleted elsewhere meanwhile
         })
-      } else chatId.current = (await askApi.createChat(body)).id
-      lastChat = chatId.current
+      } else to.id = (await askApi.createChat(body)).id
+      if (shown.current === to) lastChat = to.id
     } catch (e) {
       if (alive.current) setError(t('Die Unterhaltung wurde nicht gespeichert: {message}', { message: (e as Error).message }))
     }
   }
 
-  const finish = async (all: AskMessage[]) => {
-    setMessages(all)
-    setBusy(null)
-    await save(all)
+  const finish = async (all: AskMessage[], to = shown.current) => {
+    if (shown.current === to) {
+      setMessages(all)
+      setBusy(null)
+    }
+    await save(to, all)
   }
 
   const answer = async (history: AskMessage[], question: string, passages: Passage[]) => {
+    const to = shown.current
     setReview(null)
     setBusy('answer')
     const ctrl = (abort.current = new AbortController())
@@ -164,10 +169,11 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
         ctrl.signal,
       )
       if (!text.trim()) throw new Error(t('Die KI hat nichts geantwortet.'))
-      await finish([...asked, { role: 'assistant', content: text, passages, ai: true }])
+      await finish([...asked, { role: 'assistant', content: text, passages, ai: true }], to)
     } catch (e) {
       // what has arrived so far is worth keeping
-      if (text.trim()) await finish([...asked, { role: 'assistant', content: text, passages, ai: true, stopped: true }])
+      if (text.trim()) await finish([...asked, { role: 'assistant', content: text, passages, ai: true, stopped: true }], to)
+      else if (shown.current !== to) return // another conversation was opened meanwhile
       else if (kindOf((e as Error).message) && kindOf((e as Error).message) !== 'declined') {
         showPassages(history, question, passages) // the places found help without the AI, too
         setUnanswered({ history, question })
@@ -200,6 +206,7 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
     stick.current = true
     setMessages([...history, { role: 'user', content: question }])
     const ctrl = (abort.current = new AbortController())
+    const to = shown.current
     try {
       // Follow-ups like "and why?" need the question before. Without AI every question is a search of its own.
       const context = !ai ? undefined : previous.find((m) => m.role === 'user')?.content.slice(0, 1500)
@@ -213,6 +220,7 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
       setBusy(null)
       setReview({ history, question, passages })
     } catch (e) {
+      if (shown.current !== to) return
       setMessages(history)
       setInput(question)
       setBusy(null)
@@ -241,7 +249,8 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
 
   const fresh = () => {
     abort.current?.abort()
-    chatId.current = lastChat = null
+    shown.current = { id: null }
+    lastChat = null
     setMessages([])
     setReview(null)
     setError(null)
@@ -279,13 +288,13 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
 
       {chats && (
         <History
-          chats={chats} current={chatId.current} onOpen={openChat} onClose={() => setChats(null)}
+          chats={chats} current={shown.current.id} onOpen={openChat} onClose={() => setChats(null)}
           onDelete={async (c) => {
             if (!confirm(t('Unterhaltung „{title}“ löschen?', { title: c.title }))) return
             try {
               await askApi.deleteChat(c.id)
               setChats((all) => all && all.filter((x) => x.id !== c.id))
-              if (c.id === chatId.current) fresh()
+              if (c.id === shown.current.id) fresh()
             } catch (e) {
               setError((e as Error).message)
             }
