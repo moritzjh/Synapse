@@ -489,7 +489,7 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
       .map(([name, ns]) => {
         const pts = hull(ns.map((n) => [n.x!, n.y!]))
         const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
-        return { name, color: ns[0].color, pts, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }
+        return { name, notes: ns, color: ns[0].color, pts, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }
       })
       // large areas first, so small ones lie on top
       .sort((a, b) => (b.maxX - b.minX) * (b.maxY - b.minY) - (a.maxX - a.minX) * (a.maxY - a.minY))
@@ -520,9 +520,11 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
       const name = groupLabel(r.name).split(' / ').pop()!.toUpperCase()
       const label = name.length > 26 ? name.slice(0, 25) + '…' : name
       const cx = (r.minX + r.maxX) / 2, top = r.minY - pad
-      // inside the upper edge; above it when zoomed out so far that it would cover the notes
-      const bottom = fontSize * 1.5 < pad * 0.7 ? top + fontSize * 1.5 : top - fontSize * 0.3
       const w = ctx.measureText(label).width
+      // inside the upper edge; above it when it would cover a note there
+      const inside = top + fontSize * 1.5
+      const covers = r.notes.some((n) => Math.abs(n.x! - cx) < w / 2 + radius(n) && n.y! + radius(n) > top && n.y! - radius(n) < inside)
+      const bottom = covers ? top - fontSize * 0.3 : inside
       captions.current.push([cx - w / 2, bottom - fontSize, w, fontSize])
       ctx.globalAlpha = dim ? 0.35 : 0.9
       ctx.fillStyle = mix(pal.muted, byMastery ? pal.muted : r.color, 0.55)
