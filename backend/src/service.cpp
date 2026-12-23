@@ -427,9 +427,13 @@ SemanticIndex::Scored relatedness(const SemanticIndex::Scored& raw, float thresh
 
 }  // namespace
 
-json Service::similar(int64_t id, size_t k) {
+json Service::similar(int64_t id, size_t k, bool linked) {
+  const auto known = linked ? std::set<int64_t>{} : store_.linked(id);
+  auto found = semantic_.similar(id, k + known.size());
+  std::erase_if(found, [&](const auto& s) { return known.count(s.first) > 0; });
+  if (found.size() > k) found.resize(k);
   // only notes the graph would also connect
-  return arr(store_.titles_for(relatedness(semantic_.similar(id, k), semantic_.note_threshold(), 0.5f)));
+  return arr(store_.titles_for(relatedness(found, semantic_.note_threshold(), 0.5f)));
 }
 
 json Service::unlike(int64_t id) {
@@ -450,7 +454,7 @@ json Service::related(int64_t id) {
   json links = json::array();
   for (const auto& t : extract_wikilinks(plain_text(parse_content(n->content))))
     links.push_back({{"title", t}, {"id", find_note(t) ? json(find_note(t)) : json(nullptr)}});
-  return {{"links", links}, {"backlinks", backlinks(id)}, {"similar", similar(id, 6)}};
+  return {{"links", links}, {"backlinks", backlinks(id)}, {"similar", similar(id, 6, false)}};
 }
 
 json Service::search(const std::string& q) {

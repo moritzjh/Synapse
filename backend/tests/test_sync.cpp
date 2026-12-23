@@ -476,6 +476,7 @@ json everything(const std::string& db) {
       if (c.key.rfind("card:", 0) == 0) v["state"].erase("due");
       out[c.key] = v;
     }
+  for (const auto& u : store.unlike()) out["unlike:" + u.a + "/" + u.b] = {u.active, u.at};
   return out;
 }
 
@@ -660,6 +661,25 @@ void test_two_devices(const fs::path& root) {
   b.write(back, doc({p("eins"), p("zwei")}));
   CHECK(sync(a) == "idle" && a.text("Hin und her") == both_texts);
 
+  // --- "not similar": the later change wins, also after renaming ---
+  {
+    const auto hidden = [&](Device& d, const std::string& title) { return d.call("GET", "/api/notes/" + std::to_string(id(d, title)) + "/unlike"); };
+    a.call("PUT", "/api/notes/" + std::to_string(id(a, "Nur A")) + "/unlike/" + std::to_string(id(a, "Nur B")));
+    CHECK(hidden(a, "Nur B").size() == 1 && hidden(a, "Nur B")[0]["title"] == "Nur A");
+    CHECK(sync(a) == "idle" && hidden(b, "Nur A").size() == 1 && hidden(b, "Nur A")[0]["title"] == "Nur B");
+    b.call("PUT", "/api/notes/" + std::to_string(id(b, "Nur A")), {{"title", "Nur A neu"}});
+    CHECK(sync(a) == "idle" && hidden(a, "Nur A neu").size() == 1);
+    b.call("DELETE", "/api/notes/" + std::to_string(id(b, "Nur B")) + "/unlike/" + std::to_string(id(b, "Nur A neu")));
+    CHECK(sync(a) == "idle" && hidden(a, "Nur B").empty() && hidden(b, "Nur B").empty());
+    b.call("PUT", "/api/notes/" + std::to_string(id(b, "Nur A neu")), {{"title", "Nur A"}});
+    CHECK(sync(a) == "idle");
+    int status = 0;
+    a.call("PUT", "/api/notes/" + std::to_string(id(a, "Nur A")) + "/unlike/" + std::to_string(id(a, "Nur A")), nullptr, &status);
+    CHECK(status == 404);
+    a.call("PUT", "/api/notes/" + std::to_string(id(a, "Nur A")) + "/unlike/999999", nullptr, &status);
+    CHECK(status == 404);
+  }
+
   // --- study settings: the later change wins ---
   b.call("PUT", "/api/settings", {{"study", {{"new_cards_per_day", 33}}}});
   CHECK(sync(a) == "idle" && a.call("GET", "/api/settings")["study"]["new_cards_per_day"] == 33);
@@ -685,6 +705,45 @@ void test_two_devices(const fs::path& root) {
   // --- removed: the other one is told and gets nothing ---
   b.call("DELETE", "/api/peers/" + b.peer()["id"].get<std::string>());
   CHECK(sync(a) == "error" && a.peer()["error"] == "removed");
+}
+
+// Pairs of notes that are not similar, as another device sends them.
+void test_unlike(const fs::path& root) {
+  fs::create_directories(root / "unlike");
+  NoteStore store((root / "unlike" / "n.db").string());
+  SyncStore sync_store(store, "x");
+  SemanticIndex semantic(store, nullptr);
+  Vault vault(store, root / "unlike" / "vault", [](int64_t) {}, [](int64_t) {});
+  Service svc(store, semantic, vault);
+  SyncApply apply(svc, sync_store);
+  const auto n = [&](const char* title) { return svc.create_note(title, doc({p(title)}).dump(), "")["id"].get<int64_t>(); };
+  const int64_t a = n("A"), b = n("B"), c = n("C");
+  svc.set_unlike(a, b, true);
+  const json row = apply.unlike()[0];
+  CHECK(apply.unlike().size() == 1 && row[2] == true);
+  auto later = [&](json r, bool active, int64_t by) { return r[2] = active, r[3] = r[3].get<int64_t>() + by, json::array({r}); };
+  apply.take_unlike(later(row, false, -5));  // older
+  CHECK(store.unlike_pairs().size() == 1);
+  // The clock of the other device is a day ahead: a click here still counts.
+  apply.take_unlike(later(row, false, 86'400'000));
+  CHECK(store.unlike_pairs().empty());
+  svc.set_unlike(b, a, true);
+  CHECK(store.unlike_pairs().size() == 1 && svc.unlike(a)[0]["id"] == b && svc.unlike(b)[0]["id"] == a && svc.unlike(c).empty());
+  const std::string x(32, 'a'), y(32, 'b');
+  for (const json& bad : {json(nullptr), json(3), json::array({3}), json::array({{x, y, true}}), json::array({{y, x, true, 1}}), json::array({{x, x, true, 1}}), json::array({{x, "../b", true, 1}}),
+                          json::array({{x, y, 1, 1}}), json::array({{x, y, true, "1"}})})
+    CHECK(refuses([&] { apply.take_unlike(bad); }));
+  apply.take_unlike(json::array({{x, y, true, 1}}));  // notes that are not here (yet)
+  CHECK(store.unlike_pairs().size() == 1 && store.unlike().size() == 2);
+  // two notes became one, and its new id has the later answer for the same pair
+  sync_store.change_uid(store.uid(b), x);
+  CHECK(store.unlike_pairs() == (std::vector<std::pair<int64_t, int64_t>>{store.uid(a) < x ? std::pair(a, b) : std::pair(b, a)}));
+  // the graph leaves them out, even if they are still in the index
+  store.set_semantic_links(c, {{a, 0.9f}});
+  store.set_semantic_links(b, {{a, 0.9f}});
+  CHECK(store.graph().edges.size() == 1);
+  svc.delete_note(b);
+  CHECK(store.unlike_pairs().empty() && svc.unlike(a).empty());
 }
 
 // Somebody between two devices, who can read and change everything they send.
@@ -1296,6 +1355,7 @@ int test_sync(bool thorough, const char* old_schema) {
   test_sync_input();
   test_uid_follows();
   test_merge_canvas();
+  test_unlike(root);
   test_two_devices(root);
   test_in_the_middle(root);
   test_old_and_copied(root, old_schema);

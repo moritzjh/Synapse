@@ -1,11 +1,14 @@
 #include "semantic_index.hpp"
 
+#include "note_model.hpp"
+
 #include <hnswlib/hnswlib.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <utility>
 
 namespace {
 
@@ -61,21 +64,6 @@ float dot(const std::vector<float>& a, const std::vector<float>& b) {
   return s;
 }
 
-// v without the shared part and without what lies in direction `drop`, normalized again. An empty centre
-// leaves v as it is.
-std::vector<float> centred(std::vector<float> v, const std::vector<float>& centre, const std::vector<float>& drop) {
-  if (centre.size() != v.size()) return v;
-  for (size_t i = 0; i < v.size(); ++i) v[i] -= centre[i];
-  if (drop.size() == v.size()) {
-    const float along = dot(v, drop);
-    for (size_t i = 0; i < v.size(); ++i) v[i] -= along * drop[i];
-  }
-  const float norm = std::sqrt(dot(v, v));
-  if (norm > 0)
-    for (auto& x : v) x /= norm;
-  return v;
-}
-
 // Unit vector along which the texts differ most (first principal component, by power iteration).
 std::vector<float> main_direction(std::vector<std::vector<float>> texts, const std::vector<float>& mean) {
   for (auto& v : texts)
@@ -95,13 +83,6 @@ std::vector<float> main_direction(std::vector<std::vector<float>> texts, const s
   return d;
 }
 
-void keep_best(SemanticIndex::Scored& s, size_t k) {
-  k = std::min(k, s.size());
-  std::partial_sort(s.begin(), s.begin() + static_cast<std::ptrdiff_t>(k), s.end(),
-                    [](const auto& a, const auto& b) { return a.second > b.second; });
-  s.resize(k);
-}
-
 int64_t now_ms() {
   using namespace std::chrono;
   return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
@@ -110,7 +91,6 @@ int64_t now_ms() {
 }  // namespace
 
 SemanticIndex::SemanticIndex(NoteStore& store, std::unique_ptr<Embedder> embedder) : store_(store) {
-  unlike_changed(false);
   thread_ = std::thread([this] { worker(); });
   set_embedder(std::move(embedder));
 }
@@ -158,7 +138,8 @@ void SemanticIndex::build_index(const std::shared_ptr<Embedder>& e) {
   std::unique_ptr<hnswlib::InnerProductSpace> space;
   std::unique_ptr<hnswlib::HierarchicalNSW<float>> hnsw;
   std::unordered_map<int64_t, std::vector<float>> vectors;
-  std::vector<float> background, language;
+  std::vector<float> background;
+  SimilarNotes::Space space_of;
   size_t dim = 0, capacity = 0;
   if (e) {
     dim = e->dim();
@@ -174,7 +155,8 @@ void SemanticIndex::build_index(const std::shared_ptr<Embedder>& e) {
         texts.push_back(e->embed(text));
         for (size_t i = 0; i < dim; ++i) background[i] += texts.back()[i] / kBackgroundSize;
       }
-      if (e->remove_language()) language = main_direction(std::move(texts), background);
+      if (e->remove_language()) space_of.language = main_direction(std::move(texts), background);
+      if (auto known = note_model(e->name(), dim)) space_of.damp = std::move(known->damp);
     }
     auto stored = store_.load_embeddings(e->name());
     capacity = std::max(kInitialCapacity, stored.size() * 2);
@@ -187,23 +169,35 @@ void SemanticIndex::build_index(const std::shared_ptr<Embedder>& e) {
       vectors[id] = std::move(v);
     }
   }
+  std::lock_guard changing(notes_mu_);
   std::lock_guard lock(index_mu_);
   // the old index is destroyed when these locals go out of scope (hnsw before its space)
   std::swap(space, space_);
   std::swap(hnsw, hnsw_);
   vectors_.swap(vectors);
   background_.swap(background);
-  language_.swap(language);
+  std::swap(space_of, space_of_);
+  notes_.reset();
   capacity_ = capacity;
   dim_ = dim;
 }
 
+float SemanticIndex::note_threshold(const Embedder& e) {
+  if (e.centred_threshold() <= 0) return e.link_threshold();
+  const auto known = note_model(e.name(), e.dim());
+  return known ? known->threshold : e.centred_threshold();
+}
+
 void SemanticIndex::unlike_changed(bool relink) {
-  std::set<std::pair<int64_t, int64_t>> pairs;
-  for (const auto& [a, b] : store_.unlike_pairs()) pairs.emplace(std::min(a, b), std::max(a, b));
+  const auto pairs = store_.unlike_pairs();
   {
-    std::lock_guard lock(index_mu_);
-    unlike_.swap(pairs);
+    std::lock_guard changing(notes_mu_);
+    if (notes_) {
+      auto next = std::make_shared<SimilarNotes>(*notes_);  // the worker may be reading this one
+      next->set_unlike(pairs);
+      std::lock_guard lock(index_mu_);
+      notes_ = std::move(next);
+    }
   }
   if (!relink) return;
   {
@@ -211,6 +205,39 @@ void SemanticIndex::unlike_changed(bool relink) {
     relink_ = true;
   }
   queue_cv_.notify_all();
+}
+
+void SemanticIndex::set_passages(int64_t id, const std::string& model, std::vector<std::vector<int8_t>> passages) {
+  const auto e = current();
+  if (!e || e->name() != model) return;
+  {
+    std::lock_guard lock(index_mu_);
+    if (passages_model_ != model) passages_.clear(), passages_model_ = model;
+    if (passages.size() < 2 && !passages_.count(id)) return;
+    if (passages.size() < 2) passages_.erase(id);
+    else passages_[id] = std::move(passages);
+  }
+  std::lock_guard lock(queue_mu_);
+  refresh_.insert(id);
+}
+
+void SemanticIndex::passages_done() {
+  {
+    std::lock_guard lock(queue_mu_);
+    if (refresh_.empty()) return;
+    passages_done_ = true;
+  }
+  queue_cv_.notify_all();
+}
+
+std::pair<size_t, size_t> SemanticIndex::closest(const std::vector<std::vector<int8_t>>& a, const std::vector<std::vector<int8_t>>& b) {
+  SimilarNotes::Space space;
+  {
+    std::lock_guard lock(index_mu_);
+    space = space_of_;
+    space.centre = centre();
+  }
+  return SimilarNotes::closest(space, a, b);
 }
 
 void SemanticIndex::note_changed(int64_t id) {
@@ -230,6 +257,7 @@ void SemanticIndex::note_removed(int64_t id) {
     queue_.erase(id);
   }
   std::lock_guard lock(index_mu_);
+  passages_.erase(id);
   if (hnsw_ && vectors_.erase(id)) hnsw_->markDelete(static_cast<hnswlib::labeltype>(id));
 }
 
@@ -245,6 +273,20 @@ void SemanticIndex::worker() {
         std::cerr << "linking similar notes failed: " << e.what() << "\n";
       }
       lock.lock();
+      continue;
+    }
+    if (passages_done_ && queue_.empty()) {
+      passages_done_ = false;
+      const auto ids = std::exchange(refresh_, {});
+      lock.unlock();
+      const bool all = indexed() <= kAlwaysRelink || ids.size() > 50;
+      try {
+        if (const auto e = current(); e && !all) refresh(e, ids, true);
+      } catch (const std::exception& e) {
+        std::cerr << "linking similar notes failed: " << e.what() << "\n";
+      }
+      lock.lock();
+      if (all) relink_ = true;
       continue;
     }
     if (queue_.empty()) {
@@ -290,10 +332,34 @@ void SemanticIndex::process(int64_t id) {
   if (!store_.save_embedding(id, e->name(), job->version, v)) return;
 
   index_put(id, v);
-  Scored links;
-  for (const auto& [other, score] : similar(id, kLinksPerNote))
-    if (score >= note_threshold(*e)) links.emplace_back(other, score);
-  store_.set_semantic_links(id, links);
+  bool last;
+  {
+    std::lock_guard lock(queue_mu_);
+    last = queue_.empty();
+  }
+  refresh(e, {id}, last);
+}
+
+// Brings these notes and their links up to date, leaving the rest as it is.
+void SemanticIndex::refresh(const std::shared_ptr<Embedder>& e, const std::set<int64_t>& ids, bool with_links) {
+  if (!notes()) return;  // makes it if necessary
+  const auto links = with_links ? store_.link_pairs() : SimilarNotes::Pairs{};
+  std::vector<std::pair<int64_t, Scored>> found;
+  {
+    std::lock_guard changing(notes_mu_);
+    std::lock_guard lock(index_mu_);
+    if (!notes_) return;  // the model was switched
+    for (int64_t id : ids) {
+      const auto v = vectors_.find(id);
+      if (v == vectors_.end()) continue;
+      notes_->put(id, v->second);
+      if (const auto p = passages_.find(id); p != passages_.end() && !background_.empty() && passages_model_ == e->name()) notes_->set_passages(id, p->second);
+    }
+    if (with_links) notes_->set_links(links);
+    for (int64_t id : ids) found.emplace_back(id, similar_here(*notes_, id, kLinksPerNote));
+  }
+  if (e != current()) return;
+  for (const auto& [id, best] : found) store_.set_semantic_links(id, best);
 }
 
 std::vector<float> SemanticIndex::centre() const {
@@ -307,37 +373,49 @@ std::vector<float> SemanticIndex::centre() const {
   return c;
 }
 
-void SemanticIndex::relink_all() {
-  auto e = current();
-  if (!e) return;
-  std::vector<std::pair<int64_t, std::vector<float>>> notes;
-  std::set<std::pair<int64_t, int64_t>> apart;
+// What the notes are compared with. `fresh`: made anew from the present notes.
+std::shared_ptr<const SimilarNotes> SemanticIndex::notes(bool fresh) {
+  const auto e = current();
+  if (!e) return nullptr;
+  std::lock_guard changing(notes_mu_);
+  if (notes_ && !fresh) return notes_;
+  const auto links = store_.link_pairs(), unlike = store_.unlike_pairs();
+  std::unordered_map<int64_t, std::vector<float>> vectors;
+  decltype(passages_) passages;
+  SimilarNotes::Space space;
   {
     std::lock_guard lock(index_mu_);
-    const auto c = centre();
-    notes.reserve(vectors_.size());
-    for (const auto& [id, v] : vectors_) notes.emplace_back(id, centred(v, c, language_));
-    apart = unlike_;
+    vectors = vectors_;
+    // a model without a centre is used as it always was
+    if (!background_.empty() && passages_model_ == e->name()) passages = passages_;
+    space = space_of_;
+    space.centre = centre();
   }
-  const float threshold = note_threshold(*e);
+  auto next = std::make_shared<SimilarNotes>(vectors, std::move(space), note_threshold(*e));
+  for (const auto& [id, p] : passages) next->set_passages(id, p);
+  next->set_links(links);
+  next->set_unlike(unlike);
+  std::lock_guard lock(index_mu_);
+  return notes_ = std::move(next);
+}
+
+void SemanticIndex::relink_all() {
+  const auto e = current();
+  const auto now = notes(true);
+  if (!e || !now) return;
   std::vector<NoteStore::SemanticLink> links;
-  for (size_t i = 0; i < notes.size(); ++i) {
-    {
-      std::lock_guard lock(queue_mu_);
-      if (stop_ || relink_) return;  // shutting down, or already outdated
-    }
-    Scored best;
-    for (size_t j = 0; j < notes.size(); ++j) {
-      if (j == i) continue;
-      const float s = dot(notes[i].second, notes[j].second);
-      if (s >= threshold && !apart.count(std::minmax(notes[i].first, notes[j].first))) best.emplace_back(notes[j].first, s);
-    }
-    keep_best(best, kLinksPerNote);
-    for (const auto& [other, score] : best) links.push_back({notes[i].first, other, score});
-  }
-  if (e != current()) return;
+  const bool done = now->all(
+      kLinksPerNote,
+      [&](int64_t id, const Scored& best) {
+        for (const auto& [other, score] : best) links.push_back({id, other, score});
+      },
+      [&] {
+        std::lock_guard lock(queue_mu_);
+        return !stop_ && !relink_;  // shutting down, or already outdated
+      });
+  if (!done || e != current()) return;
   store_.replace_semantic_links(links);
-  linked_notes_ = notes.size();
+  linked_notes_ = now->size();
 }
 
 void SemanticIndex::index_put(int64_t id, const std::vector<float>& v) {
@@ -369,18 +447,17 @@ SemanticIndex::Scored SemanticIndex::knn(const std::vector<float>& v, size_t k, 
 }
 
 SemanticIndex::Scored SemanticIndex::similar(int64_t id, size_t k) {
-  // Compares with every note: the HNSW index is ordered by the uncentred vectors and would
-  // return other neighbours. A few milliseconds for thousands of notes.
+  const auto now = notes();
+  if (!now) return {};
+  // The worker changes a large vault's notes one by one.
   std::lock_guard lock(index_mu_);
-  auto it = vectors_.find(id);
-  if (it == vectors_.end()) return {};
-  const auto c = centre();
-  const auto v = centred(it->second, c, language_);
-  Scored out;
-  out.reserve(vectors_.size());
-  for (const auto& [other, u] : vectors_)
-    if (other != id && u.size() == v.size() && !unlike(id, other)) out.emplace_back(other, dot(v, centred(u, c, language_)));
-  keep_best(out, k);
+  return similar_here(*now, id, k);
+}
+
+SemanticIndex::Scored SemanticIndex::similar_here(const SimilarNotes& notes, int64_t id, size_t k) const {
+  Scored out = notes.similar(id, k + 4);
+  std::erase_if(out, [&](const auto& s) { return !vectors_.count(s.first); });  // deleted since
+  if (out.size() > k) out.resize(k);
   return out;
 }
 

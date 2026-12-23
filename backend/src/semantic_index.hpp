@@ -1,6 +1,5 @@
 #pragma once
 
-#include <algorithm>
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
@@ -16,6 +15,7 @@
 
 #include "embedder.hpp"
 #include "note_store.hpp"
+#include "similar_notes.hpp"
 
 namespace hnswlib {
 template <typename T>
@@ -49,6 +49,11 @@ class SemanticIndex {
   Scored similar(int64_t id, size_t k);
   // The pairs the user does not find similar have changed. `relink`: also look for new links.
   void unlike_changed(bool relink);
+  // The vectors of a note's passages, as the passage index keeps them. Links are only updated by passages_done().
+  void set_passages(int64_t id, const std::string& model, std::vector<std::vector<int8_t>> passages);
+  void passages_done();
+  // Which passage of one note is closest to which of the other.
+  std::pair<size_t, size_t> closest(const std::vector<std::vector<int8_t>>& a, const std::vector<std::vector<int8_t>>& b);
   Scored search(const std::string& query, size_t k);
 
   // Embeddings of arbitrary texts (same space as the notes), e.g. to compare passages. Empty if disabled.
@@ -78,17 +83,17 @@ class SemanticIndex {
     std::lock_guard lock(model_mu_);
     return embedder_;
   }
-  static float note_threshold(const Embedder& e) {
-    return e.centred_threshold() > 0 ? e.centred_threshold() : e.link_threshold();
-  }
+  static float note_threshold(const Embedder& e);
   void build_index(const std::shared_ptr<Embedder>& e);
   void worker();
   void process(int64_t id);
   void index_put(int64_t id, const std::vector<float>& v);
   Scored knn(const std::vector<float>& v, size_t k, int64_t exclude);
   std::vector<float> centre() const;  // needs index_mu_
+  std::shared_ptr<const SimilarNotes> notes(bool fresh = false);
+  void refresh(const std::shared_ptr<Embedder>& e, const std::set<int64_t>& ids, bool with_links);
+  Scored similar_here(const SimilarNotes& notes, int64_t id, size_t k) const;  // needs index_mu_
   void relink_all();
-  bool unlike(int64_t a, int64_t b) const { return unlike_.count({std::min(a, b), std::max(a, b)}) > 0; }  // needs index_mu_
 
   NoteStore& store_;
   std::function<void(int64_t)> on_changed_, on_removed_;
@@ -100,15 +105,20 @@ class SemanticIndex {
   std::unique_ptr<hnswlib::InnerProductSpace> space_;
   std::unique_ptr<hnswlib::HierarchicalNSW<float>> hnsw_;
   std::unordered_map<int64_t, std::vector<float>> vectors_;
+  std::unordered_map<int64_t, std::vector<std::vector<int8_t>>> passages_;  // of notes with more than one
+  std::string passages_model_;
   std::vector<float> background_;  // mean embedding of unrelated texts; empty = notes are compared as they are
-  std::vector<float> language_;    // unit vector left out of every comparison (Embedder::remove_language), or empty
-  std::set<std::pair<int64_t, int64_t>> unlike_;  // (smaller id, larger id)
+  SimilarNotes::Space space_of_;   // without the centre, which changes with the notes
+  std::shared_ptr<SimilarNotes> notes_;  // replaced as a whole or, by the worker, changed; null = has to be made
+  std::mutex notes_mu_;                  // taken before index_mu_ by whoever makes or changes it
   size_t capacity_ = 0;
   size_t dim_ = 0;
 
   std::mutex queue_mu_;
   std::condition_variable queue_cv_;
   std::map<int64_t, int64_t> queue_;  // note id -> earliest processing time (ms)
+  std::set<int64_t> refresh_;   // notes whose passages have changed
+  bool passages_done_ = false;
   bool relink_ = false;         // recompute the semantic links of all notes
   size_t linked_notes_ = 0;     // number of notes at the last relink (worker thread only)
   bool stop_ = false;

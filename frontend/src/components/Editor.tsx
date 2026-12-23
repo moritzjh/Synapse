@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, cardApi, extractWikilinks, semanticApi, titleOf, type Card, type Exam, type Neighbor, type Note, type NoteSummary, type Tree } from '../api'
 import RichEditor, { toDoc, type Doc } from '../editor/RichEditor'
 import { Icon } from './Icons'
+import SimilarNotes from './SimilarNotes'
 import AddCard from './AddCard'
 import MoreMenu from './MoreMenu'
 import AiProblem from '../ai/Problem'
@@ -69,6 +70,7 @@ export default function NotePage(props: Props) {
   const [status, setStatus] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved')
   const [backlinks, setBacklinks] = useState<NoteSummary[]>([])
   const [similar, setSimilar] = useState<Neighbor[]>([])
+  const [unlike, setUnlike] = useState<Neighbor[]>([])
   const [cards, setCards] = useState<Card[]>([])
   const [source, setSource] = useState<string | null>(null) // raw Markdown mode
   const ai = useAi()
@@ -115,6 +117,7 @@ export default function NotePage(props: Props) {
     api.backlinks(noteId).then(setBacklinks)
     cardApi.noteCards(noteId).then(setCards)
     semanticApi.similar(noteId).then(setSimilar).catch(() => setSimilar([]))
+    semanticApi.unlike(noteId).then(setUnlike).catch(() => setUnlike([]))
   }, [noteId])
 
   useEffect(() => {
@@ -573,7 +576,7 @@ export default function NotePage(props: Props) {
           /></div>
         )}
 
-        {source === null && (links.length > 0 || backlinks.length > 0 || similar.length > 0 || cards.length > 0) && (
+        {source === null && (links.length > 0 || backlinks.length > 0 || similar.length > 0 || unlike.length > 0 || cards.length > 0) && (
           <div className="connections">
             {links.length > 0 && (
               <ConnSection id="links" title={t('Verlinkt')} count={links.length}>
@@ -593,15 +596,12 @@ export default function NotePage(props: Props) {
                 </div>
               </ConnSection>
             )}
-            {similar.length > 0 && (
+            {(similar.length > 0 || unlike.length > 0) && (
               <ConnSection id="similar" title={t('Ähnlich')} count={Math.min(similar.length, 6)}>
-                <div className="conn-list">
-                  {similar.slice(0, 6).map((s) => (
-                    <button key={s.id} onClick={() => onOpenNote(s.id)}>
-                      {titleOf(s.title)} <span className="score">{Math.round(s.score * 100)}%</span>
-                    </button>
-                  ))}
-                </div>
+                <SimilarNotes
+                  key={noteId} noteId={noteId} notes={similar.slice(0, 6)} hidden={unlike} onOpen={onOpenNote}
+                  onChanged={() => Promise.all([semanticApi.similar(noteId).then(setSimilar), semanticApi.unlike(noteId).then(setUnlike)])}
+                />
               </ConnSection>
             )}
             {cards.length > 0 && (

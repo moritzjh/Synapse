@@ -86,7 +86,9 @@ add_library(synapse_core STATIC
   src/fsrs.cpp
   src/tokenizer.cpp
   src/embedder.cpp
+  src/note_model.cpp
   src/semantic_index.cpp
+  src/similar_notes.cpp
   src/models.cpp
   src/markdown.cpp
   src/vault.cpp

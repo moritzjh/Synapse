@@ -200,6 +200,16 @@ export default {
   'Suchbegriff oder path:…': 'Search term or path:…',
   'Gruppe entfernen': 'Remove group',
 
+  // Similar notes
+  'Warum ähnlich?': 'Why similar?',
+  'Warum ist „{title}“ ähnlich?': 'Why is “{title}” similar?',
+  'Hier': 'Here',
+  'Passt nicht': 'Does not fit',
+  '„{title}“ ausgeblendet.': '“{title}” hidden.',
+  '{n} ausgeblendet': '{n} hidden',
+  'Wieder zeigen': 'Show again',
+  'Das hat nicht geklappt.': 'That did not work.',
+
   // Graph presets
   'Klar': 'Clean',
   'Prüfung ändern': 'Edit exam',

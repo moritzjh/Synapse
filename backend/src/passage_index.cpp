@@ -342,6 +342,50 @@ void PassageIndex::load_vectors(int64_t source) {
     const float n = norm(v);
     vectors_[s.col_int(1)].push_back({id, n, std::move(v)});
   }
+  if (source) return tell_semantic(source);
+  std::vector<int64_t> sources;
+  for (const auto& [id, _] : vectors_) sources.push_back(id);
+  for (int64_t id : sources) tell_semantic(id);
+}
+
+// The vectors of a note's passages, once all are there. They also tell which notes are similar.
+void PassageIndex::tell_semantic(int64_t source) {
+  if (model_.empty()) return;
+  const auto& v = vectors_[source];
+  Stmt s(*db_, "SELECT ref, (SELECT COUNT(*) FROM passages WHERE source_id = ?1) FROM sources WHERE id = ?1 AND kind = 'note'");
+  s.bind(1, source);
+  if (!s.step() || s.col_int(1) != static_cast<int64_t>(v.size())) return;
+  std::vector<std::vector<int8_t>> all;
+  for (const auto& p : v) all.push_back(p.v);
+  semantic_.set_passages(std::stoll(s.col_text(0)), model_, std::move(all));
+}
+
+std::optional<std::pair<Passage, Passage>> PassageIndex::closest(int64_t note, int64_t other) {
+  std::vector<int64_t> ids[2];
+  std::vector<std::vector<int8_t>> v[2];
+  {
+    std::lock_guard lock(mu_);
+    for (int i : {0, 1}) {
+      Stmt s(*db_, "SELECT id FROM sources WHERE kind = 'note' AND ref = ?");
+      const std::string ref = std::to_string(i ? other : note);
+      s.bind(1, ref);
+      const auto found = s.step() ? vectors_.find(s.col_int(0)) : vectors_.end();
+      if (found == vectors_.end() || found->second.empty()) return std::nullopt;
+      for (const auto& p : found->second) ids[i].push_back(p.passage), v[i].push_back(p.v);
+    }
+  }
+  const auto best = semantic_.closest(v[0], v[1]);
+  auto read = [&](int64_t id) {
+    Stmt s(*db_, "SELECT heading, path, anchor, text FROM passages WHERE id = ?");
+    s.bind(1, id);
+    Passage p;
+    if (s.step()) p.heading = s.col_text(0), p.path = s.col_text(1), p.anchor = s.col_text(2), p.text = s.col_text(3);
+    return p;
+  };
+  std::lock_guard lock(mu_);
+  std::pair out{read(ids[0][best.first]), read(ids[1][best.second])};
+  if (out.first.text.empty() || out.second.text.empty()) return std::nullopt;  // changed meanwhile
+  return out;
 }
 
 void PassageIndex::load_model(const std::string& model) {
@@ -361,7 +405,10 @@ bool PassageIndex::embed_next() {
   std::string text;
   {
     std::lock_guard lock(mu_);
-    if (to_embed_.empty()) return false;
+    if (to_embed_.empty()) {
+      semantic_.passages_done();
+      return false;
+    }
     id = to_embed_.front();
     to_embed_.pop_front();
     Stmt s(*db_, "SELECT title, path, text FROM passages WHERE id = ?");
@@ -378,7 +425,11 @@ bool PassageIndex::embed_next() {
   Stmt s(*db_, "SELECT source_id FROM passages WHERE id = ?");
   s.bind(1, id);
   const float n = norm(v);
-  if (s.step()) vectors_[s.col_int(0)].push_back({id, n, std::move(v)});
+  if (s.step()) {
+    const int64_t source = s.col_int(0);
+    vectors_[source].push_back({id, n, std::move(v)});
+    tell_semantic(source);
+  }
   return true;
 }
 

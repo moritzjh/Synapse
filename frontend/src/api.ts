@@ -256,8 +256,18 @@ export const explainApi = {
   compare: (id: number, text: string) => request<ExplainResult>(`/notes/${id}/explain`, { method: 'POST', body: JSON.stringify({ text }) }),
 }
 
+/** The two passages that make notes similar; empty while they are not read yet. */
+export interface Why {
+  here?: { text: string }
+  there?: { text: string }
+}
+
 export const semanticApi = {
   similar: (id: number) => request<Neighbor[]>(`/notes/${id}/similar`),
+  why: (id: number, other: number) => request<Why>(`/notes/${id}/similar/${other}/why`),
+  /** Notes the user does not find similar to this one. */
+  unlike: (id: number) => request<Neighbor[]>(`/notes/${id}/unlike`),
+  setUnlike: (id: number, other: number, on: boolean) => request<void>(`/notes/${id}/unlike/${other}`, { method: on ? 'PUT' : 'DELETE' }),
   search: (q: string) => request<Neighbor[]>(`/semantic-search?q=${encodeURIComponent(q)}`),
   status: () => request<Status>('/status'),
 }

@@ -80,6 +80,9 @@ class PassageIndex {
   };
   Progress pending();
 
+  // Why two notes are similar: the passage of each that is closest to one of the other. Nothing if they are not indexed yet.
+  std::optional<std::pair<Passage, Passage>> closest(int64_t note, int64_t other);
+
  private:
   // Vectors are kept as bytes: a quarter of the memory, and the ranking stays the same.
   struct Vec {
@@ -99,6 +102,7 @@ class PassageIndex {
   void load_vectors(int64_t source = 0);  // needs mu_
   void load_model(const std::string& model);
   bool embed_next();
+  void tell_semantic(int64_t source);  // needs mu_
 
   NoteStore& store_;
   SemanticIndex& semantic_;

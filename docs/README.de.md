@@ -336,7 +336,10 @@ gegen die HuggingFace-Referenz geprüft (identische Token-IDs, identische Kosinu
 | GET/PUT/DELETE | `/api/notes/:id`      | Notiz lesen / speichern / löschen           |
 | POST    | `/api/notes`                 | `{title, content}` anlegen (content = TipTap-JSON oder Text) |
 | GET     | `/api/notes/:id/backlinks`   | Notizen, die hierher verlinken              |
-| GET     | `/api/notes/:id/similar`     | semantisch ähnliche Notizen                 |
+| GET     | `/api/notes/:id/similar`     | semantisch ähnliche Notizen, ohne schon verlinkte |
+| GET     | `/api/notes/:id/similar/:other/why` | die beiden Abschnitte, die sich am ähnlichsten sind |
+| GET     | `/api/notes/:id/unlike`      | als „passt nicht“ markierte Notizen         |
+| PUT, DELETE | `/api/notes/:id/unlike/:other` | Paar als „passt nicht“ markieren, zurücknehmen |
 | GET     | `/api/notes/:id/cards`       | Karteikarten dieser Notiz                   |
 | GET     | `/api/search?q=`             | Volltextsuche                               |
 | GET     | `/api/semantic-search?q=`    | Suche nach Bedeutung                        |

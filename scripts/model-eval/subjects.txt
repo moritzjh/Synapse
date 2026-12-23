@@ -1,0 +1,82 @@
+# language|subject|titles of Wikipedia articles, for directions.py. None of these subjects is in topics.txt or holdout.txt.
+de|lineare algebra|Vektorraum;Matrix (Mathematik);Determinante;Eigenwerte und Eigenvektoren;Lineare Abbildung;Basis (Vektorraum);Skalarprodukt;Kreuzprodukt;Lineares Gleichungssystem;Gaußsches Eliminationsverfahren;Orthogonalität;Inverse Matrix
+de|geometrie|Dreieck;Kreis;Satz des Pythagoras;Satz des Thales;Viereck;Kugel;Pyramide (Geometrie);Sinus und Kosinus;Kreiszahl;Prisma (Geometrie);Zylinder (Geometrie);Kegel (Geometrie)
+de|astronomie|Sonne;Mond;Mars (Planet);Jupiter (Planet);Saturn (Planet);Schwarzes Loch;Galaxie;Milchstraße;Komet;Supernova;Urknall;Exoplanet
+de|geologie|Vulkan;Erdbeben;Plattentektonik;Granit;Basalt;Sedimente und Sedimentgesteine;Erosion (Geologie);Mineral;Gletscher;Fossil;Karst;Magma
+de|wetter|Wolke;Gewitter;Regen;Wind;Tiefdruckgebiet;Hochdruckgebiet;Luftfeuchtigkeit;Schnee;Tornado;Nebel;Hagel;Föhn
+de|musiktheorie|Tonleiter;Akkord;Intervall (Musik);Dur;Moll (Musik);Quintenzirkel;Takt (Musik);Kontrapunkt;Notenschlüssel;Kadenz (Harmonielehre);Rhythmus (Musik);Tonart
+de|komponisten|Johann Sebastian Bach;Ludwig van Beethoven;Wolfgang Amadeus Mozart;Franz Schubert;Johannes Brahms;Richard Wagner;Robert Schumann;Joseph Haydn;Antonio Vivaldi;Frédéric Chopin;Gustav Mahler;Georg Friedrich Händel
+de|instrumente|Violine;Klavier;Flöte;Trompete;Schlagzeug;Violoncello;Orgel;Saxophon;Klarinette;Oboe;Posaune;Harfe
+de|malerei|Impressionismus (Malerei);Expressionismus;Kubismus;Surrealismus;Vincent van Gogh;Claude Monet;Pablo Picasso;Rembrandt van Rijn;Albrecht Dürer;Romantik;Ölmalerei;Aquarell
+de|architektur|Gotik;Romanik;Renaissance;Barock;Klassizismus;Jugendstil;Bauhaus;Fachwerkhaus;Kölner Dom;Säule;Gewölbe;Basilika (Bautyp)
+de|fußball|Fußball;Abseits (Fußball);FC Bayern München;Borussia Dortmund;Elfmeter;Fußball-Bundesliga;Fußball-Weltmeisterschaft;Torwart;DFB-Pokal;Schiedsrichter (Fußball);UEFA Champions League;Freistoß (Fußball)
+de|wintersport|Skispringen;Biathlon;Eishockey;Eiskunstlauf;Skilanglauf;Snowboard;Bobsport;Rodeln;Curling;Eisschnelllauf;Skifahren;Nordische Kombination
+de|auto|Ottomotor;Dieselmotor;Getriebe;Kupplung;Bremse;Elektroauto;Autoreifen;Airbag;Katalysator (Auto);Volkswagen;Kurbelwelle;Turbolader
+de|luftfahrt|Flugzeug;Hubschrauber;Strahltriebwerk;Airbus;Boeing;Tragfläche;Segelflugzeug;Pilot;Ballon;Zeppelin;Cockpit;Lufthansa
+de|eisenbahn|Lokomotive;Dampflokomotive;Intercity-Express;Bahnhof;Deutsche Bahn;Weiche (Bahn);Schiene (Schienenverkehr);Güterwagen;Straßenbahn;Stellwerk;Spurweite (Bahn);U-Bahn
+de|schifffahrt|Schiff;Segelschiff;Anker;Leuchtturm;Hafen;Container;Kompass;U-Boot;Kreuzfahrt;Schleuse;Tanker;Titanic (Schiff)
+de|garten|Tomate;Kartoffel;Gurke;Kompost;Dünger;Gießkanne;Rose;Rasen;Hochbeet;Gewächshaus;Karotte;Zucchini
+de|hunde|Haushund;Deutscher Schäferhund;Dackel;Pudel;Welpe;Wolf;Labrador Retriever;Golden Retriever;Border Collie;Blindenhund;Rottweiler;Hundeschule
+de|vögel|Amsel;Kohlmeise;Mäusebussard;Weißstorch;Haussperling;Eulen;Pinguine;Specht;Buntspecht;Rabe;Adler;Vogelzug
+de|insekten|Schmetterlinge;Westliche Honigbiene;Ameisen;Käfer;Libellen;Stubenfliege;Stechmücken;Heuschrecken;Wespen;Hummeln;Metamorphose (Zoologie);Insekten
+de|botanik|Photosynthese;Blatt (Pflanze);Wurzel (Pflanze);Blüte;Bestäubung;Moose;Farne;Stomata;Xylem;Samen (Pflanze);Chlorophyll;Keimung
+de|infektionen|Tuberkulose;Masern;Influenza;Malaria;Cholera;Pest;HIV;Tetanus;Pocken;Impfung;Borreliose;Hepatitis B
+de|arzneimittel|Acetylsalicylsäure;Ibuprofen;Paracetamol;Penicilline;Insulin;Morphin;Antibiotikum;Cortison;Placebo;Betablocker;Metformin;Diuretikum
+de|vitamine|Vitamin;Vitamin C;Vitamin D;Calcium;Eisen;Magnesium;Jod;Protein;Kohlenhydrate;Fette;Ballaststoffe;Zink
+de|griechische mythologie|Zeus;Athene;Herakles;Odysseus;Poseidon;Hades;Aphrodite;Apollon;Prometheus;Achilleus;Medusa;Ödipus
+de|ägypten|Pharao;Tutanchamun;Ramses II.;Cheops-Pyramide;Mumie;Hieroglyphen;Nil;Kleopatra VII.;Echnaton;Sphinx;Osiris;Nofretete
+de|mittelalter|Lehnswesen;Ritter;Karl der Große;Kreuzzug;Burg;Hanse;Investiturstreit;Leibeigenschaft;Zunft;Friedrich I. (HRR);Minnesang;Goldene Bulle
+de|reformation|Martin Luther;95 Thesen;Augsburger Religionsfrieden;Dreißigjähriger Krieg;Ulrich Zwingli;Johannes Calvin;Bauernkrieg;Westfälischer Friede;Philipp Melanchthon;Ablass;Gegenreformation;Reichstag zu Worms (1521)
+de|erster weltkrieg|Erster Weltkrieg;Attentat von Sarajevo;Schlacht um Verdun;Schlieffen-Plan;Julikrise;Friedensvertrag von Versailles;Stellungskrieg;Wilhelm II. (Deutsches Reich);Mittelmächte;Triple Entente;Paul von Hindenburg;Dolchstoßlegende
+de|kalter krieg|Kalter Krieg;Kubakrise;Berliner Mauer;Koreakrieg;NATO;Warschauer Pakt;Marshallplan;Vietnamkrieg;Truman-Doktrin;Michail Sergejewitsch Gorbatschow;Eiserner Vorhang;Berlin-Blockade
+de|ddr|Deutsche Demokratische Republik;Ministerium für Staatssicherheit;Erich Honecker;Walter Ulbricht;Sozialistische Einheitspartei Deutschlands;Aufstand des 17. Juni;Freie Deutsche Jugend;Trabant (Pkw);Montagsdemonstrationen 1989/1990 in der DDR;Volkskammer;Intershop;Palast der Republik
+de|islam|Islam;Koran;Mohammed;Mekka;Ramadan;Scharia;Moschee;Sunniten;Schiiten;Haddsch;Imam;Kalifat
+de|christentum|Bibel;Jesus von Nazaret;Taufe;Papst;Ostern;Weihnachten;Evangelium (Buch);Trinität;Bergpredigt;Paulus von Tarsus;Abendmahl;Kirche (Architektur)
+de|buddhismus|Buddhismus;Siddhartha Gautama;Nirwana;Zen;Dalai Lama;Vier edle Wahrheiten;Karma;Meditation;Mahayana;Stupa;Theravada;Dharma
+de|staat|Bundestag;Deutscher Bundestag;Bundesrat (Deutschland);Bundeskanzler (Deutschland);Bundespräsident (Deutschland);Grundgesetz für die Bundesrepublik Deutschland;Bundesverfassungsgericht;Gewaltenteilung;Föderalismus;Wahlrecht;Fünf-Prozent-Hürde;Fraktion (Politik)
+de|strafrecht|Mord (Deutschland);Totschlag (Deutschland);Diebstahl (Deutschland);Betrug;Notwehr;Vorsatz (Deutschland);Fahrlässigkeit;Körperverletzung;Versuch (StGB);Raub (Deutschland);Schuld (Strafrecht);Beihilfe
+de|europa|Europäische Union;Europäische Kommission;Europäisches Parlament;Rat der Europäischen Union;Vertrag von Lissabon;Schengener Abkommen;Europäischer Gerichtshof;Vertrag von Maastricht;Euro;Europäischer Rat;Römische Verträge;Brexit
+de|marketing|Marketing;Werbung;Marke;Marktforschung;Zielgruppe;Produktlebenszyklus;Preispolitik;Kundenbindung;Vertrieb;Public Relations;SWOT-Analyse;Marktsegmentierung
+de|buchhaltung|Bilanz;Doppelte Buchführung;Gewinn- und Verlustrechnung;Konto;Rückstellung;Eigenkapital;Fremdkapital;Kostenrechnung;Deckungsbeitrag;Cashflow;Inventur;Handelsgesetzbuch
+de|börse|Aktie;Anleihe;DAX;Dividende;Börse;Option (Wirtschaft);Investmentfonds;Exchange-traded fund;Future;Leerverkauf;Kurs-Gewinn-Verhältnis;Volatilität
+de|linguistik|Phonologie;Morphologie (Linguistik);Syntax;Semantik;Phonem;Pragmatik (Linguistik);Morphem;Ferdinand de Saussure;Noam Chomsky;Dialekt;Etymologie;Lexem
+de|stilmittel|Metapher;Alliteration;Anapher;Sonett;Reim;Ballade;Ironie;Hyperbel (Sprache);Versmaß;Personifikation;Novelle;Fabel
+de|shakespeare|William Shakespeare;Hamlet;Romeo und Julia;Macbeth;Othello;König Lear;Ein Sommernachtstraum;Der Sturm (Shakespeare);Globe Theatre;Der Kaufmann von Venedig;Julius Caesar (Shakespeare);Richard III. (Drama)
+de|moderne literatur|Thomas Mann;Bertolt Brecht;Hermann Hesse;Günter Grass;Buddenbrooks;Der Steppenwolf;Mutter Courage und ihre Kinder;Die Blechtrommel;Heinrich Böll;Max Frisch;Homo faber (Roman);Die Dreigroschenoper
+de|betriebssysteme|Betriebssystem;Linux;Unix;Microsoft Windows;Prozess (Informatik);Thread (Informatik);Dateisystem;Kernel (Betriebssystem);Virtuelle Speicherverwaltung;Scheduler;Deadlock (Informatik);Gerätetreiber
+de|hardware|Prozessor;Arbeitsspeicher;Festplattenlaufwerk;Grafikkarte;Hauptplatine;Solid-State-Drive;Transistor;Universal Serial Bus;Netzteil;Cache;Bit;Von-Neumann-Architektur
+de|kryptographie|RSA-Kryptosystem;Advanced Encryption Standard;Kryptographie;Digitale Signatur;Hashfunktion;Caesar-Verschlüsselung;Enigma (Maschine);Asymmetrisches Kryptosystem;Symmetrisches Kryptosystem;Diffie-Hellman-Schlüsselaustausch;Data Encryption Standard;Public-Key-Infrastruktur
+de|programmiersprachen|Java (Programmiersprache);C (Programmiersprache);C++;JavaScript;PHP;Ruby (Programmiersprache);Haskell (Programmiersprache);Lisp;Compiler;Objektorientierte Programmierung;Rekursion;Variable (Programmierung)
+de|web|Hypertext Markup Language;Cascading Style Sheets;Extensible Markup Language;Webbrowser;World Wide Web;Uniform Resource Locator;Webserver;Ajax (Programmierung);Content-Management-System;Suchmaschine;HTTP-Cookie;Website
+de|softwaretechnik|Softwaretechnik;Unified Modeling Language;Entwurfsmuster;Scrum;Extreme Programming;Softwaretest;Refactoring;Wasserfallmodell;Anforderungsanalyse;Klassendiagramm;Modultest;Lastenheft
+de|elektrotechnik|Elektrischer Strom;Elektrische Spannung;Elektrischer Widerstand;Ohmsches Gesetz;Kondensator (Elektrotechnik);Spule (Elektrotechnik);Diode;Transformator;Wechselstrom;Elektromotor;Batterie;Kirchhoffsche Regeln
+de|thermodynamik|Temperatur;Wärme;Entropie;Enthalpie;Erster Hauptsatz der Thermodynamik;Ideales Gas;Carnot-Prozess;Wärmepumpe;Wärmekapazität;Druck (Physik);Aggregatzustand;Dampfmaschine
+de|quantenphysik|Quantenmechanik;Heisenbergsche Unschärferelation;Schrödingers Katze;Elektron;Photon;Photoelektrischer Effekt;Bohrsches Atommodell;Schrödingergleichung;Quantenverschränkung;Spin;Max Planck;Werner Heisenberg
+de|kernphysik|Radioaktivität;Kernspaltung;Kernfusion;Kernkraftwerk;Uran;Halbwertszeit;Alphastrahlung;Betastrahlung;Gammastrahlung;Neutron;Nuklearkatastrophe von Tschernobyl;Isotop
+de|energie|Windkraftanlage;Photovoltaik;Wasserkraftwerk;Erdöl;Erdgas;Kohle;Biogas;Geothermie;Solarthermie;Stromnetz;Pumpspeicherkraftwerk;Braunkohle
+de|bauen|Beton;Ziegel (Baustoff);Zement;Stahlbeton;Dach;Fundament (Bauwesen);Estrich;Dämmstoff;Statik (Physik);Mörtel;Gips;Holzbau
+de|getränke|Bier;Wein;Whisky;Kaffee;Tee;Espresso;Hopfen;Sekt;Reinheitsgebot;Champagner;Grüner Tee;Weinrebe
+de|spiele|Skat;Poker;Go (Spiel);Backgammon;Monopoly;Die Siedler von Catan;Doppelkopf;Dame (Spiel);Mühle (Spiel);Rommé;Mensch ärgere Dich nicht;Kniffel
+de|soziologie|Soziologie;Max Weber;Émile Durkheim;Karl Marx;Soziale Rolle;Soziale Schichtung;Sozialisation;Pierre Bourdieu;Niklas Luhmann;Habitus (Soziologie);Soziale Norm;Soziale Ungleichheit
+de|pädagogik|Pädagogik;Maria Montessori;Waldorfschule;Jean Piaget;Johann Heinrich Pestalozzi;Didaktik;Kindergarten;Inklusion (Pädagogik);Lernen;Gymnasium;Friedrich Fröbel;Erlebnispädagogik
+de|evolution|Evolution;Charles Darwin;Natürliche Selektion;Homo sapiens;Neandertaler;Sexuelle Selektion;Artbildung;Adaptive Radiation;Jean-Baptiste de Lamarck;Dinosaurier;Archaeopteryx;Homologie (Biologie)
+de|flüsse|Rhein;Donau;Elbe;Mosel;Main;Weser;Neckar;Oder;Isar;Havel;Spree;Mündung (Gewässer)
+de|berge|Alpen;Mount Everest;Zugspitze;Matterhorn;Mont Blanc;Harz (Mittelgebirge);Himalaya;Schwarzwald;Bergsteigen;Klettern;Alpenverein;Großglockner
+de|japan|Japan;Tokio;Samurai;Sushi;Shintō;Kimono;Fuji (Vulkan);Origami;Manga;Geisha;Hiroshima;Kyōto
+de|usa|Vereinigte Staaten;Washington, D.C.;New York City;Kongress der Vereinigten Staaten;Abraham Lincoln;Sezessionskrieg;George Washington;Unabhängigkeitserklärung der Vereinigten Staaten;Präsident der Vereinigten Staaten;Kalifornien;Amerikanischer Unabhängigkeitskrieg;John F. Kennedy
+de|fotografie|Fotografie;Blende (Optik);Belichtungszeit;Schärfentiefe;Digitalkamera;Spiegelreflexkamera;Objektiv (Optik);Stativ;Porträtfotografie;Weißabgleich;Brennweite;Filmempfindlichkeit
+de|medien|Zeitung;Fernsehen;Hörfunk;Journalist;Reportage;ARD;ZDF;Der Spiegel;Pressefreiheit;Interview;Boulevardzeitung;Nachrichtenagentur
+de|film|Regisseur;Drehbuch;Alfred Hitchcock;Filmschnitt;Oscar;Stummfilm;Metropolis (Film);Filmmusik;Star Wars;Western;Kameraeinstellung;Schauspieler
+simple|climate|Climate change;Greenhouse effect;Greenhouse gas;Carbon dioxide;Fossil fuel;Renewable energy;Global warming;Ozone layer;Deforestation;Kyoto Protocol;Sea level;Glacier
+simple|oceans|Ocean;Whale;Shark;Coral reef;Dolphin;Octopus;Tide;Plankton;Pacific Ocean;Jellyfish;Seal;Squid
+simple|space flight|NASA;Apollo 11;Rocket;International Space Station;Astronaut;Space Shuttle;Satellite;Sputnik 1;Yuri Gagarin;Hubble Space Telescope;Neil Armstrong;Moon landing
+simple|english grammar|Noun;Verb;Adjective;Adverb;Pronoun;Preposition;Conjunction (grammar);Sentence;Grammatical tense;Article (grammar);Plural;Clause
+simple|industrial age|Industrial Revolution;Steam engine;James Watt;Factory;Spinning jenny;Railway;Coal;Child labour;Capitalism;Trade union;Karl Marx;Textile
+simple|world war 2|World War II;Winston Churchill;Battle of Stalingrad;Attack on Pearl Harbor;Normandy landings;Battle of Britain;Atomic bombings of Hiroshima and Nagasaki;Joseph Stalin;Blitzkrieg;Franklin D. Roosevelt;Operation Barbarossa;Benito Mussolini
+simple|us civil rights|Martin Luther King, Jr.;Rosa Parks;Civil rights movement;Malcolm X;Racial segregation;Slavery;Ku Klux Klan;Montgomery Bus Boycott;Brown v. Board of Education;Jim Crow laws;Frederick Douglass;Harriet Tubman
+simple|money|Money;Bank;Loan;Interest;Credit card;Insurance;Mortgage;Stock market;Currency;Debt;Budget
+simple|basketball|Basketball;National Basketball Association;Michael Jordan;LeBron James;Los Angeles Lakers;Slam dunk;Chicago Bulls;Kobe Bryant;Point guard;Boston Celtics;Free throw;Shaquille O'Neal
+simple|logic|Logic;Set theory;Boolean algebra;Proof;Axiom;Mathematical induction;Truth table;Paradox;Prime number;Function (mathematics);Integer;Set
+simple|bacteria|Bacteria;Virus;Antibiotic;Cell (biology);Immune system;Vaccine;Fungus;Infection;Microscope;Louis Pasteur;Pathogen;Antibody
+simple|rock music|The Beatles;Rock music;Led Zeppelin;Queen (band);Punk rock;Electric guitar;Heavy metal music;Pink Floyd;Nirvana (band);Jimi Hendrix;The Rolling Stones;AC/DC
+simple|trees|Tree;Oak;Pine;Leaf;Forest;Maple;Birch;Wood;Willow;Beech;Conifer;Bark

@@ -1128,6 +1128,24 @@ void NoteStore::replace_semantic_links(const std::vector<SemanticLink>& links) {
   tx.commit();
 }
 
+std::vector<std::pair<int64_t, int64_t>> NoteStore::link_pairs() {
+  std::lock_guard lock(mu_);
+  Stmt s(db_, "SELECT DISTINCT w.source_id, n.id FROM wikilinks w JOIN notes n ON n.title = w.target_title COLLATE NOCASE WHERE n.id != w.source_id");
+  std::vector<std::pair<int64_t, int64_t>> out;
+  while (s.step()) out.emplace_back(s.col_int(0), s.col_int(1));
+  return out;
+}
+
+std::set<int64_t> NoteStore::linked(int64_t id) {
+  std::set<int64_t> out;
+  for (const auto& n : backlinks(id)) out.insert(n.id);
+  std::lock_guard lock(mu_);
+  Stmt s(db_, "SELECT n.id FROM wikilinks w JOIN notes n ON n.title = w.target_title COLLATE NOCASE WHERE w.source_id = ?");
+  s.bind(1, id);
+  while (s.step()) out.insert(s.col_int(0));
+  return out;
+}
+
 bool NoteStore::set_unlike(int64_t id, int64_t other, bool active) {
   std::lock_guard lock(mu_);
   auto uid_of = [&](int64_t note) {

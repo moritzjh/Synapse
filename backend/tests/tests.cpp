@@ -8,6 +8,7 @@
 #include <random>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <thread>
 #include <unistd.h>
 #if !defined(_WIN32)
@@ -37,7 +38,9 @@
 #include "unzip.hpp"
 #include "service.hpp"
 #include "sha256.hpp"
+#include "note_model.hpp"
 #include "secrets.hpp"
+#include "similar_notes.hpp"
 #include "wiki.hpp"
 #include "wikilinks.hpp"
 #include "test_sync.hpp"
@@ -271,6 +274,109 @@ void test_markdown_math() {
   if (doc_to_markdown(d) != md) std::cerr << doc_to_markdown(d);
   auto cards = extract_cards(d);
   CHECK(cards.size() == 1 && cards[0].front == "Energie $E = mc^2$" && cards[0].data["back"] == "Einstein");
+}
+
+// Small vectors that can be checked by hand; the real ones come from a model, see scripts/model-eval.
+void test_similar_notes() {
+  using V = std::vector<float>;
+  using I8 = std::vector<std::vector<int8_t>>;
+  const auto ids = [](const SimilarNotes::Scored& s) {
+    std::vector<int64_t> out;
+    for (const auto& [id, _] : s) out.push_back(id);
+    return out;
+  };
+  const auto score = [](const SimilarNotes& n, int64_t a, int64_t b) {
+    for (const auto& [id, s] : n.similar(a, 9))
+      if (id == b) return s;
+    return 0.f;
+  };
+  const auto near = [](float a, float b) { return std::abs(a - b) < 0.02f; };
+  const auto always = [] { return true; };
+  using Ids = std::vector<int64_t>;
+
+  // the closest first, nothing below the threshold, nothing for unknown notes
+  const std::unordered_map<int64_t, V> notes = {{1, {1, 0, 0}}, {2, {.8f, .6f, 0}}, {3, {.6f, .8f, 0}}, {4, {0, 0, 1}}};
+  SimilarNotes n(notes, {}, .5f);
+  CHECK(ids(n.similar(1, 9)) == Ids({2, 3}));
+  CHECK(ids(n.similar(1, 1)) == Ids({2}));
+  CHECK(n.similar(4, 9).empty() && n.similar(99, 9).empty());
+  CHECK(near(score(n, 1, 2), .8f) && near(score(n, 1, 3), .6f));
+  CHECK(SimilarNotes().similar(1, 9).empty());
+
+  // what does not fit is left out on both sides, and what is like it moves away
+  SimilarNotes sorted = n;
+  sorted.set_unlike({{2, 1}, {1, 99}});
+  CHECK(ids(sorted.similar(1, 9)) == Ids({3}) && ids(sorted.similar(2, 9)) == Ids({3}));
+  CHECK(score(sorted, 1, 3) < score(n, 1, 3) - .05f);
+  sorted.set_unlike({});
+  CHECK(sorted.similar(1, 9) == n.similar(1, 9));
+
+  // a link brings what is similar to the linked note closer; without similarity it changes nothing
+  SimilarNotes linked = n;
+  linked.set_links({{1, 3}});
+  CHECK(near(score(linked, 1, 2), .8f + .2f * .96f) && near(score(linked, 2, 1), score(linked, 1, 2)));
+  linked.set_links({{1, 4}});
+  CHECK(linked.similar(1, 9) == n.similar(1, 9));
+
+  // a page that links to everything says nothing
+  std::unordered_map<int64_t, V> many = notes;
+  SimilarNotes::Pairs index{{1, 3}};
+  for (int64_t i = 10; i < 20; ++i) many[i] = {0, 0, 1}, index.emplace_back(1, i);
+  SimilarNotes hub(many, {}, .5f);
+  hub.set_links(index);
+  CHECK(near(score(hub, 1, 2), .8f));
+
+  // passages: two long notes that share one of their two subjects are half similar, whatever their mean says
+  SimilarNotes parts(std::unordered_map<int64_t, V>{{1, {.7f, .7f, 0}}, {2, {.7f, 0, .7f}}, {3, {1, 0, 0}}}, {}, .4f);
+  const I8 a = {{100, 0, 0}, {0, 100, 0}}, b = {{0, 0, 50}, {50, 0, 0}};
+  parts.set_passages(1, a);
+  parts.set_passages(2, b);
+  CHECK(near(score(parts, 1, 2), .5f));
+  CHECK(near(score(parts, 1, 3), .75f));  // (1 + 0) / 2 and 1
+  CHECK(SimilarNotes::closest({}, a, b) == std::make_pair(size_t(0), size_t(1)));
+  parts.set_passages(1, {a[0]});  // one passage is the note itself
+  CHECK(near(score(parts, 1, 3), .7f / std::sqrt(.98f)) || near(score(parts, 1, 3), .7f));
+
+  // a new note and a changed one
+  n.put(5, {0, 0, 1});
+  CHECK(ids(n.similar(4, 9)) == Ids({5}) && n.size() == 5);
+  n.put(5, {1, 0, 0});
+  CHECK(n.similar(4, 9).empty() && ids(n.similar(1, 9)) == Ids({5, 2, 3}));
+
+  // the space: centre, language and the directions that count less
+  SimilarNotes::Space space;
+  space.centre = {1, 1, 1};
+  space.language = {0, 1, 0};
+  const V placed = space.place({4, 9, 5});
+  CHECK(near(placed[0], .6f) && near(placed[1], 0) && near(placed[2], .8f));
+  space.damp = {std::sqrt(.5f), 0, 0};  // half of the first number
+  const V damped = space.place({4, 9, 5});
+  CHECK(near(damped[0] / damped[2], .375f));
+
+  // all() finds the same as similar(), also with more notes than a block, passages and links
+  std::unordered_map<int64_t, V> crowd;
+  unsigned seed = 7;
+  const auto next = [&] { return static_cast<float>((seed = seed * 1103515245u + 12345u) >> 16 & 255) - 128.f; };
+  for (int64_t i = 1; i <= 300; ++i) crowd[i] = {next(), next(), next(), next()};
+  space = {};
+  space.centre = {1, 2, 3, 4};
+  SimilarNotes c(crowd, space, .6f);
+  for (int64_t i = 1; i <= 300; i += 7) c.set_passages(i, {{int8_t(i % 90), 5, 9, 1}, {3, int8_t(i % 70), 2, 8}, {1, 1, 1, int8_t(i % 50 + 1)}});
+  c.set_links({{1, 2}, {5, 9}, {8, 200}});
+  c.set_unlike({{3, 4}, {8, 9}});
+  size_t seen = 0;
+  bool equal = true;
+  CHECK(c.all(5, [&](int64_t id, const SimilarNotes::Scored& s) { ++seen, equal = equal && s == c.similar(id, 5); }, always));
+  CHECK(seen == 300 && equal);
+  CHECK(!c.all(5, [](int64_t, const SimilarNotes::Scored&) {}, [] { return false; }));
+
+  // what is shipped for a model has the size of its vectors
+  for (const auto& [name, dim] : {std::pair{"multilingual-e5-small", 384}, {"multilingual-e5-small-q8", 384}, {"paraphrase-multilingual-mpnet-q8", 768}}) {
+    const auto m = note_model(name, dim);
+    CHECK(m && m->threshold > 0 && m->damp.size() == size_t(dim) * 16);
+    CHECK(!note_model(name, 100));
+  }
+  CHECK(!note_model("something else", 384));
 }
 
 void test_explain() {
@@ -2665,6 +2771,7 @@ int main(int argc, char** argv) {
   test_markdown_blocks();
   test_markdown_math();
   test_explain();
+  test_similar_notes();
   test_vault_scopes();
   test_history();
   failures += test_sync(false, kSchema6);

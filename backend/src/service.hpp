@@ -91,7 +91,8 @@ class Service {
                                      const nlohmann::json& values);
 
   nlohmann::json backlinks(int64_t id);
-  nlohmann::json similar(int64_t id, size_t k = 8);
+  // `linked`: also notes that are linked to this one, by a [[link]] in either direction
+  nlohmann::json similar(int64_t id, size_t k = 8, bool linked = true);
   // Notes the user does not find similar to this one: [{id, title}]
   nlohmann::json unlike(int64_t id);
   void set_unlike(int64_t id, int64_t other, bool active);

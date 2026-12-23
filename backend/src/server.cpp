@@ -17,6 +17,7 @@
 #include "backups.hpp"
 #include "brain.hpp"
 #include "canvas_files.hpp"
+#include "fields.hpp"
 #include "headers.hpp"
 #include "markdown.hpp"
 #include "mcp.hpp"
@@ -1269,7 +1270,12 @@ bool SynapseServer::serve_once(bool& restart) {
     res.status = 204;
   });
   srv.Get(R"(/api/notes/(\d+)/backlinks)", [&](Req req, Res res) { send_json(res, svc.backlinks(path_id(req))); });
-  srv.Get(R"(/api/notes/(\d+)/similar)", [&](Req req, Res res) { send_json(res, svc.similar(path_id(req))); });
+  srv.Get(R"(/api/notes/(\d+)/similar)", [&](Req req, Res res) { send_json(res, svc.similar(path_id(req), 8, false)); });
+  srv.Get(R"(/api/notes/(\d+)/similar/(\d+)/why)", [&](Req req, Res res) {
+    const auto best = passages.closest(path_id(req), path_id(req, 2));
+    auto shown = [](const Passage& p) { return json{{"heading", p.heading}, {"anchor", p.anchor}, {"text", fields::shortened(p.text, 400)}}; };
+    send_json(res, best ? json{{"here", shown(best->first)}, {"there", shown(best->second)}} : json::object());
+  });
   // "Does not fit". Also for paired devices: they may write the notes themselves, this only hides a suggestion.
   srv.Get(R"(/api/notes/(\d+)/unlike)", [&](Req req, Res res) { send_json(res, svc.unlike(path_id(req))); });
   srv.Put(R"(/api/notes/(\d+)/unlike/(\d+))", [&](Req req, Res res) {

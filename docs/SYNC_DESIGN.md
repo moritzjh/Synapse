@@ -222,6 +222,12 @@ on both devices are all in. An exam deleted here and changed there stays.
 Folders are the paths of notes, so moving one is a change of its notes. What is left are empty folders: a folder that was made is
 made, and one that was removed is removed on the other side if nothing is in it. Colour and icon: the later change wins.
 
+### "Does not fit"
+
+Pairs of notes the user does not find similar (`unlike`, by note ids, smaller id first). They are few and small, so each round
+exchanges all of them, but only with a partner that says `unlike` in its `hello`. The later change wins; taking a pair back is
+a change, too (`active = 0`). With equal times "does not fit" wins.
+
 ### Attachments
 
 A device fetches the files (pictures, PDFs) that a received note or canvas names and it does not have, *before* it writes the note, and offers the files

@@ -6,6 +6,7 @@
 #include <mutex>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -259,6 +260,8 @@ class NoteStore {
   // Replaces the semantic links of the whole vault.
   void replace_semantic_links(const std::vector<SemanticLink>& links);
   void set_semantic_links(int64_t id, const std::vector<std::pair<int64_t, float>>& neighbors);
+  std::vector<std::pair<int64_t, int64_t>> link_pairs();  // [[links]] between notes that are here
+  std::set<int64_t> linked(int64_t id);                     // of one note, in both directions
   // False if there is no such pair of notes.
   bool set_unlike(int64_t id, int64_t other, bool active);
   std::vector<std::pair<int64_t, int64_t>> unlike_pairs();  // of notes that are here

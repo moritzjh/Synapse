@@ -13,3 +13,4 @@ backend/build-dbg/
 /dist-desktop/
 /backend/build-desktop/
 .claude/worktrees/
+__pycache__/
