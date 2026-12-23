@@ -83,6 +83,6 @@ export default {
   'Oben kannst du die Notizen gleich zusammenführen.': 'You can merge the notes above in a moment.',
   'Führe die Notizen auf dem anderen Gerät zusammen.': 'Merge the notes on the other device.',
   'Gib auf dem anderen Gerät unter Einstellungen → Geräte ein:': 'On the other device, enter under Settings → Devices:',
-  'Danach haben beide Geräte alle Notizen, nichts wird gelöscht.': 'Afterwards both devices have all notes, nothing is deleted.',
+  'Vorher wird gesichert. Danach haben beide Geräte alle Notizen, nichts wird gelöscht.': 'A backup is made first. Afterwards both devices have all notes, nothing is deleted.',
   'Beide Fassungen sind da: Öffne sie und wähle, was bleiben soll.': 'Both versions are there: open them and choose what to keep.',
 }
