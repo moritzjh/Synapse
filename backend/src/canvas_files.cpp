@@ -222,7 +222,7 @@ std::string CanvasFiles::free_path(const std::string& folder, const std::string&
   std::string name = title;
   std::replace(name.begin(), name.end(), '/', '-');
   name = title.find_first_not_of(" .") == std::string::npos ? "" : Vault::clean_folder(name);
-  if (name.empty()) name = "Canvas";
+  name = name.empty() ? "Canvas" : Vault::no_device(name);
   const std::string clean = Vault::clean_folder(folder), base = (clean.empty() ? "" : clean + "/") + name;
   std::string path = base + kExt;
   std::error_code ec;
@@ -293,7 +293,7 @@ json CanvasFiles::move(const std::string& path, const std::string& folder, const
   const fs::path file = existing(path);
   std::string to = free_path(folder, title);
   // only upper and lower case differ: on Windows and macOS the new name "exists" already
-  const std::string wanted = (folder_of(to).empty() ? "" : folder_of(to) + "/") + Vault::clean_folder(title) + kExt;
+  const std::string wanted = (folder_of(to).empty() ? "" : folder_of(to) + "/") + Vault::no_device(Vault::clean_folder(title)) + kExt;
   std::error_code ec;
   if (wanted == path) return info(path);
   if (fs::equivalent(file, root_ / paths::from(wanted), ec)) to = wanted;

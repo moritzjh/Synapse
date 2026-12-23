@@ -70,6 +70,9 @@ class Vault {
 
   // Normalises user input to a safe vault-relative folder path.
   static std::string clean_folder(const std::string& rel);
+  // Windows keeps CON, NUL, COM1 … for devices, also with an ending: "Nul" becomes "Nul-". For the names of new files on
+  // every system, as a vault may move to another computer.
+  static std::string no_device(const std::string& name);
 
   const std::filesystem::path& root() const { return root_; }
   std::filesystem::path attachments() const { return root_ / "attachments"; }

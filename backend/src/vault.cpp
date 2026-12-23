@@ -107,7 +107,7 @@ std::string compose(int64_t id, const std::vector<std::string>& front, const std
 
 const std::string kUntitled = "Ohne Titel";
 
-std::string file_stem(const std::string& title) {
+std::string clean_part(const std::string& title) {
   std::string out;
   for (char c : title) {
     auto u = static_cast<unsigned char>(c);
@@ -127,6 +127,8 @@ std::string file_stem(const std::string& title) {
   }
   return out.empty() ? kUntitled : out;
 }
+
+std::string file_stem(const std::string& title) { return Vault::no_device(clean_part(title)); }
 
 // Replaces bytes that are not valid UTF-8 (e.g. a Latin-1 file) with U+FFFD, so one odd file cannot break JSON output.
 std::string sanitize_utf8(const std::string& s) {
@@ -253,13 +255,26 @@ std::string Vault::unique_path(const std::string& wanted, int64_t note_id) {
   }
 }
 
+std::string Vault::no_device(const std::string& name) {
+  size_t end = std::min(name.find('.'), name.size());
+  while (end > 0 && name[end - 1] == ' ') --end;
+  std::string stem = name.substr(0, end);
+  for (auto& c : stem) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  static const std::set<std::string> devices = {"con", "prn", "aux", "nul"};
+  const bool port = stem.size() == 4 && (stem.rfind("com", 0) == 0 || stem.rfind("lpt", 0) == 0) && stem[3] >= '0' && stem[3] <= '9';
+  return devices.count(stem) || port ? name.substr(0, end) + "-" + name.substr(end) : name;
+}
+
 std::string Vault::clean_folder(const std::string& rel) {
   std::string out;
   std::stringstream ss(rel);
   std::string part;
   while (std::getline(ss, part, '/')) {
     if (part.empty() || part == "." || part == "..") continue;
-    std::string clean = file_stem(part);
+    std::string clean = clean_part(part);
+#ifdef _WIN32
+    clean = no_device(clean);  // elsewhere there may be such a folder already
+#endif
     if (clean.empty() || clean[0] == '.' || clean == "attachments") continue;
     out += (out.empty() ? "" : "/") + clean;
   }

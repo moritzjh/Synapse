@@ -533,6 +533,17 @@ void test_history() {
   auto wait = [] { std::this_thread::sleep_for(std::chrono::milliseconds(3)); };  // versions have different times
   const std::string page(900, 'x');
 
+  // names Windows keeps for devices: the title stays, the file gets another one
+  for (const auto& [title, file] : std::vector<std::pair<const char*, const char*>>{{"CON", "CON-.md"}, {"nul", "nul-.md"}, {"Com1.txt", "Com1-.txt.md"}, {"Console", "Console.md"}, {"com10", "com10.md"}}) {
+    const int64_t n = svc.create_note_markdown(title, "x")["id"];
+    CHECK(fs::exists(dir / "vault" / file));
+    vault.scan();
+    CHECK(store.get(n)->title == title);
+    svc.delete_note(n);
+  }
+  svc.purge_trash("all");
+  CHECK(CanvasFiles(dir / "vault").create("", "aux", "{}")["path"] == "aux-.canvas");
+
   const int64_t id = svc.create_note_markdown("Zelle", "Eins", "Bio")["id"];
   const std::string uid = store.uid(id);
   // edits shortly after another are one step, not one version each

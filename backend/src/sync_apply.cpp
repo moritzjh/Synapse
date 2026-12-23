@@ -112,12 +112,7 @@ bool is_file_name(const std::string& n) {
   for (auto& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
   static const std::set<std::string> allowed = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".pdf"};
   if (!allowed.count(ext)) return false;
-  // names Windows keeps for devices
-  std::string stem = n.substr(0, n.find('.'));
-  for (auto& c : stem) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-  static const std::set<std::string> devices = {"con", "prn", "aux", "nul"};
-  if (devices.count(stem)) return false;
-  return !(stem.size() == 4 && (stem.rfind("com", 0) == 0 || stem.rfind("lpt", 0) == 0) && std::isdigit(static_cast<unsigned char>(stem[3])));
+  return Vault::no_device(n) == n;
 }
 
 // What has attachments, and the field its text is in.
