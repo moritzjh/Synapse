@@ -15,7 +15,7 @@ const REASON: Record<string, string> = {
   restore: t('Vor dem Wiederherstellen'),
   removed: t('Bevor viel Text gelöscht wurde'),
   sync: t('Vor dem Synchronisieren'),
-  typed: t('Hier geschrieben, während synchronisiert wurde'),
+  typed: t('Hier geschrieben, während sie woanders geändert wurde'),
   other: t('Vor einer Änderung auf einem anderen Gerät'),
   deleted: t('Bevor die Notiz gelöscht wurde'),
 }

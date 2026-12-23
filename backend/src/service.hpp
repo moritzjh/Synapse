@@ -57,8 +57,9 @@ class Service {
   nlohmann::json create_note(const std::string& title, const std::string& content, const std::string& folder = "", const std::string& uid = "");
   nlohmann::json create_note_markdown(const std::string& title, const std::string& markdown, const std::string& folder = "");
   nlohmann::json update_note(int64_t id, const std::string& title, const std::string& content, const SaveInfo& info = {});
-  // The same for an editor: if device sync changed the note since `info.base`, both changes are merged. The answer
-  // then has merged = true and `base`, the number of the text that was sent, for whoever goes on typing in it.
+  // The same for an editor: if somebody else changed the note since `info.base`, both changes are merged. The answer
+  // then has merged = true and `base`, the number of the text that was sent, for whoever goes on typing in it. Or it has
+  // replaced = true: what the other one wrote is only in the history. Or {deleted: key}: it is in the trash, with this text.
   nlohmann::json save_note(int64_t id, const std::string& title, const std::string& content, const SaveInfo& info);
   nlohmann::json update_note_markdown(int64_t id, const std::string& title, const std::string& markdown, const SaveInfo& info = {});
   void delete_note(int64_t id);

@@ -1,7 +1,7 @@
 import { usePhone } from '../useMedia'
 import { useBrain } from '../brain/api'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, cardApi, extractWikilinks, semanticApi, titleOf, type Card, type Exam, type Neighbor, type Note, type NoteSummary, type Tree } from '../api'
+import { api, cardApi, extractWikilinks, request, semanticApi, statusOf, thisWindow, titleOf, type Card, type Exam, type Neighbor, type Note, type NoteSummary, type Tree } from '../api'
 import RichEditor, { toDoc, type Doc } from '../editor/RichEditor'
 import { Icon } from './Icons'
 import SimilarNotes from './SimilarNotes'
@@ -21,7 +21,7 @@ import { markdownToDoc, separateCards } from '../ai/edits'
 import { showPassage, type Jump } from '../ask/jump'
 import type { EditorAi } from '../editor/RichEditor'
 import History from '../history/History'
-import { historyApi } from '../history/api'
+import { historyApi, trashApi } from '../history/api'
 import { updateEditor } from '../sync/updateEditor'
 import Distill, { type Level } from '../brain/Distill'
 import PublishDialog from '../publish/PublishDialog'
@@ -84,6 +84,8 @@ export default function NotePage(props: Props) {
   const [level, setLevel] = useState<Level>('all') // only marked passages or the summary are shown
   const [publishing, setPublishing] = useState(false)
   const [undo, setUndo] = useState(0) // version from before the last restore
+  const [replaced, setReplaced] = useState(false) // another window wrote something that could not be merged
+  const [deleted, setDeleted] = useState(false) // … or deleted the note
   const editorInstance = useRef<TiptapEditor | null>(null)
   const [editorObj, setEditorObj] = useState<TiptapEditor | null>(null)
   const pending = useRef<Unsaved | null>(null)
@@ -145,13 +147,13 @@ export default function NotePage(props: Props) {
   useEffect(() => {
     const t = setInterval(async () => {
       if (busy() || source !== null) return
-      const n = await api.getNote(noteId).catch(() => null)
+      const n = await api.getNote(noteId).catch((e) => (statusOf(e) === 404 && setDeleted(true), null))
       if (n && n.updated_at !== savedAt.current) load(n, true)
     }, 3000)
     return () => clearInterval(t)
   }, [noteId, load, source])
 
-  /** Device sync changed the note while it was being edited: `saved` has both, the editor only what was `sent`. */
+  /** Something else changed the note while it was being edited: `saved` has both, the editor only what was `sent`. */
   const showMerged = useCallback((saved: Note, sent: { title: string; markdown?: string }) => {
     if (pending.current) {
       savedAt.current = saved.base ?? saved.updated_at // more was typed meanwhile; the next save brings it together
@@ -183,11 +185,18 @@ export default function NotePage(props: Props) {
             : await api.updateNote(noteId, p.title, JSON.stringify(p.doc), savedAt.current)
         savedAt.current = saved.updated_at
         if (saved.merged) showMerged(saved, p)
+        if (saved.replaced) setReplaced(true)
         setStatus(pending.current ? 'dirty' : 'saved')
         onSaved()
         cardApi.noteCards(noteId).then(setCards).catch(() => {})
         setTimeout(() => semanticApi.similar(noteId).then(setSimilar).catch(() => {}), 2500)
-      } catch {
+      } catch (e) {
+        // Deleted elsewhere. What was typed is in the trash with it, unless it is gone from there, too (404).
+        if ([404, 410].includes(statusOf(e))) {
+          setDeleted(true)
+          setStatus('saved')
+          return
+        }
         // keep the edit and try again; a newer edit made meanwhile wins
         pending.current ??= p
         setStatus('error')
@@ -232,7 +241,7 @@ export default function NotePage(props: Props) {
   useEffect(() => {
     const lastWords = (p: Unsaved) => {
       const base = savedAt.current
-      return new Blob([JSON.stringify(p.markdown !== undefined ? { title: p.title, markdown: p.markdown, base } : { title: p.title, content: JSON.stringify(p.doc), base })])
+      return new Blob([JSON.stringify(p.markdown !== undefined ? { title: p.title, markdown: p.markdown, base, editor: thisWindow } : { title: p.title, content: JSON.stringify(p.doc), base, editor: thisWindow })])
     }
     const onHide = () => {
       const p = pending.current
@@ -298,6 +307,20 @@ export default function NotePage(props: Props) {
     if (source !== null) setSource((await api.getMarkdown(noteId)).markdown)
     setUndo(version)
     onSaved()
+  }
+
+  const bringBack = async () => {
+    await flush()
+    const now = JSON.stringify(latestDoc.current)
+    try {
+      const { key } = await api.keepDeleted(noteId, title, source ?? now, source !== null)
+      const { restored } = key ? await trashApi.restore([key]) : { restored: [(await request<Note>('/notes', { method: 'POST', body: JSON.stringify(source !== null ? { title, markdown: source } : { title, content: now }) })).id] }
+      if (!restored.length) return setStatus('error')
+      onSaved()
+      onOpenNote(restored[0])
+    } catch {
+      setStatus('error')
+    }
   }
 
   /**
@@ -470,6 +493,19 @@ export default function NotePage(props: Props) {
           {t('Frühere Fassung wiederhergestellt.')}
           <button className="btn small" onClick={() => historyApi.restore(noteId, undo).then(() => restored(0)).catch(() => setStatus('error'))}>{t('Rückgängig')}</button>
           <button className="icon-btn" title={t('Ausblenden')} onClick={() => setUndo(0)}><Icon name="x" /></button>
+        </div>
+      )}
+      {deleted && (
+        <div className="hist-restored" role="status">
+          {t('Diese Notiz wurde gelöscht.')}
+          <button className="btn small" onClick={() => void bringBack()}>{t('Wiederherstellen')}</button>
+        </div>
+      )}
+      {replaced && !deleted && (
+        <div className="hist-restored" role="status">
+          {t('Die Notiz wurde auch woanders geändert, das steht im Verlauf.')}
+          <button className="btn small" onClick={() => (setReplaced(false), void openHistory())}>{t('Verlauf')}</button>
+          <button className="icon-btn" title={t('Ausblenden')} onClick={() => setReplaced(false)}><Icon name="x" /></button>
         </div>
       )}
       <div className="page note-page">

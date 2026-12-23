@@ -37,9 +37,11 @@ export interface Tree {
 export interface Note extends NoteSummary {
   content: string
   created_at: number
-  /** Saving met a change made by device sync: `content` has both, `base` is the text that was sent. */
+  /** Saving met a change made elsewhere: `content` has both, `base` is the text that was sent. */
   merged?: boolean
   base?: number
+  /** … or both could not be brought together, and the other text is in the history. */
+  replaced?: boolean
 }
 
 export interface SearchHit {
@@ -69,6 +71,12 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.status === 204 ? (undefined as T) : res.json()
 }
 
+/** This window, so that the server can tell its saves from those of another one. */
+export const thisWindow = Math.random().toString(36).slice(2) + Date.now().toString(36)
+
+/** The status of a failed `request`. */
+export const statusOf = (e: unknown) => (e instanceof Error ? parseInt(e.message, 10) || 0 : 0)
+
 let known: { tag: string; tree: Tree } | null = null
 
 /** The list of notes. The same object as before while nothing has changed, so nothing has to be drawn again either. */
@@ -93,7 +101,7 @@ export const api = {
   getMarkdown: (id: number) => request<Note & { markdown: string }>(`/notes/${id}?format=markdown`),
   /** `base`: updated_at of the text this edit started from, so that nothing written elsewhere gets lost. */
   updateMarkdown: (id: number, title: string, markdown: string, base?: number) =>
-    request<Note>(`/notes/${id}`, { method: 'PUT', body: JSON.stringify({ title, markdown, base }) }),
+    request<Note>(`/notes/${id}`, { method: 'PUT', body: JSON.stringify({ title, markdown, base, editor: thisWindow }) }),
   /** The note of a day ("2026-12-21"), created if there is none yet. */
   openDaily: (date: string, time: string) => request<{ id: number; created: boolean }>(`/daily/${date}`, { method: 'POST', body: JSON.stringify({ lang, time }) }),
   moveNote: (id: number, folder: string) =>
@@ -106,7 +114,13 @@ export const api = {
     request<void>('/folders/meta', { method: 'PUT', body: JSON.stringify({ path, ...meta }) }),
   deleteFolder: (path: string) => request<void>(`/folders?path=${encodeURIComponent(path)}`, { method: 'DELETE' }),
   updateNote: (id: number, title: string, content: string, base?: number) =>
-    request<Note>(`/notes/${id}`, { method: 'PUT', body: JSON.stringify({ title, content, base }) }),
+    request<Note>(`/notes/${id}`, { method: 'PUT', body: JSON.stringify({ title, content, base, editor: thisWindow }) }),
+  /** Puts what is still open into the trash, to the note that was deleted elsewhere. `key` is missing if it is not there any more either. */
+  keepDeleted: async (id: number, title: string, text: string, markdown: boolean): Promise<{ key?: string }> => {
+    const res = await fetch(`/api/notes/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, [markdown ? 'markdown' : 'content']: text }) })
+    if (![404, 410].includes(res.status)) throw new Error(`${res.status}`)
+    return res.status === 410 ? res.json() : {}
+  },
   deleteNote: (id: number) => request<void>(`/notes/${id}`, { method: 'DELETE' }),
   backlinks: (id: number) => request<NoteSummary[]>(`/notes/${id}/backlinks`),
   search: (q: string) => request<SearchHit[]>(`/search?q=${encodeURIComponent(q)}`),

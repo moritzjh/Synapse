@@ -388,11 +388,13 @@ std::optional<Note> NoteStore::update(int64_t id, const std::string& title, cons
     *info.stale = true;
     return std::nullopt;
   }
-  const int64_t now = std::max(now_ms(), old->updated_at + 1);  // names this text, see SaveInfo::base
+  int64_t now = std::max(now_ms(), old->updated_at + 1);  // names this text, see SaveInfo::base
+  while (history_.version_at(old->uid, now)) ++now;
   Stmt(db_, "UPDATE notes SET title = ?, content = ?, updated_at = ? WHERE id = ?")
       .bind(1, title).bind(2, content).bind(3, now).bind(4, id).run();
   history_.saved(*old, title, content, index_note(id, content, old->uid), info, now);
   tx.commit();
+  wrote_locked(*old, now, info.editor);
   return Note{id, title, content, old->created_at, now};
 }
 
@@ -462,24 +464,60 @@ int64_t NoteStore::keep_version(int64_t id, const std::string& reason) {
   return v;
 }
 
-std::optional<NoteText> NoteStore::text_before_sync(int64_t id, int64_t at) {
+void NoteStore::wrote_locked(const NoteText& old, int64_t now, const std::string& editor) {
+  const auto w = last_writer_.find(old.uid);
+  remember_locked({old.uid, old.title, old.content, w != last_writer_.end() && w->second.first == old.updated_at ? w->second.second : "", old.updated_at});
+  last_writer_[old.uid] = {now, editor};
+}
+
+void NoteStore::remember_locked(Recent r) {
+  recent_bytes_ += r.content.size();
+  recent_.push_back(std::move(r));
+  while (recent_bytes_ > kMaxRecent) {
+    recent_bytes_ -= recent_.front().content.size();
+    recent_.pop_front();
+  }
+}
+
+NoteStore::Before NoteStore::text_before_others(int64_t id, int64_t at, const std::string& editor) {
   std::lock_guard lock(mu_);
   auto now = text_locked(id);
-  if (!now || !at || now->updated_at == at) return std::nullopt;
-  {
-    // versions are kept with the reason of the change that followed them
-    Stmt s(db_, "SELECT 1 FROM note_versions WHERE note_uid = ? AND at >= ? AND reason IN ('sync', 'typed')");
-    s.bind(1, now->uid).bind(2, at);
-    if (!s.step()) return std::nullopt;
+  if (!now || !at || now->updated_at == at) return {};
+  if (!editor.empty()) {
+    if (const auto w = last_writer_.find(now->uid); w != last_writer_.end() && w->second == std::pair(now->updated_at, editor)) return {};
+    // What this window wrote last is what it goes on from, also if it never heard that it was saved.
+    const Recent* from = nullptr;
+    bool seen = false;
+    for (const auto& r : recent_) {
+      if (r.uid != now->uid || r.at < at) continue;
+      seen = true;
+      if ((r.at == at || r.editor == editor) && (!from || r.at > from->at)) from = &r;
+    }
+    if (from) return {true, NoteText{now->uid, from->title, from->content, "", 0, from->at}};
+    if (!seen) return before_sync_locked(*now, at);
   }
-  NoteText t{now->uid, "", "", "", 0, at};
-  const auto v = history_.get(now->uid, history_.version_at(now->uid, at), t.content);
+  Before b = before_sync_locked(*now, at);
+  if (editor.empty() || b.other) return b;
+  return {true, version_locked(now->uid, at)};
+}
+
+std::optional<NoteText> NoteStore::version_locked(const std::string& uid, int64_t at) {
+  NoteText t{uid, "", "", "", 0, at};
+  const auto v = history_.get(uid, history_.version_at(uid, at), t.content);
   if (!v) return std::nullopt;
   t.title = v->title;
   return t;
 }
 
-int64_t NoteStore::keep_typed(int64_t id, const std::string& title, const std::string& content) {
+// Versions are kept with the reason of the change that followed them.
+NoteStore::Before NoteStore::before_sync_locked(const NoteText& now, int64_t at) {
+  Stmt s(db_, "SELECT 1 FROM note_versions WHERE note_uid = ? AND at >= ? AND reason IN ('sync', 'typed')");
+  s.bind(1, now.uid).bind(2, at);
+  if (!s.step()) return {};
+  return {true, version_locked(now.uid, at)};
+}
+
+int64_t NoteStore::keep_typed(int64_t id, const std::string& title, const std::string& content, const std::string& editor) {
   std::lock_guard lock(mu_);
   auto n = text_locked(id);
   if (!n) return 0;
@@ -488,7 +526,29 @@ int64_t NoteStore::keep_typed(int64_t id, const std::string& title, const std::s
   while (history_.version_at(n->uid, n->updated_at)) ++n->updated_at;
   history_.keep(*n, "typed", now_ms());
   tx.commit();
+  remember_locked({n->uid, title, content, editor, n->updated_at});
   return n->updated_at;
+}
+
+std::string NoteStore::keep_in_trash(int64_t id, const std::string& title, const std::string& content) {
+  std::lock_guard lock(mu_);
+  Tx tx(db_);
+  std::string uid;
+  int64_t version = 0;
+  {
+    Stmt s(db_, "SELECT uid, version FROM deleted_notes WHERE note_id = ? AND NOT EXISTS (SELECT 1 FROM notes WHERE id = note_id OR uid = deleted_notes.uid) ORDER BY at DESC LIMIT 1");
+    s.bind(1, id);
+    if (!s.step()) return "";
+    uid = s.col_text(0), version = s.col_int(1);
+  }
+  std::string last;
+  if (const auto v = history_.get(uid, version, last); v && v->title == title && last == content) return uid;
+  const int64_t now = now_ms();
+  const int64_t kept = history_.keep({uid, title, content, "", 0, now}, "typed", now);
+  Stmt(db_, "UPDATE deleted_notes SET version = ?, title = ? WHERE uid = ?").bind(1, kept).bind(2, title).bind(3, uid).run();
+  history_.thin(uid, now);
+  tx.commit();
+  return uid;
 }
 
 std::vector<DeletedNote> NoteStore::trash() {

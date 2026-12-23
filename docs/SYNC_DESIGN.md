@@ -188,9 +188,13 @@ wins, the note stays and comes back on the first device. Deleting for good is ne
 
 ### A note that is open in the editor
 
-The editor sends the `updated_at` of the text it started from with every save. If sync wrote the note since then, the server
-merges what was typed with it by the same rules and returns the result. The editor replaces only the blocks that differ, so
+The editor sends the `updated_at` of the text it started from and an id of its window with every save. If anybody else wrote the
+note since then (sync, a second window, a program), the server merges what was typed with it by the same rules and returns the result. The editor replaces only the blocks that differ, so
 the cursor stays. If the person has typed on in the meantime, the next save is merged from there. The typed text is kept as a version, too.
+If both cannot be brought together, the later save wins, the other text is in the versions and the window says so. The texts of the last saves are
+in memory only: after a restart of the server a second window is merged if the text it started from is still a version.
+
+If the note was deleted meanwhile, the save is answered with 410. The typed text goes to the trash with the note and comes back with it.
 
 ### Canvases
 
@@ -364,5 +368,6 @@ and one with 2,000 notes.
 - the same with canvases: cards added, moved, rewritten and deleted on both sides
 - three devices in a triangle
 - each case of the tables above, a restored backup, a copied vault, a database of an older version, attachments
+- the same note in two windows, or open in one while it is deleted in the other
 - a clock that is wrong, a partner that is removed during a round, one that sends broken things
 - damaged and oversized input, wrong uids, paths with `..`; the fuzz target `sync` in `backend/tests/fuzz.cpp`

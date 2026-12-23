@@ -368,19 +368,23 @@ json Service::update_note(int64_t id, const std::string& title, const std::strin
 }
 
 json Service::save_note(int64_t id, const std::string& title, const std::string& content, const SaveInfo& info) {
+  bool other = false;
   for (int attempt = 0; attempt < 5; ++attempt) {
-    const auto base = store_.text_before_sync(id, info.base);
+    const auto before = store_.text_before_others(id, info.base, info.editor);
+    const auto& base = before.base;
     const auto now = store_.get(id);
+    other = before.other;
     if (!base || !now) break;
     validate_content(title, content);
     const auto m = merge::documents(parse_content(base->content), parse_content(content), parse_content(now->content), false);
-    if (!m) break;  // not certain: as always when two write at once, the other text goes to the history
+    if (!m) break;  // not certain: the later one wins, and the other text goes to the history
     const std::string both = m->doc.dump(-1, ' ', false, json::error_handler_t::replace);
     const std::string name = title == base->title ? now->title : title;
-    const int64_t typed = store_.keep_typed(id, title, content);
+    const int64_t typed = store_.keep_typed(id, title, content, info.editor);
     bool stale = false;
     SaveInfo safe = info;
-    safe.keep = true, safe.base = 0, safe.expect = now->updated_at, safe.stale = &stale;
+    // nobody has this text yet, not even this window
+    safe.keep = true, safe.base = 0, safe.editor.clear(), safe.expect = now->updated_at, safe.stale = &stale;
     try {
       validate_content(name, both);
       json j = update_note(id, name, both, safe);
@@ -391,7 +395,12 @@ json Service::save_note(int64_t id, const std::string& title, const std::string&
       if (!stale) break;  // too deep after merging, for example
     }
   }
-  return update_note(id, title, content, info);
+  validate_content(title, content);
+  if (!store_.get(id))
+    if (const std::string key = store_.keep_in_trash(id, title, content); !key.empty()) return {{"deleted", key}};
+  json j = update_note(id, title, content, info);
+  if (other) j["replaced"] = true;
+  return j;
 }
 
 json Service::update_note_markdown(int64_t id, const std::string& title, const std::string& markdown, const SaveInfo& info) {

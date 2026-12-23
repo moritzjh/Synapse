@@ -77,7 +77,7 @@ export default {
   'Diese nehmen': 'Use this one',
   'Beide behalten': 'Keep both',
   'Vor dem Synchronisieren': 'Before syncing',
-  'Hier geschrieben, während synchronisiert wurde': 'Written here while syncing',
+  'Hier geschrieben, während sie woanders geändert wurde': 'Written here while it was changed elsewhere',
   'Synchronisieren braucht deine Aufmerksamkeit': 'Sync needs your attention',
   'Nur bei gleicher Zahl hört niemand mit.': 'Only with the same number is nobody listening in.',
   'Oben kannst du die Notizen gleich zusammenführen.': 'You can merge the notes above in a moment.',

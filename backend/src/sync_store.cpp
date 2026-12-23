@@ -486,6 +486,7 @@ std::optional<std::pair<int64_t, int64_t>> SyncStore::write_note(const std::stri
       Stmt(db_, "UPDATE notes SET title = ?, content = ?, updated_at = ? WHERE id = ?").bind(1, title).bind(2, content).bind(3, at).bind(4, id).run();
       version = at;
       s_.history_.saved(*old, title, content, s_.index_note(id, content, uid), {"sync", true}, now);
+      s_.wrote_locked(*old, version, "");
     }
   } else {
     if (expect) return std::nullopt;

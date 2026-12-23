@@ -4,6 +4,7 @@
 #include <functional>
 #include <json.hpp>
 #include <mutex>
+#include <deque>
 #include <map>
 #include <optional>
 #include <set>
@@ -174,10 +175,17 @@ class NoteStore {
   std::vector<Version> versions(int64_t id);
   std::optional<std::pair<Version, std::string>> version(int64_t id, int64_t version);  // with its content
   int64_t keep_version(int64_t id, const std::string& reason);  // the current text; 0 if there is no such note
-  // For merging after device sync changed a note under an open editor: the text the editor started from, if
-  // sync wrote since then. And: keeps `n` as a version of its own; returns the `at` it can be found by.
-  std::optional<NoteText> text_before_sync(int64_t id, int64_t at);
-  int64_t keep_typed(int64_t id, const std::string& title, const std::string& content);
+  // For merging after somebody else (device sync, another window, a program) changed a note under an open editor.
+  // `other`: that happened since `at`. `base`: the text the editor started from, if it is still known.
+  struct Before {
+    bool other = false;
+    std::optional<NoteText> base;
+  };
+  Before text_before_others(int64_t id, int64_t at, const std::string& editor);
+  // Keeps what was typed as a version of its own; returns the `at` it can be found by.
+  int64_t keep_typed(int64_t id, const std::string& title, const std::string& content, const std::string& editor);
+  // The same for a note that was deleted meanwhile: its last text in the trash. Returns its uid, "" = not there.
+  std::string keep_in_trash(int64_t id, const std::string& title, const std::string& content);
   std::vector<DeletedNote> trash();
   std::optional<std::pair<DeletedNote, std::string>> trashed(const std::string& uid);
   std::string uid_of_returning(int64_t note_id, const std::string& title);
@@ -293,4 +301,19 @@ class NoteStore {
   std::mutex mu_;
   Db db_;
   History history_{db_};
+
+  // The last texts of notes that are being edited, and which window wrote them. Two windows are open at the same
+  // time, so this need not outlive the program.
+  struct Recent {
+    std::string uid, title, content, editor;
+    int64_t at = 0;
+  };
+  static constexpr size_t kMaxRecent = 32 * 1024 * 1024;
+  void wrote_locked(const NoteText& old, int64_t now, const std::string& editor);
+  void remember_locked(Recent r);
+  Before before_sync_locked(const NoteText& now, int64_t at);  // … if sync wrote since then
+  std::optional<NoteText> version_locked(const std::string& uid, int64_t at);
+  std::deque<Recent> recent_;
+  size_t recent_bytes_ = 0;
+  std::map<std::string, std::pair<int64_t, std::string>> last_writer_;  // uid → when, which window
 };

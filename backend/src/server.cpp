@@ -1211,8 +1211,11 @@ bool SynapseServer::serve_once(bool& restart) {
     // `base`: updated_at of the text the editor started from; what others wrote since then goes to the history
     SaveInfo info;
     if (body.contains("base") && body["base"].is_number_integer()) info.base = body["base"].get<int64_t>();
+    if (body.contains("editor") && body["editor"].is_string() && body["editor"].get_ref<const std::string&>().size() <= 64) info.editor = body["editor"];
     if (md) content = markdown_to_doc(content).dump();
-    send_json(res, svc.save_note(id, title, content, info));
+    const json saved = svc.save_note(id, title, content, info);
+    if (saved.contains("deleted")) return send_json(res, {{"error", "this note was deleted"}, {"key", saved["deleted"]}}, 410);
+    send_json(res, saved);
   });
 
   // ---- earlier versions, trash ----

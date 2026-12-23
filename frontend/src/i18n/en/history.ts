@@ -28,6 +28,8 @@ export default {
   '{n} Wörter': '{n} words',
   '1 Absatz unverändert': '1 paragraph unchanged',
   '{n} Absätze unverändert': '{n} paragraphs unchanged',
+  'Diese Notiz wurde gelöscht.': 'This note was deleted.',
+  'Die Notiz wurde auch woanders geändert, das steht im Verlauf.': 'The note was also changed elsewhere, see the history.',
   'Frühere Fassung wiederhergestellt.': 'Earlier version restored.',
   'Rückgängig': 'Undo',
 

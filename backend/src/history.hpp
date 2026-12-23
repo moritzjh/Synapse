@@ -26,6 +26,7 @@ struct SaveInfo {
   int64_t* kept = nullptr;   // receives the id of the version kept before this change (0 = none)
   int64_t expect = 0;        // change nothing unless this is still the updated_at of the note …
   bool* stale = nullptr;     // … and tell so here (set both or none)
+  std::string editor = {};   // which window writes this ("" = unknown), see NoteStore::text_before_others
 };
 
 struct Version {

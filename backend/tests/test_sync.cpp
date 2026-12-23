@@ -1172,6 +1172,93 @@ void test_bad_partner(const fs::path& root) {
   t.join();
 }
 
+// The same note open in two windows (or on the phone and the computer): both write.
+void test_two_windows(const fs::path& root) {
+  Device a(root, "windows");
+  const int64_t id = a.note("Notiz", doc({p("eins"), p("zwei"), p("drei"), p("vier"), p("fuenf")}));
+  const std::string url = "/api/notes/" + std::to_string(id);
+  const auto save = [&](const char* editor, json base, const std::vector<std::string>& lines) {
+    json d = json::array();
+    for (const auto& l : lines) d.push_back(p(l));
+    return a.call("PUT", url, {{"title", "Notiz"}, {"content", node("doc", d).dump()}, {"base", base}, {"editor", editor}});
+  };
+  const auto text = [&] { std::string t = a.text("Notiz"); std::replace(t.begin(), t.end(), '\n', '|'); return t; };
+  const json open = a.call("GET", url)["updated_at"];
+  json one = save("one", open, {"eins A", "zwei", "drei", "vier", "fuenf"});
+  CHECK(!one.contains("merged") && !one.contains("replaced"));
+  // the other window still has the old text
+  json two = save("two", open, {"eins", "zwei", "drei", "vier", "fuenf B"});
+  CHECK(two["merged"] == true && text() == "eins A|zwei|drei|vier|fuenf B");
+  // … goes on before it saw the answer, and the first one goes on from what it had
+  two = save("two", two["base"], {"eins", "zwei", "drei", "vier B", "fuenf B"});
+  CHECK(text() == "eins A|zwei|drei|vier B|fuenf B");
+  one = save("one", one["updated_at"], {"eins A", "zwei A", "drei", "vier", "fuenf"});
+  CHECK(one["merged"] == true && text() == "eins A|zwei A|drei|vier B|fuenf B");
+
+  // saved, but the answer got lost: the same window sends more, from the same beginning. That is no conflict with itself …
+  json base = a.call("GET", url)["updated_at"];
+  save("one", base, {"eins A", "zwei A", "drei hal", "vier B", "fuenf B"});
+  one = save("one", base, {"eins A", "zwei A", "drei hallo", "vier B", "fuenf B"});
+  CHECK(!one.contains("merged") && text() == "eins A|zwei A|drei hallo|vier B|fuenf B");
+  // … not even if the other one wrote in between
+  base = one["updated_at"];
+  one = save("one", base, {"eins A", "zwei A", "drei hallo du", "vier B", "fuenf B"});
+  save("two", one["updated_at"], {"eins A", "zwei A", "drei hallo du", "vier B", "fuenf C"});
+  save("one", base, {"eins A", "zwei A", "drei hallo du da", "vier B", "fuenf B"});
+  CHECK(text() == "eins A|zwei A|drei hallo du da|vier B|fuenf C");
+  save("one", base, {"eins A", "zwei A", "drei hallo du da!", "vier B", "fuenf B"});  // that answer was lost, too
+  CHECK(text() == "eins A|zwei A|drei hallo du da!|vier B|fuenf C");
+
+  // both in the same paragraph: both are there
+  base = a.call("GET", url)["updated_at"];
+  save("one", base, {"eins von A", "zwei A", "drei hallo du da!", "vier B", "fuenf C"});
+  two = save("two", base, {"eins von B", "zwei A", "drei hallo du da!", "vier B", "fuenf C"});
+  CHECK(two["merged"] == true && text().find("eins von A") != std::string::npos && text().find("eins von B") != std::string::npos);
+
+  // a program (or an older window) writes without saying where it began
+  a.write(id, doc({p("eins"), p("zwei"), p("drei"), p("vier"), p("fuenf")}));
+  base = a.call("GET", url)["updated_at"];
+  a.write(id, doc({p("eins"), p("zwei"), p("drei"), p("vier"), p("fuenf"), p("vom Programm")}));
+  CHECK(save("one", base, {"eins getippt", "zwei", "drei", "vier", "fuenf"})["merged"] == true && text() == "eins getippt|zwei|drei|vier|fuenf|vom Programm");
+
+  // the whole note written anew on both sides: one box with both
+  base = a.call("GET", url)["updated_at"];
+  save("one", base, {"a1", "a2", "a3"});
+  two = save("two", base, {"b1", "b2", "b3"});
+  CHECK(two["merged"] == true && text().find("a1") != std::string::npos && text().find("b3") != std::string::npos);
+
+  // every line changed on both sides cannot be brought together: the window is told, and the other text is in the history
+  const auto lines = [](const std::string& end) {
+    std::vector<std::string> out;
+    for (const char* n : {"erste", "zweite", "dritte", "vierte", "fuenfte", "sechste"}) out.push_back("Das ist die " + std::string(n) + " Zeile der Notiz" + end);
+    return out;
+  };
+  save("one", a.call("GET", url)["updated_at"], lines(""));
+  base = a.call("GET", url)["updated_at"];
+  save("one", base, lines(" von A"));
+  two = save("two", base, lines(" von B"));
+  CHECK(two["replaced"] == true && text().find("von A") == std::string::npos && text().find("sechste Zeile der Notiz von B") != std::string::npos);
+  const json versions = a.call("GET", url + "/versions");
+  bool kept = false;
+  for (const auto& v : versions)
+    kept = kept || a.call("GET", url + "/versions/" + std::to_string(v["id"].get<int64_t>())).dump().find("sechste Zeile der Notiz von A") != std::string::npos;
+  CHECK(kept);
+
+  // deleted in one window, still open in the other: what is typed there goes to the trash with the note and comes back with it
+  base = a.call("GET", url)["updated_at"];
+  a.call("DELETE", url);
+  int status = 0;
+  const auto late = [&](const char* title, const char* words) { return a.call("PUT", url, {{"title", title}, {"content", doc({p(words)}).dump()}, {"base", base}, {"editor", "two"}}, &status); };
+  const json gone = late("Notiz", "noch getippt");
+  CHECK(status == 410 && gone["key"].is_string());
+  late("Neuer Titel", "noch getippt und mehr");
+  CHECK(status == 410 && a.find("Notiz").is_null() && a.call("GET", "/api/trash").size() == 1);
+  const json back = a.call("POST", "/api/trash/restore", {{"keys", {gone["key"]}}});
+  CHECK(back["restored"].size() == 1 && a.text("Neuer Titel") == "noch getippt und mehr");
+  late("Neuer Titel", "zu spaet");  // the note is back under another number
+  CHECK(status == 404 && a.text("Neuer Titel") == "noch getippt und mehr");
+}
+
 // ---- canvases ---
 
 std::map<std::string, std::string> boards(const Device& d, const std::string& below = "") {
@@ -1502,6 +1589,7 @@ int test_sync(bool thorough, const char* old_schema) {
   test_clock_ahead(root);
   test_removed_meanwhile(root);
   test_bad_partner(root);
+  test_two_windows(root);
   test_random(root, 1, 8);
   test_canvases(root);
   test_random_canvases(root, 1, 8);
