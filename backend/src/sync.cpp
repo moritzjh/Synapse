@@ -459,8 +459,8 @@ json Sync::handle(Session& s, const json& q) {
   if (op == "hello") {
     apply_.see_canvases();
     if (auto p = peer(s.peer); p && !str(q, "name").empty() && p->name != clean_name(str(q, "name"))) {
-      p->name = clean_name(str(q, "name"));
-      save_peer(*p);
+      // only the name: a partner that is being removed right now must not come back
+      file_.update_existing("/peers/" + p->id, {{"name", clean_name(str(q, "name"))}});
     }
     const auto link = store_.link(s.peer);
     const bool linked = link && link->vault == str(q, "vault");
@@ -561,7 +561,7 @@ void Sync::run_round(const Peer& p, Line& line) {
   const std::string vault = str(hello, "vault"), their_epoch = str(hello, "epoch");
   const int64_t seq = num(hello, "seq"), theirs = num(hello, "notes");
   if (const std::string name = clean_name(str(hello, "name")); name != p.name)
-    file_.update({{"peers", {{p.id, {{"name", name}}}}}});
+    file_.update_existing("/peers/" + p.id, {{"name", name}});
 
   auto link = store_.link(p.id);
   const json begin = {{"op", "begin"}, {"vault", store_.vault()}, {"epoch", epoch()}};
@@ -589,6 +589,7 @@ void Sync::run_round(const Peer& p, Line& line) {
   partner.name = p.name;
   partner.ask = [&](const json& q) {
     if (stop_) throw net::Unreachable("closing");
+    if (!peer(p.id)) throw Problem("removed");  // by the person here, a moment ago
     return line.ask(q);
   };
   partner.notes_before = store_.count_notes() + store_.count_canvases();
@@ -601,7 +602,7 @@ void Sync::run_round(const Peer& p, Line& line) {
     set_state(p.id, [&](Live& l) { l.state = "ask_delete", l.ask = {{"where", where}, {"count", n}, {"of", of}}; });
   };
   if (link->got_notes > 0) {
-    const int n = apply_.would_delete(p.id, line.ask({{"op", "gone"}, {"after", link->got_notes}, {"until", seq}})["keys"]);
+    const int n = apply_.would_delete(p.id, partner.ask({{"op", "gone"}, {"after", link->got_notes}, {"until", seq}})["keys"]);
     if (!options.deletions && too_many(n, partner.notes_before)) return ask_delete("here", n, partner.notes_before);
   }
   const int64_t own_seq = store_.last_seq();
@@ -612,7 +613,7 @@ void Sync::run_round(const Peer& p, Line& line) {
   auto get = [&](const std::vector<std::string>& keys) {
     for (size_t at = 0; at < keys.size();) {
       const std::vector<std::string> some(keys.begin() + static_cast<std::ptrdiff_t>(at), keys.begin() + static_cast<std::ptrdiff_t>(std::min(keys.size(), at + 200)));
-      const json items = line.ask({{"op", "get"}, {"keys", some}})["items"];
+      const json items = partner.ask({{"op", "get"}, {"keys", some}})["items"];
       if (!items.is_array() || items.empty()) throw std::runtime_error("the other device sent nothing");
       for (const auto& i : items) apply_.take(partner, i);
       at += items.size();
@@ -632,7 +633,7 @@ void Sync::run_round(const Peer& p, Line& line) {
   auto pull = [&](const char* kind, int64_t after, bool save) {
     int done = 0;
     for (bool more = true; more;) {
-      const json page = line.ask({{"op", "pull"}, {"kind", kind}, {"after", after}, {"until", seq}});
+      const json page = partner.ask({{"op", "pull"}, {"kind", kind}, {"after", after}, {"until", seq}});
       if (!page["items"].is_array()) throw std::runtime_error("invalid page");
       for (const auto& i : page["items"]) {
         apply_.take(partner, i);
@@ -650,7 +651,7 @@ void Sync::run_round(const Peer& p, Line& line) {
   const json own_folders = apply_.folders(link->sent, own_seq);
   pull("notes", link->got_notes, true);
   pull("rest", link->got_rest, false);
-  const json their_folders = line.ask({{"op", "folders"}, {"after", link->got_rest}, {"until", seq}});
+  const json their_folders = partner.ask({{"op", "folders"}, {"after", link->got_rest}, {"until", seq}});
   apply_.take_folders(their_folders);
   for (int64_t id : store_.resolve_links()) apply_.exported(id);
   link->got_rest = seq;
@@ -664,19 +665,19 @@ void Sync::run_round(const Peer& p, Line& line) {
   for (const auto& f : own_folders["drop"])
     if (std::find(their_folders["make"].begin(), their_folders["make"].end(), f) == their_folders["make"].end()) drop.push_back(f);
   mine["drop"] = drop;
-  if (!mine["make"].empty() || !drop.empty()) line.ask(mine);
-  if (sent) line.ask({{"op", "links"}});
+  if (!mine["make"].empty() || !drop.empty()) partner.ask(mine);
+  if (sent) partner.ask({{"op", "links"}});
   // an older version does not know them
-  if (hello.value("unlike", json()) == true) apply_.take_unlike(line.ask({{"op", "unlike"}, {"pairs", apply_.unlike()}})["pairs"]);
+  if (hello.value("unlike", json()) == true) apply_.take_unlike(partner.ask({{"op", "unlike"}, {"pairs", apply_.unlike()}})["pairs"]);
   // whoever changed them last: the partner decides and tells what holds
-  opt_.study(line.ask({{"op", "study"}, {"study", opt_.study(nullptr)}}));
+  opt_.study(partner.ask({{"op", "study"}, {"study", opt_.study(nullptr)}}));
 
   link->sent = until;
   link->last_at = now_ms();
   store_.set_link(p.id, *link);
   store_.tidy();
   saw(store_.last_seq());
-  line.ask({{"op", "done"}});
+  partner.ask({{"op", "done"}});
   set_state(p.id, [&](Live& l) { l.state = "idle", l.ask = nullptr; });
 }
 
@@ -697,6 +698,12 @@ void Sync::round(const Peer& p) {
   } catch (const std::exception& e) {
     std::cerr << "sync with " << p.name << ": " << e.what() << "\n";
     state = "error", error = std::string("failed: ") + e.what();
+  }
+  if (!peer(p.id)) {  // removed meanwhile: what the round still wrote about it goes, too
+    store_.forget(p.id);
+    std::lock_guard lock(mu_);
+    live_.erase(p.id);
+    return;
   }
   set_state(p.id, [&](Live& l) {
     if (state.empty()) {

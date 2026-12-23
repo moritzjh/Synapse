@@ -19,6 +19,8 @@ class Settings {
   nlohmann::json get();
   // Merges `patch` into the stored settings (objects are merged, null removes a key) and saves.
   nlohmann::json update(const nlohmann::json& patch);
+  // The same, but only if there is something at `where` ("/devices/1a2b"): what was removed a moment ago stays away.
+  void update_existing(const std::string& where, const nlohmann::json& patch);
   // The file is there but could not be read; get() is empty then.
   bool damaged() const { return damaged_; }
   const std::filesystem::path& file() const { return file_; }

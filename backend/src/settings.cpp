@@ -84,6 +84,14 @@ json Settings::update(const json& patch) {
   return data_;
 }
 
+void Settings::update_existing(const std::string& where, const json& patch) {
+  std::lock_guard lock(mu_);
+  const json::json_pointer at(where);
+  if (!data_.contains(at)) return;
+  data_[at].merge_patch(patch);
+  save_locked();
+}
+
 void Settings::save_locked() {
   std::error_code ec;
   fs::create_directories(file_.parent_path(), ec);

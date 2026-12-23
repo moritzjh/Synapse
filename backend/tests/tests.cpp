@@ -25,6 +25,7 @@
 #include "ask.hpp"
 #include "brain.hpp"
 #include "canvas_files.hpp"
+#include "settings.hpp"
 #include "content.hpp"
 #include "server.hpp"
 #include "explain.hpp"
@@ -543,6 +544,16 @@ void test_history() {
   }
   svc.purge_trash("all");
   CHECK(CanvasFiles(dir / "vault").create("", "aux", "{}")["path"] == "aux-.canvas");
+  {
+    // a device that was removed while it was still busy does not come back as an entry without a name
+    Settings file(dir / "some.json");
+    file.update({{"devices", {{"a1", {{"name", "Phone"}}}}}});
+    file.update_existing("/devices/a1", {{"last_seen", 5}});
+    CHECK(file.get()["devices"]["a1"] == json({{"name", "Phone"}, {"last_seen", 5}}));
+    file.update({{"devices", {{"a1", nullptr}}}});
+    file.update_existing("/devices/a1", {{"last_seen", 6}});
+    CHECK(!file.get()["devices"].contains("a1"));
+  }
 
   const int64_t id = svc.create_note_markdown("Zelle", "Eins", "Bio")["id"];
   const std::string uid = store.uid(id);

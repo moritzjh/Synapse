@@ -210,7 +210,8 @@ calculated again by replaying all reviews in the order of `ts`. The result does 
 desired retention is the same, which is transferred as well. Cards with progress but no reviews (from Anki) use their state as the start.
 Reviews of cards that are not in the note (any more) go to `card_memory` and return together with the card.
 
-"Explain" attempts are handled the same way.
+"Explain" attempts are handled the same way. An item with a time more than a day ahead is refused and listed as a problem. The time is never
+changed, because it is what tells two attempts apart.
 
 ### Exams
 
@@ -363,4 +364,5 @@ and one with 2,000 notes.
 - the same with canvases: cards added, moved, rewritten and deleted on both sides
 - three devices in a triangle
 - each case of the tables above, a restored backup, a copied vault, a database of an older version, attachments
+- a clock that is wrong, a partner that is removed during a round, one that sends broken things
 - damaged and oversized input, wrong uids, paths with `..`; the fuzz target `sync` in `backend/tests/fuzz.cpp`

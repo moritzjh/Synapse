@@ -828,6 +828,8 @@ struct BadLine {
   std::mutex mu;
   std::mt19937 rng{7};
   std::string recorded, session;
+  std::atomic<int> boxes{0};
+  std::function<void()> on_box;  // before a message is handed on
 
   BadLine() {
     srv.set_payload_max_length(64 * 1024 * 1024);
@@ -837,6 +839,10 @@ struct BadLine {
         std::lock_guard lock(mu);
         dice = static_cast<int>(rng() % 100), order = static_cast<int>(rng() % 3);
         if (req.path == "/api/sync/box") recorded = req.body, session = req.get_header_value("X-Synapse-Session");
+      }
+      if (req.path == "/api/sync/box") {
+        ++boxes;
+        if (on_box) on_box();
       }
       const bool fail = dice < bad;
       if (fail && order == 0) return void(res.status = 502);
@@ -1030,6 +1036,140 @@ void test_random(const fs::path& root, unsigned seed, int steps) {
   CHECK(lost == 0);
   CHECK(vanished == 0);
   if (lost || vanished || left != right) std::cerr << "seed " << seed << "\n";
+}
+
+// The clock of one device is an hour ahead: what happened there must neither get another time nor be counted again and again.
+void test_clock_ahead(const fs::path& root) {
+  Device a(root, "ka"), b(root, "kb");
+  a.note("Zelle", doc({p("Die Zelle hat einen Kern.")}));
+  CHECK(pair(a, b, "127.0.0.1:" + std::to_string(b.lan)));
+  wait_for([&] { return a.peer()["state"] == "ask"; });
+  CHECK(sync(a, "begin") == "idle");
+  const int64_t ahead = now_ms() + 3'600'000;
+  for (int i = 0; i < 2; ++i) {
+    a.stop();
+    {
+      Db raw(a.db());
+      Stmt(raw, "INSERT INTO explain_attempts(note_id, ts, score) SELECT id, ?, 0.5 FROM notes").bind(1, ahead + i).run();
+    }
+    a.start();
+    for (int k = 0; k < 3; ++k) CHECK(sync(a) == "idle");
+  }
+  a.stop(), b.stop();
+  for (Device* d : {&a, &b}) {
+    Db raw(d->db());
+    Stmt s(raw, "SELECT COUNT(*), MIN(ts) FROM explain_attempts");
+    s.step();
+    CHECK(s.col_int(0) == 2 && s.col_int(1) == ahead);
+  }
+}
+
+// A partner that is removed in the middle of an exchange gets nothing more from then on.
+void test_removed_meanwhile(const fs::path& root) {
+  Device a(root, "wa"), b(root, "wb");
+  BadLine line;
+  line.target = b.lan;
+  CHECK(pair(a, b, "127.0.0.1:" + std::to_string(line.port)));
+  wait_for([&] { return a.peer()["state"] == "ask"; });
+  CHECK(sync(a, "begin") == "idle");
+  const std::string id = a.peer()["id"];
+  a.call("PUT", "/api/peers/" + id, {{"auto", false}});
+  wait_for([&] { return a.peer()["state"] != "syncing"; });
+  a.note("Geheim", doc({p("nur noch hier")}));
+  line.boxes = 0;
+  line.on_box = [&] {
+    if (line.boxes == 3) a.call("DELETE", "/api/peers/" + id);
+  };
+  a.call("POST", "/api/peers/" + id + "/sync", json::object());
+  CHECK(wait_for([&] { return a.peer().is_null(); }));
+  std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+  CHECK(line.boxes == 3);
+  CHECK(b.find("Geheim").is_null());
+  a.stop();
+  Db raw(a.db());
+  Stmt s(raw, "SELECT (SELECT COUNT(*) FROM sync_peers) + (SELECT COUNT(*) FROM sync_base)");
+  s.step();
+  CHECK(s.col_int(0) == 0);
+}
+
+// A partner that was connected properly but sends nonsense, as if it had been taken over.
+void test_bad_partner(const fs::path& root) {
+  Device a(root, "honest");
+  a.note("Notiz", doc({p("Text")}));
+  const auto k = noise::new_key_pair();
+  const std::string vault(32, 'a'), epoch(16, 'b'), nonce(32, 'n');
+  noise::Handshake pairing(noise::Handshake::XX, false, "synapse-sync-1 pairing", k);
+  noise::Cipher in, out;
+  json hello = {{"proto", 1}, {"name", "X"}, {"vault", vault}, {"epoch", epoch}, {"seq", 5}, {"notes", 1}, {"canvases", 0}, {"linked", true}};
+  json page = json::object();
+  httplib::Server srv;
+  srv.Post("/api/sync/pair", [&](const httplib::Request& req, httplib::Response& res) {
+    const json j = json::parse(req.body);
+    const std::string data = secrets::base64_decode(j["data"].get<std::string>());
+    std::string answer;
+    if (j["step"] == 1) pairing.read(data), answer = pairing.write(R"({"name":"X","proto":1})");
+    else if (j["step"] == 2) pairing.read(data), in = pairing.receiver(), out = pairing.sender(), answer = out.seal(noise::blake2b("Synapse pairing commitment" + pairing.hash() + nonce));
+    else if (j["step"] == 3) answer = out.seal(nonce);
+    else answer = out.seal("yes");
+    res.set_content(json{{"pair", std::string(32, '1')}, {"data", secrets::base64_encode(answer)}}.dump(), "application/json");
+  });
+  srv.Post("/api/sync/open", [&](const httplib::Request& req, httplib::Response& res) {
+    noise::Handshake hs(noise::Handshake::IK, false, "synapse-sync-1 session", k);
+    hs.read(req.body);
+    res.set_content(hs.write(json{{"session", std::string(32, '2')}}.dump()), "application/octet-stream");
+    in = hs.receiver(), out = hs.sender();
+  });
+  srv.Post("/api/sync/box", [&](const httplib::Request& req, httplib::Response& res) {
+    const json q = json::parse(noise::open_long(in, req.body, 1 << 26));
+    const json answer = q["op"] == "hello" ? hello : q["op"] == "pull" ? page : json{{"ok", true}};
+    res.set_content(noise::seal_long(out, answer.dump()), "application/octet-stream");
+  });
+  const int port = srv.bind_to_any_port("127.0.0.1");
+  std::thread t([&] { srv.listen_after_bind(); });
+  srv.wait_until_ready();
+  a.call("POST", "/api/peers/connect", {{"address", "127.0.0.1:" + std::to_string(port)}});
+  a.call("POST", "/api/peers/confirm", {{"same", true}});
+  CHECK(wait_for([&] { return !a.peer().is_null() && a.peer()["state"] == "ask"; }));
+
+  // --- it is called, and its answers lack what belongs in there ---
+  CHECK(sync(a, "begin") == "error");
+  hello.erase("linked");
+  CHECK(sync(a) == "error");
+  hello["linked"] = true;
+  const json note = {{"title", "../../Draussen"}, {"folder", "../../../oben"}, {"content", doc({p("x")}).dump()}, {"created", 1}, {"updated", 1}};
+  page = {{"items", {{{"key", "note:" + std::string(32, 'c')}, {"at", 1}, {"stamp", 1}, {"value", note}}, {{"key", "note:" + std::string(32, 'd')}}}}, {"next", 5}};
+  CHECK(sync(a) == "error");  // no `folders`, but the note is there and where it belongs
+  CHECK(fs::exists(a.dir / "vault" / "oben" / "-..-Draussen.md"));
+  page = {{"items", {{{"key", "canvas:../../x.canvas"}, {"value", {{"text", "{}"}}}}}}, {"next", 5}};
+  hello["seq"] = 6;
+  CHECK(sync(a) == "error");
+  CHECK(!fs::exists(a.dir / "x.canvas") && !fs::exists(root / "x.canvas"));
+
+  // --- it calls ---
+  noise::Handshake hs(noise::Handshake::IK, true, "synapse-sync-1 session", k, pairing.remote());
+  httplib::Client c("127.0.0.1", a.lan);
+  auto r = c.Post("/api/sync/open", hs.write(), "application/octet-stream");
+  CHECK(r && r->status == 200);
+  const std::string session = json::parse(hs.read(r->body))["session"];
+  noise::Cipher to = hs.sender(), from = hs.receiver();
+  const auto ask = [&](const json& q) -> json {
+    auto got = c.Post("/api/sync/box", httplib::Headers{{"X-Synapse-Session", session}}, noise::seal_long(to, q.dump()), "application/octet-stream");
+    if (!got || got->status != 200) return "no answer";
+    return json::parse(noise::open_long(from, got->body, 1 << 26));
+  };
+  CHECK(ask({{"op", "begin"}, {"vault", vault}, {"epoch", epoch}})["ok"] == true);
+  const json results = ask({{"op", "push"}, {"items", {{{"key", "note:" + std::string(32, 'e')}, {"expect", ""}}, {{"key", "exam:" + std::string(32, 'e')}, {"expect", ""}}, 7, {{"key", "note:" + std::string(32, 'f')}, {"expect", ""}, {"value", note}}}}})["results"];
+  CHECK(results.size() == 4 && results[2].contains("error") && results[3].contains("hash"));
+  // parts of a file that do not fit together, or are not what they were said to be
+  const auto part = [&](const char* name, int64_t size, int64_t offset, const std::string& data) {
+    return ask({{"op", "put_file"}, {"name", name}, {"sha", std::string(64, '0')}, {"size", size}, {"offset", offset}, {"data", secrets::base64_encode(data)}});
+  };
+  for (const json& x : {part("../x.png", 1, 0, "x"), part("x.png", 1, 0, "xx"), part("x.png", -1, 0, ""), part("x.png", 5, 3, "xx"), part("x.png", 1, 0, "x"), part("x.png", int64_t{1} << 40, 0, "x")})
+    CHECK(x.contains("error"));
+  CHECK(!fs::exists(a.dir / "vault" / "x.png") && !fs::exists(a.dir / "vault" / "attachments" / "x.png"));
+  CHECK(a.text("Notiz") == "Text");
+  srv.stop();
+  t.join();
 }
 
 // ---- canvases ---
@@ -1359,6 +1499,9 @@ int test_sync(bool thorough, const char* old_schema) {
   test_two_devices(root);
   test_in_the_middle(root);
   test_old_and_copied(root, old_schema);
+  test_clock_ahead(root);
+  test_removed_meanwhile(root);
+  test_bad_partner(root);
   test_random(root, 1, 8);
   test_canvases(root);
   test_random_canvases(root, 1, 8);

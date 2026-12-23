@@ -152,7 +152,10 @@ json SyncApply::clean(const std::string& key, const json& v) {
     std::map<int64_t, double> log;
     for (const auto& a : v["attempts"]) {
       if (!a.is_array() || a.size() != 2 || !a[0].is_number_integer()) bad("invalid attempt");
-      log.emplace(past(a[0].get<int64_t>()), real(a[1], 0, 1));
+      // The time is what an attempt is known by, so it stays, also if the clock there is ahead.
+      const int64_t ts = a[0].get<int64_t>();
+      if (ts <= 0 || ts > now_ms() + 86'400'000) bad("invalid attempt");
+      log.emplace(ts, real(a[1], 0, 1));
     }
     json out = json::array();
     for (const auto& [ts, score] : log) out.push_back({ts, score});
@@ -213,11 +216,27 @@ void SyncApply::drop_note(const std::string& uid) {
   svc_.semantic_.note_removed(id);
 }
 
+namespace {
+bool usable(const std::string& key) {
+  try {
+    split_key(key);
+    return true;
+  } catch (const std::invalid_argument&) {
+    return false;
+  }
+}
+}  // namespace
+
 // ---- taking something over ------------------------------------------------------------------
 
 void SyncApply::take(Partner& p, const json& raw) {
   if (!raw.is_object() || !raw.contains("key") || !raw["key"].is_string()) bad("invalid item");
-  const std::string key = raw["key"], kind = split_key(key).first;
+  const std::string key = raw["key"];
+  if (!usable(key)) {  // a name this system cannot store; the others are still taken
+    std::cerr << "sync: something with an unusable key was left out\n";
+    return;
+  }
+  const std::string kind = split_key(key).first;
   if (raw.value("too_large", json()) == true) return store_.set_problem(p.id, key, "too_large");
   json value;
   try {
@@ -478,6 +497,7 @@ int SyncApply::would_delete(const std::string& peer, const json& keys) {
   for (const auto& k : keys) {
     if (!k.is_string() || !text_of(k)) bad("invalid key");
     const std::string key = k;
+    if (!usable(key)) continue;
     const auto base = store_.base(peer, key);
     if (base && store_.read(key).hash == base->mine) ++n;
   }
@@ -487,14 +507,14 @@ int SyncApply::would_delete(const std::string& peer, const json& keys) {
 std::vector<std::string> SyncApply::deleted_here(const std::string& peer, int64_t after, int64_t until) {
   std::vector<std::string> out;
   for (const auto& c : store_.changes(SyncStore::Kind::Notes, after, until, INT32_MAX))
-    if (c.gone && store_.base(peer, c.key) && store_.read(c.key).value.is_null()) out.push_back(c.key);
+    if (c.gone && usable(c.key) && store_.base(peer, c.key) && store_.read(c.key).value.is_null()) out.push_back(c.key);
   return out;
 }
 
 int SyncApply::send(Partner& p, int64_t after, int64_t until, const std::function<void(int, int)>& progress) {
   std::vector<std::string> keys;
   std::set<std::string> seen;
-  auto add = [&](const std::string& k) { if (seen.insert(k).second) keys.push_back(k); };
+  auto add = [&](const std::string& k) { if (usable(k) && seen.insert(k).second) keys.push_back(k); };
   // notes first: reviews and exams refer to them
   for (const auto kind : {SyncStore::Kind::Notes, SyncStore::Kind::Rest})
     for (const auto& c : store_.changes(kind, after, until, INT32_MAX)) add(c.key);
@@ -723,21 +743,23 @@ json SyncApply::answer(const std::string& peer, const json& q) {
   if (op == "push") {
     json results = json::array();
     for (const auto& i : list("items", 200)) {
+      json r;
       try {
-        results.push_back(accept(i));
-        if (results.back().contains("have")) store_.handed_out(peer, i["key"], store_.read(i["key"]));
-        if (const json& r = results.back(); r.contains("hash")) {
+        r = accept(i);
+        if (r.contains("have")) store_.handed_out(peer, i["key"], store_.read(i["key"]));
+        if (r.contains("hash")) {
           const std::string key = i["key"], hash = r["hash"];
           const bool note = text_of(key) != nullptr;
-          const json value = clean(key, i["value"]);
+          const json value = clean(key, i.value("value", json()));
           const bool known = SyncStore::hash(key, value) == hash || note;
           store_.set_base(peer, key, known && !hash.empty() ? std::optional(SyncBase{hash, hash, note ? value : json()}) : std::nullopt);
         }
       } catch (const std::invalid_argument&) {
-        results.push_back({{"error", "invalid"}});
+        r = {{"error", "invalid"}};
       } catch (const json::exception&) {
-        results.push_back({{"error", "invalid"}});
+        r = {{"error", "invalid"}};
       }
+      results.push_back(std::move(r));
     }
     return {{"results", results}};
   }

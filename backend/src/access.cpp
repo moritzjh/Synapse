@@ -179,7 +179,7 @@ std::optional<Access::Device> Access::check(const std::string& token) {
   const json all = store_.get().value("devices", json::object());
   for (const auto& [id, d] : all.items())
     if (secrets::equal(d.value("hash", ""), hash)) {
-      if (d.value("last_seen", int64_t{0}) < now_ms() - kHour) store_.update({{"devices", {{id, {{"last_seen", now_ms()}}}}}});
+      if (d.value("last_seen", int64_t{0}) < now_ms() - kHour) store_.update_existing("/devices/" + id, {{"last_seen", now_ms()}});
       return Device{id, d.value("kind", "") == "browser"};
     }
   return std::nullopt;
