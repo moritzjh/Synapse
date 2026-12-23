@@ -7,7 +7,7 @@
 namespace {
 
 // `data`: 16 directions as signed bytes times `unit`, in base64, written by scripts/model-eval/directions.py.
-// The thresholds were chosen with scripts/model-eval/tune.py: as many notes found as before, but fewer wrong ones.
+// The thresholds were chosen with scripts/model-eval/tune.py on its tuning groups: no fewer notes found there than before, but fewer wrong ones.
 struct Known {
   const char* name;
   float threshold;
