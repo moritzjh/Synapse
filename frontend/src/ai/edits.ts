@@ -88,8 +88,20 @@ export function applyEdit(md: string, block: EditBlock): string | null {
 
 /** Replaces the note's content, keeping the cursor where it was (not jumping to the end). */
 export function replaceDoc(editor: Editor, doc: Doc) {
-  const at = editor.state.selection.from
-  editor.commands.setContent(doc, { emitUpdate: true })
+  const { $from } = editor.state.selection
+  const next = editor.schema.nodeFromJSON(doc)
+  // The block somebody is writing in stays as it is: Markdown has dropped the space at its end.
+  const own = $from.depth ? $from.node(1) : null
+  const text = own?.textContent.trimEnd()
+  let at = $from.pos
+  let block = -1
+  if (own && text)
+    next.forEach((n, _, i) => {
+      if (n.type === own.type && n.textContent === text && (block < 0 || Math.abs(i - $from.index(0)) < Math.abs(block - $from.index(0)))) block = i
+    })
+  const blocks = Array.from({ length: next.childCount }, (_, i) => (own && i === block ? own : next.child(i)))
+  if (block >= 0) at = $from.pos - $from.before(1) + blocks.slice(0, block).reduce((sum, n) => sum + n.nodeSize, 0)
+  editor.commands.setContent({ ...doc, content: blocks.map((n) => n.toJSON()) }, { emitUpdate: true })
   editor.commands.setTextSelection(Math.max(1, Math.min(at, editor.state.doc.content.size - 1)))
 }
 

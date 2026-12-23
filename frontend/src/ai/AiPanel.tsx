@@ -107,7 +107,6 @@ export default function AiPanel({ ai, noteId, title, notes, editor, flush, reque
     try {
       await flush()
       let system: string
-      let markdown = ''
       let sources: string[] | undefined
       if (scope === 'vault') {
         const hits = await semanticApi.search(prompt).catch(() => [])
@@ -117,8 +116,7 @@ export default function AiPanel({ ai, noteId, title, notes, editor, flush, reque
         sources = docs.map((d) => d.title)
         system = vaultSystem(docs)
       } else {
-        markdown = (await api.getMarkdown(noteId)).markdown
-        system = chatSystem(titleOf(title), markdown, sel)
+        system = chatSystem(titleOf(title), (await api.getMarkdown(noteId)).markdown, sel)
       }
 
       // apply each finished <edit> block right away, in order
@@ -132,17 +130,23 @@ export default function AiPanel({ ai, noteId, title, notes, editor, flush, reque
         for (; applied < blocks.length; applied++) {
           const block = blocks[applied]
           queue = queue.then(async () => {
-            const next = applyEdit(markdown, block)
+            // with what the person typed while the answer was arriving; whoever types right now is waited for
+            let next: Doc | null
+            for (;;) {
+              const seen = editor.state.doc
+              await flush()
+              const markdown = applyEdit((await api.getMarkdown(noteId)).markdown, block)
+              next = markdown === null ? null : await markdownToDoc(markdown)
+              if (next && !undo) await historyApi.keep(noteId, 'ai').catch(() => {})
+              if (ctrl.signal.aborted || editor.isDestroyed) return
+              if (editor.state.doc.eq(seen)) break
+              await new Promise((done) => setTimeout(done, 300))
+            }
             if (next === null) {
               results.push({ ok: false, text: block.find })
             } else {
-              if (!undo) {
-                await flush()
-                await historyApi.keep(noteId, 'ai').catch(() => {})
-              }
               undo ??= editor.getJSON() as Doc
-              markdown = next
-              replaceDoc(editor, await markdownToDoc(markdown))
+              replaceDoc(editor, next)
               revealText(editor, block.replace || block.find)
               results.push({ ok: true, text: block.replace })
             }
