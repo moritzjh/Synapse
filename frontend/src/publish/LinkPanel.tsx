@@ -1,3 +1,4 @@
+import Hint from '../components/Hint'
 import { useState } from 'react'
 import { isoDay } from '../components/daily'
 import { Icon } from '../components/Icons'
@@ -54,7 +55,7 @@ export default function LinkPanel({ shares, share, page, html, onShares, onShare
   if (!shares.enabled)
     return (
       <div className="pub-hint">
-        <p>{t('Links sind ausgeschaltet. Eingeschaltet kann jeder, der einen Link von dir hat, genau diese eine Seite ohne Anmeldung lesen, sonst nichts. Du siehst alle Links in den Einstellungen und kannst sie dort jederzeit abschalten.')}</p>
+        <Hint short={t('Wer den Link hat, liest genau diese Seite ohne Anmeldung.')} full={t('Sonst sieht niemand etwas. Alle Links stehen in den Einstellungen, dort kannst du sie jederzeit abschalten.')} />
         <button className="btn" disabled={busy} onClick={() => run(async () => onShares(await shareApi.enable(true)))}>{t('Links einschalten')}</button>
         {error && <p className="error-text" role="alert">{error}</p>}
       </div>

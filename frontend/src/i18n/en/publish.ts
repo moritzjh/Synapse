@@ -41,8 +41,6 @@ export default {
     'You manage links where you are signed in with the password, not on a connected device. Saving as a file works here too.',
   'Links gibt es nur, wenn Synapse auf einem eigenen Server läuft. Dieses Synapse läuft auf deinem Computer und ist absichtlich nicht für andere erreichbar. Speichere die Notiz als Datei oder Website, die kannst du überall weitergeben.':
     'Links only exist when Synapse runs on a server of your own. This Synapse runs on your computer and is deliberately not reachable for others. Save the note as a file or website, which you can pass on anywhere.',
-  'Links sind ausgeschaltet. Eingeschaltet kann jeder, der einen Link von dir hat, genau diese eine Seite ohne Anmeldung lesen, sonst nichts. Du siehst alle Links in den Einstellungen und kannst sie dort jederzeit abschalten.':
-    'Links are switched off. When they are on, anyone who has a link from you can read exactly that one page without signing in, and nothing else. All links are listed in the settings, where you can switch them off at any time.',
   'Links einschalten': 'Switch on links',
   'Mit Passwort schützen': 'Protect with a password',
   'Unverändert lassen oder neues Passwort': 'Leave as it is, or a new password',
@@ -139,4 +137,6 @@ export default {
   'Verlinkte Notizen: {names}': 'Linked notes: {names}',
   'Lege zuerst unter Einstellungen → Geräte ein Passwort fest.': 'First set a password under Settings → Devices.',
   'Dafür braucht Synapse zuerst ein Passwort.': 'Synapse needs a password for this first.',
+  'Wer den Link hat, liest genau diese Seite ohne Anmeldung.': 'Anyone with the link reads exactly this page without signing in.',
+  'Sonst sieht niemand etwas. Alle Links stehen in den Einstellungen, dort kannst du sie jederzeit abschalten.': 'Nobody sees anything else. All links are listed in the settings, where you can switch them off at any time.',
 } as Record<string, string>

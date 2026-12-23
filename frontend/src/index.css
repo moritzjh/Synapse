@@ -2860,3 +2860,6 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
   .phone .sidebar { overflow-y: auto; }
   .phone .sidebar .tree { flex: none; overflow: visible; }
 }
+.mock-box > .btn { margin-left: auto; }
+.phone .offline-list button { min-height: 44px; }
+.phone .set-section .set-row > .text-input { flex: 1 1 100%; }
