@@ -459,11 +459,18 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
 
   // ---- drawing ------------------------------------------------------------------------------
 
+  // Nothing moves most of the time: then it is not drawn again 60 times a second, which would empty the battery.
+  // The graph itself knows when it moves, but not that notes are still fading.
+  const [fading, setFading] = useState(false)
+  const settled = useRef(true)
+  useEffect(() => setFading(true), [lit])
+
   // eased emphasis per node: 1 = highlighted/normal, 0.14 = dimmed
   const emphasis = (id: number) => {
     const target = lit === null || lit.has(id) ? 1 : 0.14
     const cur = alpha.current.get(id) ?? target
     const next = cur + (target - cur) * 0.2
+    if (cur !== target) settled.current = false
     alpha.current.set(id, Math.abs(next - target) < 0.005 ? target : next)
     return next
   }
@@ -764,7 +771,7 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
         width={size.w}
         height={size.h}
         backgroundColor={pal.bg}
-        autoPauseRedraw={false}
+        autoPauseRedraw={!fading}
         nodeId="id"
         nodeLabel={() => ''}
         cooldownTicks={reveal !== null ? 30 : 160}
@@ -774,7 +781,10 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
           fitted.current = true
           fit(400)
         }}
-        onRenderFramePre={drawRegions}
+        onRenderFramePre={(ctx, scale) => {
+          settled.current = true
+          drawRegions(ctx, scale)
+        }}
         nodeCanvasObject={(n, ctx, scale) => {
           const e = emphasis(n.id)
           const isHover = n.id === hover
@@ -836,7 +846,10 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
           ctx.arc(n.x!, n.y!, radius(n) + 6, 0, Math.PI * 2)
           ctx.fill()
         }}
-        onRenderFramePost={drawLabels}
+        onRenderFramePost={(ctx, scale) => {
+          drawLabels(ctx, scale)
+          if (fading && settled.current) setFading(false)
+        }}
         linkColor={(l) => {
           const a = Math.min(alpha.current.get(idOf(l.source)) ?? 1, alpha.current.get(idOf(l.target)) ?? 1)
           if (hover !== null && linkTouches(l, hover)) return withAlpha(pal.text, 0.7)

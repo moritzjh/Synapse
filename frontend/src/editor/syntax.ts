@@ -4,6 +4,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { api, type NoteSummary } from '../api'
 import { toDoc } from './doc'
+import { lower, mentions, titlesOf, type Mention, type Titles } from './mentions'
 import { t } from '../i18n'
 
 export interface SyntaxOptions {
@@ -11,23 +12,6 @@ export interface SyntaxOptions {
   getNotes: () => NoteSummary[]
   /** title of the note being edited – never suggested as a link to itself */
   getSelfTitle: () => string
-}
-
-// ---- link suggestions: plain mentions of other notes' titles -----------------------
-
-let suggestCache = { key: '', re: null as RegExp | null }
-
-/** One regex over all candidate titles, longest first, matching whole words only. */
-function suggestRegex(titles: string[]): RegExp | null {
-  const key = titles.join('\u0000')
-  if (key === suggestCache.key) return suggestCache.re
-  const parts = titles
-    .filter((t) => t.length >= 3 && !/^\d+$/.test(t))
-    .sort((a, b) => b.length - a.length)
-    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  const re = parts.length ? new RegExp(`(?<![\\p{L}\\p{N}_])(?:${parts.join('|')})(?![\\p{L}\\p{N}_])`, 'giu') : null
-  suggestCache = { key, re }
-  return re
 }
 
 /**
@@ -51,16 +35,28 @@ const SEPARATORS = [
 
 interface BlockText {
   text: string
-  /** doc position of every character of `text` */
+  /** position of every character of `text`, counted from the block */
   pos: number[]
+  /** titles in lower case this block links to */
+  links: string[]
+  /** `text` with links masked, for plain mentions */
+  masked: string
+  mentions?: { of: Titles; found: Mention[] }
 }
 
-function blockText(node: PMNode, start: number): BlockText {
+// ProseMirror keeps the blocks that were not changed, so after a key only one has to be read again.
+const read = new WeakMap<PMNode, BlockText>()
+
+function blockText(node: PMNode): BlockText {
+  const known = read.get(node)
+  if (known) return known
+  const links: string[] = []
   let text = ''
   const pos: number[] = []
   node.forEach((child, offset) => {
-    const at = start + 1 + offset
+    const at = 1 + offset
     if (child.isText) {
+      for (const m of child.text!.matchAll(WIKILINK)) links.push(lower(m[1].split(/[|#]/)[0].trim()))
       if (child.marks.some((m) => m.type.name === 'code')) {
         // inline code is never syntax: mask it
         for (let i = 0; i < child.text!.length; i++) {
@@ -74,12 +70,17 @@ function blockText(node: PMNode, start: number): BlockText {
         }
       }
     } else {
+      if (child.type.name === 'pageLink') links.push(linkedPage(child))
       text += '\n'
       pos.push(at)
     }
   })
-  return { text, pos }
+  const block = { text, pos, links, masked: text.replace(WIKILINK, (m) => '\u0000'.repeat(m.length)) }
+  read.set(node, block)
+  return block
 }
+
+const linkedPage = (n: PMNode) => lower(String(n.attrs.title ?? ''))
 
 /** Same rule as the backend: the separator must stand on its own ("a >> b", "a >>"). */
 function findSeparator(text: string, sep: string) {
@@ -99,18 +100,17 @@ function pill(symbol: string, title: string) {
   return el
 }
 
-function decorate(state: EditorState, notes: NoteSummary[], selfTitle: string): DecorationSet {
+export function decorate(state: EditorState, notes: NoteSummary[], selfTitle: string): DecorationSet {
   const { doc, selection } = state
-  const titles = new Set(notes.map((n) => n.title.toLowerCase()))
+  const titles = titlesOf(notes)
 
   // Titles this note already links to are not suggested again; each other title only at its first mention.
-  const linked = new Set<string>([selfTitle.trim().toLowerCase()])
+  const linked = new Set<string>([lower(selfTitle.trim())])
   doc.descendants((n) => {
-    if (n.isText) for (const m of n.text!.matchAll(WIKILINK)) linked.add(m[1].split(/[|#]/)[0].trim().toLowerCase())
-    if (n.type.name === 'pageLink') linked.add(String(n.attrs.title ?? '').toLowerCase())
+    if (n.isTextblock) for (const l of blockText(n).links) linked.add(l)
+    else if (n.type.name === 'pageLink') linked.add(linkedPage(n))
+    return !n.isTextblock
   })
-  const byLower = new Map(notes.filter((n) => n.title.trim()).map((n) => [n.title.toLowerCase(), n.title]))
-  const re = suggestRegex([...byLower.values()].filter((t) => !linked.has(t.toLowerCase())))
   const suggested = new Set<string>()
   const decos: Decoration[] = []
   const hide = (from: number, to: number) => from < to && decos.push(Decoration.inline(from, to, { class: 'syn-hide' }))
@@ -119,9 +119,11 @@ function decorate(state: EditorState, notes: NoteSummary[], selfTitle: string): 
   doc.descendants((node, pos, parent, index) => {
     if (node.type.name === 'codeBlock') return false
     if (!node.isTextblock) return
-    const { text, pos: at } = blockText(node, pos)
+    const block = blockText(node)
+    const { text } = block
     if (!text) return false
-    const end = (i: number) => (i < at.length ? at[i] : pos + node.nodeSize - 1)
+    const at = (i: number) => pos + block.pos[i]
+    const end = (i: number) => (i < text.length ? at(i) : pos + node.nodeSize - 1)
     const blockActive = cursorIn(pos, pos + node.nodeSize)
 
     // [[links]]
@@ -130,17 +132,17 @@ function decorate(state: EditorState, notes: NoteSummary[], selfTitle: string): 
       const inner = m[1]
       const bar = inner.indexOf('|')
       const target = inner.split(/[|#]/)[0].trim()
-      const resolved = titles.has(target.toLowerCase())
-      const from = at[s], to = end(e)
+      const resolved = titles.byLower.has(lower(target))
+      const from = at(s), to = end(e)
       if (cursorIn(from, to)) {
         decos.push(Decoration.inline(from, to, { class: 'wikilink-raw' }))
         continue
       }
       const visibleStart = bar >= 0 ? s + 2 + bar + 1 : s + 2
-      hide(at[s], at[visibleStart])
-      hide(at[e - 2], to)
+      hide(at(s), at(visibleStart))
+      hide(at(e - 2), to)
       decos.push(
-        Decoration.inline(at[visibleStart], at[e - 2], {
+        Decoration.inline(at(visibleStart), at(e - 2), {
           class: resolved ? 'wikilink' : 'wikilink unresolved',
           'data-target': target,
           title: resolved ? '' : t('„{target}“ anlegen', { target }),
@@ -149,18 +151,19 @@ function decorate(state: EditorState, notes: NoteSummary[], selfTitle: string): 
     }
 
     // plain mentions of other notes → dotted underline with a "link it" button on hover
-    if (re) {
-      const masked = text.replace(WIKILINK, (m) => '\u0000'.repeat(m.length))
-      for (const m of masked.matchAll(re)) {
-        const key = m[0].toLowerCase()
-        if (suggested.has(key)) continue
-        suggested.add(key)
-        const from = at[m.index!], to = end(m.index! + m[0].length)
-        if (cursorIn(from, to)) continue
-        decos.push(
-          Decoration.inline(from, to, { class: 'link-suggest', 'data-target': byLower.get(key)!, 'data-from': String(from), 'data-to': String(to) }),
-        )
-      }
+    if (block.mentions?.of !== titles) block.mentions = { of: titles, found: mentions(block.masked, titles) }
+    let free = 0 // what is part of one title is not looked at again
+    for (const [i, fits] of block.mentions.found) {
+      const key = i >= free && fits.find((l) => !linked.has(l))
+      if (!key) continue
+      free = i + key.length
+      if (suggested.has(key)) continue
+      suggested.add(key)
+      const from = at(i), to = end(free)
+      if (cursorIn(from, to)) continue
+      decos.push(
+        Decoration.inline(from, to, { class: 'link-suggest', 'data-target': titles.byLower.get(key)!, 'data-from': String(from), 'data-to': String(to) }),
+      )
     }
 
     // {{cloze}}
@@ -168,14 +171,14 @@ function decorate(state: EditorState, notes: NoteSummary[], selfTitle: string): 
     for (const m of text.matchAll(CLOZE)) {
       hasCloze = true
       const s = m.index!, e = s + m[0].length
-      const from = at[s], to = end(e)
+      const from = at(s), to = end(e)
       if (cursorIn(from, to)) {
         decos.push(Decoration.inline(from, to, { class: 'cloze-raw' }))
         continue
       }
-      hide(at[s], at[s + 2])
-      hide(at[e - 2], to)
-      decos.push(Decoration.inline(at[s + 2], at[e - 2], { class: 'cloze-mark' }))
+      hide(at(s), at(s + 2))
+      hide(at(e - 2), to)
+      decos.push(Decoration.inline(at(s + 2), at(e - 2), { class: 'cloze-mark' }))
     }
 
     // Question >> Answer / Term :: Definition
@@ -189,7 +192,7 @@ function decorate(state: EditorState, notes: NoteSummary[], selfTitle: string): 
         const isList = !back && sep === '>>' && !!next && /List$/.test(next.type.name)
         if (!back && !isList) break
         card = isList ? 'list' : kind
-        const sFrom = at[i], sTo = at[i + sep.length - 1] + 1
+        const sFrom = at(i), sTo = at(i + sep.length - 1) + 1
         if (blockActive) {
           decos.push(Decoration.inline(sFrom, sTo, { class: 'card-sep' }))
         } else {
@@ -201,7 +204,7 @@ function decorate(state: EditorState, notes: NoteSummary[], selfTitle: string): 
             }),
           )
         }
-        if (i > 0) decos.push(Decoration.inline(at[0], sFrom, { class: 'card-q' }))
+        if (i > 0) decos.push(Decoration.inline(at(0), sFrom, { class: 'card-q' }))
         if (back) decos.push(Decoration.inline(sTo, end(text.length), { class: 'card-a' }))
         if (isList) {
           const listPos = pos + node.nodeSize
