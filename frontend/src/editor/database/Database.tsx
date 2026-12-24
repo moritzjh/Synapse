@@ -9,10 +9,10 @@ import { Icon } from '../../components/Icons'
 import BoardView from './Board'
 import CalendarView from './Calendar'
 import Chart from './Chart'
-import { Tag, type Ctx, type Pop } from './ctx'
+import { Field, Tag, type Ctx, type Pop } from './ctx'
 import { t } from '../../i18n'
 import { compile, FUNCTION_NAMES } from './formula'
-import { displayValue, emptyDatabase, FILTER_OPS, newProperty, newView, normalize, numericValue, OP_LABEL, VIEW_NAME, VIEW_TYPES, visibleRows } from './model'
+import { changeType, displayValue, emptyDatabase, FILTER_OPS, newProperty, newView, normalize, numericValue, OP_LABEL, renamed, VIEW_NAME, VIEW_TYPES, visibleRows } from './model'
 import { COLORS, TYPE_ICON, TYPE_LABEL, type Cell, type Color, type DbAttrs, type Filter, type Option, type Property, type PropType, type Row, type View } from './types'
 
 interface PopState {
@@ -23,7 +23,7 @@ interface PopState {
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v))
 
-function DatabaseView({ node, updateAttributes, deleteNode, editor }: ReactNodeViewProps) {
+function DatabaseView({ node, updateAttributes, deleteNode, editor, getPos }: ReactNodeViewProps) {
   const db = useMemo(() => normalize(node.attrs), [node.attrs])
   const editable = editor.isEditable
   const [viewId, setViewId] = useState<string | undefined>(db.views[0]?.id)
@@ -36,7 +36,10 @@ function DatabaseView({ node, updateAttributes, deleteNode, editor }: ReactNodeV
   useBack(() => setPop(null), !!pop)
 
   const update = (fn: (d: DbAttrs) => void) => {
-    const next = clone(db)
+    // from the note itself: what is drawn may be one change behind
+    const at = getPos()
+    const now = at === undefined ? null : editor.state.doc.nodeAt(at)
+    const next = clone(now?.type.name === 'database' ? normalize(now.attrs) : db)
     fn(next)
     updateAttributes(next)
   }
@@ -86,12 +89,12 @@ function DatabaseView({ node, updateAttributes, deleteNode, editor }: ReactNodeV
   return (
     <NodeViewWrapper className="db" contentEditable={false} ref={root}>
       <div className="db-head">
-        <input
+        <Field
           className="db-title"
           value={db.title}
           placeholder={t('Ohne Titel')}
           readOnly={!editable}
-          onChange={(e) => update((d) => void (d.title = e.target.value))}
+          onText={(text) => update((d) => void (d.title = text))}
         />
         <div className="db-tools">
           {editable && phone && (
@@ -173,18 +176,18 @@ function CellView({ ctx, row, prop }: { ctx: Ctx; row: Row; prop: Property }) {
     case 'title':
     case 'text':
       return (
-        <input
+        <Field
           className={`cell-input ${prop.type === 'title' ? 'title' : ''}`}
           value={typeof v === 'string' ? v : ''}
           readOnly={ro}
           placeholder={prop.type === 'title' ? t('Ohne Titel') : ''}
-          onChange={(e) => set(e.target.value)}
+          onText={set}
         />
       )
     case 'url':
       return (
         <span className="cell-url">
-          <input className="cell-input" value={typeof v === 'string' ? v : ''} readOnly={ro} onChange={(e) => set(e.target.value)} />
+          <Field className="cell-input" value={typeof v === 'string' ? v : ''} readOnly={ro} onText={set} />
           {typeof v === 'string' && v && (
             <a href={/^https?:/.test(v) ? v : `https://${v}`} target="_blank" rel="noreferrer">↗</a>
           )}
@@ -192,12 +195,12 @@ function CellView({ ctx, row, prop }: { ctx: Ctx; row: Row; prop: Property }) {
       )
     case 'number':
       return (
-        <input
+        <Field
           className="cell-input num"
           type="number"
-          value={typeof v === 'number' ? v : ''}
+          value={typeof v === 'number' ? String(v) : ''}
           readOnly={ro}
-          onChange={(e) => set(e.target.value === '' ? null : Number(e.target.value))}
+          onText={(text) => set(text === '' ? null : Number(text))}
         />
       )
     case 'checkbox':
@@ -390,9 +393,28 @@ function Popover({ state, onViewAdded, ...ctx }: Ctx & { state: Pop; onViewAdded
 }
 
 function PropertyMenu({ ctx, propId }: { ctx: Ctx; propId: string }) {
+  const first = useRef<DbAttrs>(ctx.db)
   const prop = ctx.db.properties.find((p) => p.id === propId)
   if (!prop) return null
   const edit = (fn: (p: Property) => void) => ctx.update((d) => fn(d.properties.find((p) => p.id === propId)!))
+  // from what the formulas said when the menu was opened: half a name may be the name of another property
+  const rename = (name: string) => ctx.update((d) => {
+    const from = first.current.properties.find((p) => p.id === propId)?.name
+    for (const p of d.properties) {
+      const formula = p.id !== propId && from && first.current.properties.find((x) => x.id === p.id)?.formula
+      if (formula) p.formula = renamed(formula, from, name)
+    }
+    d.properties.find((p) => p.id === propId)!.name = name
+  })
+  /** Filters know an option by its name, so they get the new one, too. */
+  const renameOption = (id: string, name: string) => ctx.update((d) => {
+    const from = first.current.properties.find((p) => p.id === propId)?.options?.find((x) => x.id === id)?.name
+    for (const v of d.views) {
+      const then = first.current.views.find((x) => x.id === v.id)?.filters
+      v.filters.forEach((f, i) => { if (from && f.prop === propId && then?.[i]?.value === from) f.value = name })
+    }
+    d.properties.find((p) => p.id === propId)!.options!.find((x) => x.id === id)!.name = name
+  })
   let formulaError = ''
   if (prop.type === 'formula' && prop.formula?.trim()) {
     try {
@@ -404,20 +426,13 @@ function PropertyMenu({ ctx, propId }: { ctx: Ctx; propId: string }) {
   const types = (Object.keys(TYPE_LABEL) as PropType[]).filter((ty) => ty !== 'title' || prop.type === 'title')
   return (
     <div className="pop-form">
-      <input className="pop-input" value={prop.name} autoFocus onChange={(e) => edit((p) => void (p.name = e.target.value))} />
+      <Field className="pop-input" value={prop.name} autoFocus onText={rename} />
       {prop.type !== 'title' && (
         <label>
           {t('Typ')}
           <select
             value={prop.type}
-            onChange={(e) =>
-              edit((p) => {
-                const ty = e.target.value as PropType
-                p.type = ty
-                if ((ty === 'select' || ty === 'multi_select' || ty === 'status') && !p.options) p.options = newProperty(ty, '').options
-                if (ty === 'formula' && p.formula === undefined) p.formula = ''
-              })
-            }
+            onChange={(e) => ctx.update((d) => changeType(d, propId, e.target.value as PropType))}
           >
             {types.map((ty) => <option key={ty} value={ty}>{TYPE_LABEL[ty]}</option>)}
           </select>
@@ -425,12 +440,13 @@ function PropertyMenu({ ctx, propId }: { ctx: Ctx; propId: string }) {
       )}
       {prop.type === 'formula' && (
         <>
-          <textarea
+          <Field
+            long
             className="pop-formula"
             value={prop.formula ?? ''}
             placeholder={`if(prop("${t('Erledigt')}"), "✓", "")`}
             spellCheck={false}
-            onChange={(e) => edit((p) => void (p.formula = e.target.value))}
+            onText={(text) => edit((p) => void (p.formula = text))}
           />
           <div className={`pop-help ${formulaError ? 'err' : ''}`}>
             {formulaError || t('Eigenschaften: {list}', { list: ctx.db.properties.filter((p) => p.id !== propId).map((p) => `prop("${p.name}")`).join(', ') })}
@@ -452,7 +468,7 @@ function PropertyMenu({ ctx, propId }: { ctx: Ctx; propId: string }) {
                   })
                 }
               />
-              <input value={o.name} onChange={(e) => edit((p) => void (p.options!.find((y) => y.id === o.id)!.name = e.target.value))} />
+              <Field value={o.name} onText={(name) => renameOption(o.id, name)} />
               <button title={t('Entfernen')} onClick={() => edit((p) => void (p.options = p.options!.filter((y) => y.id !== o.id)))}>×</button>
             </div>
           ))}
@@ -497,7 +513,7 @@ function OptionPicker({ ctx, rowId, propId }: { ctx: Ctx; rowId: string; propId:
   const multi = prop.type === 'multi_select'
   const current = row.cells[propId]
   const selected = new Set(Array.isArray(current) ? current : current ? [current as string] : [])
-  const options = (prop.options ?? []).filter((o) => o.name.toLowerCase().includes(q.toLowerCase()))
+  const options = (prop.options ?? []).filter((o) => o.name.toLowerCase().includes(q.trim().toLowerCase()))
   const pick = (id: string) => {
     if (multi) {
       const next = new Set(selected)
@@ -582,10 +598,10 @@ function FilterMenu({ ctx }: { ctx: Ctx }) {
                   {prop.options?.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}
                 </select>
               ) : (
-                <input
+                <Field
                   type={prop?.type === 'date' ? 'date' : prop?.type === 'number' ? 'number' : 'text'}
                   value={f.value ?? ''}
-                  onChange={(e) => setFilters((fs) => void (fs[i].value = e.target.value))}
+                  onText={(text) => setFilters((fs) => void (fs[i].value = text))}
                 />
               ))}
             <button onClick={() => setFilters((fs) => void fs.splice(i, 1))}>×</button>

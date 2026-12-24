@@ -1,7 +1,8 @@
+import { isoDay } from '../../components/daily'
 import { uid } from '../doc'
 import { lang, t } from '../../i18n'
 import { compile, evaluate, FormulaError, show, type Value } from './formula'
-import type { Cell, DbAttrs, Filter, FilterOp, Option, Property, PropType, Row, View } from './types'
+import { COLORS, type Cell, type DbAttrs, type Filter, type FilterOp, type Option, type Property, type PropType, type Row, type View } from './types'
 
 export function optionName(prop: Property, id: unknown) {
   return prop.options?.find((o) => o.id === id)?.name ?? ''
@@ -20,8 +21,10 @@ export function cellValue(db: DbAttrs, row: Row, prop: Property, depth = 0): Val
       return c ? optionName(prop, c) || null : null
     case 'multi_select':
       return Array.isArray(c) ? c.map((id) => optionName(prop, id)).filter(Boolean) : []
-    case 'date':
-      return typeof c === 'string' && c ? new Date(c + (c.length === 10 ? 'T00:00' : '')) : null
+    case 'date': {
+      const d = typeof c === 'string' && c ? new Date(c + (c.length === 10 ? 'T00:00' : '')) : null
+      return d && isNaN(d.getTime()) ? null : d
+    }
     case 'formula':
       return formulaValue(db, row, prop, depth)
     default:
@@ -110,14 +113,15 @@ function matches(db: DbAttrs, row: Row, f: Filter): boolean {
   }
   const text = show(v).toLowerCase()
   const want = (f.value ?? '').toLowerCase()
-  const n = typeof v === 'number' ? v : v instanceof Date ? v.getTime() : parseFloat(text)
-  const wn = prop.type === 'date' ? new Date(f.value ?? '').getTime() : parseFloat(want)
+  // of a date only the day counts, for "after" and "before", too
+  const n = typeof v === 'number' ? v : v instanceof Date ? new Date(v).setHours(0, 0, 0, 0) : parseFloat(text)
+  const wn = prop.type === 'date' ? new Date((f.value ?? '') + 'T00:00').getTime() : parseFloat(want)
   const empty = v === null || text === '' || (Array.isArray(v) && v.length === 0)
   switch (f.op) {
     case 'contains': return Array.isArray(v) ? v.some((x) => show(x).toLowerCase() === want) : text.includes(want)
     case 'not_contains': return Array.isArray(v) ? !v.some((x) => show(x).toLowerCase() === want) : !text.includes(want)
-    case 'is': return prop.type === 'date' ? show(v) === show(new Date(f.value ?? '')) : text === want
-    case 'is_not': return text !== want
+    case 'is': return prop.type === 'date' ? n === wn : text === want || (typeof v === 'number' && n === wn)
+    case 'is_not': return text !== want && !(typeof v === 'number' && n === wn)
     case 'gt': return !isNaN(n) && n > wn
     case 'lt': return !isNaN(n) && n < wn
     case 'empty': return empty
@@ -192,6 +196,59 @@ export function newProperty(type: PropType, name: string): Property {
   return p
 }
 
+const isDay = (s: string) => /^\d{4}-\d\d-\d\d$/.test(s) && !isNaN(Date.parse(s))
+/** The entry as another type; what does not fit stays as it is, so that it is there again when the type is changed back. */
+function converted(text: string, raw: Cell, type: PropType, p: Property): Cell {
+  if (!text) return raw
+  const option = (name: string) => {
+    let o = p.options!.find((x) => x.name === name)
+    if (!o) p.options!.push((o = { id: uid(), name, color: COLORS[p.options!.length % COLORS.length] }))
+    return o.id
+  }
+  switch (type) {
+    case 'text': case 'url': return text
+    case 'select': case 'status': return option(text)
+    case 'multi_select': return [...new Set(text.split(',').map((x) => x.trim()).filter(Boolean))].map(option)
+    case 'number': {
+      const n = Number(text.replace(',', '.'))
+      return !text.trim() || isNaN(n) ? text : n
+    }
+    case 'date': {
+      const [, d, m, y] = text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/) ?? []
+      const day = d ? `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}` : text
+      return isDay(day) ? day : text
+    }
+    case 'checkbox': return ['✓', 'x', 'true', 'ja', 'yes', '1'].includes(text.toLowerCase()) || text
+    default: return raw
+  }
+}
+
+/** Changes the type of a property and takes its entries along. */
+export function changeType(db: DbAttrs, id: string, type: PropType) {
+  const p = db.properties.find((x) => x.id === id)!
+  if (type === p.type) return
+  const picks = (ty: PropType) => ty === 'select' || ty === 'multi_select' || ty === 'status'
+  const old: Property = { ...p, options: p.options && [...p.options] }
+  if (picks(type) && !p.options?.length) p.options = newProperty(type, '').options
+  if (type === 'formula') p.formula ??= ''
+  p.type = type
+  if (type === 'formula' || old.type === 'formula') return
+  for (const r of db.rows) {
+    const c = r.cells[id]
+    if (c === undefined || c === null) continue
+    const text = picks(old.type) ? (Array.isArray(c) ? c : [String(c)]).map((o) => optionName(old, o) || (Array.isArray(c) ? '' : String(c))).filter(Boolean).join(', ')
+      : typeof c === 'boolean' ? (c ? '✓' : '') : String(c)
+    // an id says nothing to anybody, so of a choice the name is kept
+    r.cells[id] = converted(text, picks(old.type) ? text : c === false ? null : c, type, p)
+  }
+}
+
+/** Formulas name the properties they use: they follow when one gets another name. */
+export function renamed(formula: string, from: string, to: string): string {
+  return formula.replace(/(\bprop\(\s*)(["'])((?:\\.|(?!\2).)*)\2(\s*\))/g, (all, a: string, q: string, name: string, z: string) =>
+    name.replace(/\\(.)/g, '$1') === from ? a + q + to.replace(/[\\"']/g, '\\$&') + q + z : all)
+}
+
 export const VIEW_TYPES = ['table', 'board', 'calendar', 'chart'] as const
 export const VIEW_NAME: Record<View['type'], string> = { table: t('Tabelle'), board: t('Board'), calendar: t('Kalender'), chart: t('Grafik') }
 
@@ -239,7 +296,7 @@ export function taskTracker(): DbAttrs {
     formula: `if(prop("${status.name}") == "${(status.options as Option[])[2].name}", "✓", if(empty(prop("${due.name}")), "", dateBetween(prop("${due.name}"), today(), "days")))`,
   }
   const o = (p: Property, i: number) => (p.options as Option[])[i].id
-  const inDays = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10)
+  const inDays = (d: number) => isoDay(new Date(Date.now() + d * 86_400_000))
   const rows: Row[] = [
     { id: uid(), cells: { [task.id]: t('Kapitel 1 zusammenfassen'), [status.id]: o(status, 2), [prio.id]: o(prio, 1), [due.id]: inDays(-2) } },
     { id: uid(), cells: { [task.id]: t('Karteikarten erstellen'), [status.id]: o(status, 1), [prio.id]: o(prio, 0), [due.id]: inDays(3) } },

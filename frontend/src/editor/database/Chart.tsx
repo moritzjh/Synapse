@@ -22,7 +22,8 @@ function groupRows(db: DbAttrs, rows: Row[], cfg: ChartConfig): { groups: Group[
   const buckets = new Map<string, { label: string; color: Color | null; values: number[]; order: number }>()
   const add = (key: string, label: string, color: Color | null, order: number, row: Row) => {
     const b = buckets.get(key) ?? { label, color, values: [], order }
-    b.values.push(y ? numericValue(db, row, y) ?? 0 : 1)
+    const v = y ? numericValue(db, row, y) : 1
+    if (v !== null) b.values.push(v) // an empty field is no zero, it would pull the average down
     buckets.set(key, b)
   }
 
@@ -66,7 +67,7 @@ function groupRows(db: DbAttrs, rows: Row[], cfg: ChartConfig): { groups: Group[
   }
 
   const agg = (v: number[]) => (cfg.agg === 'avg' && y ? v.reduce((a, b) => a + b, 0) / Math.max(1, v.length) : v.reduce((a, b) => a + b, 0))
-  let groups = [...buckets.entries()].map(([key, b]) => ({ key, label: b.label, value: agg(b.values), color: b.color, order: b.order }))
+  let groups = [...buckets.entries()].map(([key, b]) => ({ key, label: b.label, values: b.values, value: agg(b.values), color: b.color, order: b.order }))
   if (temporal || x.type === 'select' || x.type === 'status' || x.type === 'multi_select' || x.type === 'checkbox')
     groups.sort((a, b) => a.order - b.order)
   else groups.sort((a, b) => b.value - a.value)
@@ -75,7 +76,7 @@ function groupRows(db: DbAttrs, rows: Row[], cfg: ChartConfig): { groups: Group[
     const rest = groups.slice(MAX_GROUPS - 1)
     groups = [
       ...groups.slice(0, MAX_GROUPS - 1),
-      { key: 'other', label: t('Andere ({n})', { n: rest.length }), value: rest.reduce((s, g) => s + g.value, 0), color: 'gray', order: 1e9 },
+      { key: 'other', label: t('Andere ({n})', { n: rest.length }), values: [], value: agg(rest.flatMap((g) => g.values)), color: 'gray', order: 1e9 },
     ]
   }
   return { groups, temporal }

@@ -129,7 +129,7 @@ const num = (v: Value): number => {
 export function show(v: Value): string {
   if (v === null) return ''
   if (typeof v === 'boolean') return v ? '✓' : '✗'
-  if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100)
+  if (typeof v === 'number') return !Number.isFinite(v) ? '' : Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100)
   if (v instanceof Date) return v.toLocaleDateString(locale)
   if (Array.isArray(v)) return v.map(show).join(', ')
   return v
@@ -137,7 +137,7 @@ export function show(v: Value): string {
 const date = (v: Value): Date | null => {
   if (v instanceof Date) return v
   if (typeof v === 'string' && v) {
-    const d = new Date(v)
+    const d = new Date(v.length === 10 ? v + 'T00:00' : v) // a day alone would be midnight in London
     return isNaN(d.getTime()) ? null : d
   }
   if (typeof v === 'number') return new Date(v)
@@ -145,12 +145,33 @@ const date = (v: Value): Date | null => {
 }
 const UNITS: Record<string, number> = { days: DAY, day: DAY, tage: DAY, weeks: 7 * DAY, wochen: 7 * DAY, hours: 3_600_000, stunden: 3_600_000, minutes: 60_000 }
 
-function addUnit(d: Date, n: number, unit: string) {
+/** Days on the calendar: one with 23 or 25 hours (clock change) counts like any other. */
+function addDays(d: Date, n: number) {
   const r = new Date(d)
-  if (unit.startsWith('month') || unit.startsWith('monat')) r.setMonth(r.getMonth() + n)
-  else if (unit.startsWith('year') || unit.startsWith('jahr')) r.setFullYear(r.getFullYear() + n)
-  else r.setTime(r.getTime() + n * (UNITS[unit] ?? DAY))
+  const whole = Math.trunc(n)
+  r.setDate(r.getDate() + whole)
+  r.setTime(r.getTime() + (n - whole) * DAY)
   return r
+}
+const onClock = (d: Date) => d.getTime() - d.getTimezoneOffset() * 60_000
+const between = (a: Date, b: Date, unit: number) => Math.floor((unit < DAY ? a.getTime() - b.getTime() : onClock(a) - onClock(b)) / unit)
+
+function addUnit(d: Date, n: number, unit: string) {
+  const months = unit.startsWith('month') || unit.startsWith('monat') ? n : unit.startsWith('year') || unit.startsWith('jahr') ? 12 * n : null
+  if (months !== null) {
+    const r = new Date(d)
+    r.setMonth(r.getMonth() + months)
+    if (r.getDate() !== d.getDate()) r.setDate(0) // 31 January + 1 month is the last day of February
+    return r
+  }
+  const ms = UNITS[unit] ?? DAY
+  return ms < DAY ? new Date(d.getTime() + n * ms) : addDays(d, (n * ms) / DAY)
+}
+/** Whole months from b to a. */
+function monthsBetween(a: Date, b: Date): number {
+  if (a < b) return 0 - monthsBetween(b, a)
+  const n = (a.getFullYear() - b.getFullYear()) * 12 + a.getMonth() - b.getMonth()
+  return addUnit(b, n, 'months') > a ? n - 1 : n
 }
 
 type Fn = (args: Value[]) => Value
@@ -190,9 +211,9 @@ const FUNCTIONS: Record<string, Fn> = {
     if (!x || !y) return null
     const unit = show(u ?? 'days').toLowerCase()
     if (unit.startsWith('month') || unit.startsWith('monat'))
-      return (x.getFullYear() - y.getFullYear()) * 12 + x.getMonth() - y.getMonth()
-    if (unit.startsWith('year') || unit.startsWith('jahr')) return x.getFullYear() - y.getFullYear()
-    return Math.floor((x.getTime() - y.getTime()) / (UNITS[unit] ?? DAY))
+      return monthsBetween(x, y)
+    if (unit.startsWith('year') || unit.startsWith('jahr')) return Math.trunc(monthsBetween(x, y) / 12) + 0
+    return between(x, y, UNITS[unit] ?? DAY)
   },
   formatDate: ([d]) => (date(d) ? date(d)!.toLocaleDateString(locale) : ''),
   year: ([d]) => date(d)?.getFullYear() ?? null,
@@ -223,11 +244,11 @@ export function evaluate(ast: Ast, prop: PropLookup): Value {
         const a = ev(n.a), b = ev(n.b)
         switch (n.op) {
           case '+':
-            if (a instanceof Date) return new Date(a.getTime() + num(b) * DAY)
+            if (a instanceof Date) return addDays(a, num(b))
             return typeof a === 'string' || typeof b === 'string' ? show(a) + show(b) : num(a) + num(b)
           case '-':
-            if (a instanceof Date && b instanceof Date) return Math.floor((a.getTime() - b.getTime()) / DAY)
-            if (a instanceof Date) return new Date(a.getTime() - num(b) * DAY)
+            if (a instanceof Date && b instanceof Date) return between(a, b, DAY)
+            if (a instanceof Date) return addDays(a, -num(b))
             return num(a) - num(b)
           case '*': return num(a) * num(b)
           case '/': return num(b) === 0 ? null : num(a) / num(b)

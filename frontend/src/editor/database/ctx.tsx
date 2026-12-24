@@ -27,6 +27,22 @@ export interface Ctx {
   close: () => void
 }
 
+type FieldProps = { value: string; onText: (text: string) => void; long?: boolean } & Omit<React.InputHTMLAttributes<HTMLInputElement> & React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange' | 'onBlur'>
+/** A text field that shows what was typed at once: the note takes it over a moment later, and until then the cursor would jump to the end. */
+export function Field({ value, onText, long, ...rest }: FieldProps) {
+  const [own, setOwn] = useState<string | null>(null)
+  const props = {
+    ...rest,
+    value: own ?? value,
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setOwn(e.target.value)
+      onText(e.target.value)
+    },
+    onBlur: () => setOwn(null),
+  }
+  return long ? <textarea {...props} /> : <input {...props} />
+}
+
 export function Tag({ option }: { option: Option }) {
   return <span className={`tag c-${option.color}`}>{option.name}</span>
 }
