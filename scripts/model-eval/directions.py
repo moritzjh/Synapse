@@ -1,5 +1,5 @@
 """
-Writes the entry of a model for backend/src/note_model.cpp: the directions in which the title and the text of articles about
+Writes rows for backend/src/note_model_data.hpp (used for mpnet; the other models have what adapter.py trains): the directions in which the title and the text of articles about
 one subject differ. They say little about the topic, so notes are compared with less weight on them.
 The articles come from the Wikipedia dump at huggingface.co/datasets/wikimedia/wikipedia; only the numbers end up in the app.
 
@@ -52,7 +52,6 @@ e, q = np.linalg.eigh((1 - SHRINK) * cov + SHRINK * np.eye(len(cov)))
 weight = np.sqrt(e[-COUNT - 1] / e[-COUNT:])  # of each direction; the others keep theirs
 rows = (q[:, -COUNT:] * np.sqrt(1 - weight)).T  # x - rows.T @ rows @ x
 top = np.abs(rows).max()
-data = base64.b64encode(np.round(rows / top * 127).astype(np.int8).tobytes()).decode()
-print(f"// {model.name}: {len(group)} articles, {len(set(group))} subjects")
-print(f"{len(cov)}, {top / 127:.9g}f,")
-print("\n".join(f'"{data[i:i + 160]}"' for i in range(0, len(data), 160)))
+print(f"// {model.name}: {len(group)} articles, {len(set(group))} subjects, unit {top / 127:.9g}f")
+for r in np.round(rows / top * 127).astype(np.int8):
+    print(f'    "{base64.b64encode(r.tobytes()).decode()}",')
