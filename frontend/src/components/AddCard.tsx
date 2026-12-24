@@ -48,10 +48,14 @@ export default function AddCard({ editor }: { editor: Editor }) {
     return () => void editor.off('focus', focus)
   }, [editor])
 
+  useEffect(() => void (open && first.current?.focus()), [open])
   useEffect(() => {
     if (!open) return
-    first.current?.focus()
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      box.current?.querySelector('button')?.focus()
+    }
     // what is half written stays when clicking somewhere else
     const out = (e: MouseEvent) => !box.current?.contains(e.target as Node) && !question && !answer && setOpen(false)
     document.addEventListener('keydown', key)
