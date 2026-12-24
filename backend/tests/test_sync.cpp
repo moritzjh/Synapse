@@ -269,6 +269,13 @@ void test_merge() {
   const auto names = merge::documents(doc({db(json::array({r("1", "x", "o1")}))}), doc({db(json::array({r("1", "x L", "o1")}))}), doc({db(json::array({r("1", "x R", "o1")}))}), true);
   CHECK(names && names->doc["content"][0]["attrs"]["rows"][0] == r("1", "x L / x R", "o1"));
 
+  // another database in the place of the first is no change to it: both stay
+  json first = db(json::array({r("1", "x", "o1")})), named = first, second = db(json::array({r("9", "z", "o1")}), "S");
+  named["attrs"]["title"] = "T L";
+  second["attrs"]["id"] = "e";
+  const auto swapped = merge::documents(doc({p("a"), first, p("b")}), doc({p("a"), named, p("b")}), doc({p("a"), second, p("b")}), true);
+  CHECK(swapped && swapped->doc["content"].size() == 4);
+
   // odd input must not throw anything unexpected
   for (const json& odd : {json(), json(3), json::object(), json{{"content", 3}}, json{{"content", {1, "x", nullptr}}}, doc({json{{"type", 7}}, json{{"attrs", "x"}}})})
     merge::documents(b, odd, doc({p("eins"), json{{"type", "database"}, {"attrs", {{"rows", 5}}}}}), false);

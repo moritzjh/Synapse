@@ -157,8 +157,8 @@ Script script(const Nodes& base, const std::vector<int>& bi, const Nodes& side, 
       for (int j = nr; j-- > 0;) {
         const json &x = base[b + i], &y = side[r + j];
         double v = likeness(x, y);
-        // a short block rewritten in its place is an edit, too, even if no word is left
-        if (one_to_one && i == j && type_of(x) == type_of(y)) v = std::max(v, 0.3);
+        // a short block rewritten in its place is an edit, too, even if no word is left; another database is another one
+        if (one_to_one && i == j && type_of(x) == type_of(y) && type_of(x) != "database") v = std::max(v, 0.3);
         like[i][j] = v < 0.3 ? 0 : v;
         best[i][j] = std::max({best[i + 1][j], best[i][j + 1], like[i][j] > 0 ? best[i + 1][j + 1] + like[i][j] : 0.0});
       }
