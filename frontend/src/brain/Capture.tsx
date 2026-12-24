@@ -38,6 +38,8 @@ export default function Capture({ onOpenNote, onSaved }: { onOpenNote: (id: numb
   const [saved, setSaved] = useState<{ id?: number; title: string; waits?: boolean } | null>(null)
   const before = useRef<HTMLElement | null>(null)
   const box = useRef<HTMLDivElement>(null)
+  const isOpen = useRef(false)
+  isOpen.current = open
 
   const show = useCallback((prefill?: string) => {
     before.current = document.activeElement as HTMLElement | null
@@ -61,7 +63,7 @@ export default function Capture({ onOpenNote, onSaved }: { onOpenNote: (id: numb
       if (e.code !== 'KeyN' || !e.altKey || e.shiftKey || e.metaKey || e.ctrlKey !== isMac) return
       e.preventDefault()
       e.stopPropagation()
-      if (!e.repeat) show()
+      if (!e.repeat && !isOpen.current) show() // open already: what is written there stays
     }
     window.addEventListener('keydown', onKey, true) // before the editor
     // Shared from another app: shown first, never saved by itself. Any web page could open such an address.
@@ -135,6 +137,7 @@ export default function Capture({ onOpenNote, onSaved }: { onOpenNote: (id: numb
               autoFocus
               className="text-input"
               value={text}
+              readOnly={busy}
               maxLength={MAX}
               placeholder={t('Gedanke, Zitat oder Link')}
               aria-label={t('Gedanke, Zitat oder Link')}

@@ -40,6 +40,8 @@ export function useBoard(path: string, updatedAt: number | undefined, onSaved: (
       const b = f.readable ? parseBoard(f.text) : null
       if (now.current !== synced.current.board) return // changed here while it was loading: saving will put both together
       if (!b) return setProblem('unreadable')
+      // only our own save, seen late: the steps to undo stay
+      if (f.hash === synced.current.hash) return void (synced.current.at = f.updated_at)
       synced.current = { board: b, hash: f.hash, at: f.updated_at }
       past.current = []
       future.current = []
