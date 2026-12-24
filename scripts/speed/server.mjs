@@ -48,14 +48,20 @@ try {
   for (let i = 0; i < 3; i++) await J('/api/exams', 'POST', { name: `Klausur ${i}`, date: new Date(Date.now() + (9 + i * 20) * 864e5).toISOString().slice(0, 10), note_ids: list.filter((_, k) => k % 8 === i).map((x) => x.id) })
   // half of the cards were learned before
   if (existsSync('/usr/bin/python3')) execFileSync('python3', ['-c', "import sqlite3,sys,time\nd=sqlite3.connect(sys.argv[1],timeout=9)\nn=int(time.time()*1000)\nd.execute('update cards set state=2,stability=3+id%40,difficulty=5,reps=3,last_review=?-86400000*(id%20),due=?+86400000*(id%30-9) where id%2=0',(n,n))\nd.executemany('insert into review_log(card_id,ts,rating,state_before) select id,?,3,2 from cards where id%2=0',[(n-86400000*k,) for k in range(1,11)])\nd.commit()", join(dir, 'n.db')])
-  let c = cpu()
+  // texts are still being read for questions
+  let c, t = performance.now()
+  do {
+    c = cpu()
+    await sleep(2100)
+  } while (cpu() - c > 150 && performance.now() - t < 60_000)
+  row('ready with everything after', `${Math.round((performance.now() - t) / 1000)} s`)
+  c = cpu()
   await sleep(10_000)
   row('idle, no window', `cpu ${(cpu() - c) / 100} %`)
   const tag = (await fetch(`${B}/api/tree`)).headers.get('etag')
   await ask('tree', '/api/tree')
   await ask('tree, unchanged', '/api/tree', { headers: { 'If-None-Match': tag }, cache: 'no-store' })
-  const state = (await fetch(`${B}/api/state`)).headers.get('etag')
-  if (state) await ask('state, unchanged', '/api/state', { headers: { 'If-None-Match': state }, cache: 'no-store' })
+  await ask('state', '/api/state')
   await ask('review/stats', '/api/review/stats')
   await ask('exams', '/api/exams')
   await ask('status', '/api/status')

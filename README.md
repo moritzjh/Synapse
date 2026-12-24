@@ -418,5 +418,5 @@ Docker image with that version and creates a draft release; publishing it makes 
 
 [MIT](LICENSE). Bundled third-party code: [cpp-httplib](https://github.com/yhirose/cpp-httplib) (MIT),
 [nlohmann/json](https://github.com/nlohmann/json) (MIT), [hnswlib](https://github.com/nmslib/hnswlib) (Apache-2.0),
-[md4c](https://github.com/mity/md4c) (MIT), [Monocypher](https://monocypher.org) (BSD-2-Clause). ONNX Runtime (MIT) and the embedding model (MIT) are downloaded at build time.
+[md4c](https://github.com/mity/md4c) (MIT), [miniz](https://github.com/richgel999/miniz) (MIT), [Monocypher](https://monocypher.org) (BSD-2-Clause). ONNX Runtime (MIT) and the embedding model (MIT) are downloaded at build time.
 The optional text recognition uses the PP-OCRv6 models of [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) (Apache-2.0), downloaded on request.

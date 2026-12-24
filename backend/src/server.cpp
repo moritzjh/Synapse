@@ -18,6 +18,7 @@
 #include "brain.hpp"
 #include "canvas_files.hpp"
 #include "fields.hpp"
+#include "gzip.hpp"
 #include "headers.hpp"
 #include "markdown.hpp"
 #include "mcp.hpp"
@@ -155,6 +156,25 @@ struct HostPolicy {
     return host_ok(origin.substr(scheme + 3));
   }
 };
+
+// Notes and lists shrink to a fifth, which counts on the way to a phone. Not on the computer itself, and not where a
+// secret is told: the size of a compressed answer says something about what is in it.
+void compress_answer(const httplib::Request& req, httplib::Response& res) {
+  const std::string& p = req.path;
+  if (res.status != 200 || res.body.size() < 1400 || req.method != "GET" || p.rfind("/api/", 0) != 0) return;
+  if (p.rfind("/api/auth", 0) == 0 || p.rfind("/api/access", 0) == 0 || p.rfind("/api/peers", 0) == 0 || p.rfind("/api/sync", 0) == 0) return;
+  if (res.get_header_value("Content-Type") != "application/json" || res.has_header("Content-Encoding")) return;
+  if (req.has_header("Range") || req.get_header_value("Accept-Encoding").find("gzip") == std::string::npos) return;
+  const std::string host = host_only(req.get_header_value("Host"));
+  if (host == "localhost" || host == "127.0.0.1" || host == "[::1]") return;
+  std::string small = gzip(res.body);
+  if (small.empty()) return;
+  res.body = std::move(small);
+  res.headers.erase("Content-Length");
+  res.set_header("Content-Length", std::to_string(res.body.size()));
+  res.set_header("Content-Encoding", "gzip");
+  res.set_header("Vary", "Accept-Encoding");
+}
 
 // The same routes on two servers: the usual one and the one for paired devices.
 struct Routes {
@@ -540,7 +560,10 @@ bool SynapseServer::serve_once(bool& restart) {
   const char* feed_env = std::getenv("SYNAPSE_UPDATE_FEED");
   const std::string update_feed = feed_env && *feed_env ? feed_env : "https://api.github.com/repos/moritzjh/Synapse/releases/latest";
   const ResponseHeaders headers(update_feed);
-  for (auto* s : {&main_srv, &lan_srv}) s->set_post_routing_handler([&](const httplib::Request& req, httplib::Response& res) { headers.apply(req, res); });
+  for (auto* s : {&main_srv, &lan_srv}) s->set_post_routing_handler([&](const httplib::Request& req, httplib::Response& res) {
+    headers.apply(req, res);
+    compress_answer(req, res);
+  });
   srv.Options(R"(/(api|mcp).*)", [](const httplib::Request&, httplib::Response& res) { res.status = 204; });
 
   auto on_error = [](const httplib::Request&, httplib::Response& res, std::exception_ptr ep) {
@@ -572,6 +595,12 @@ bool SynapseServer::serve_once(bool& restart) {
     json s = svc.status();
     s["version"] = SYNAPSE_VERSION;
     send_json(res, s);
+  });
+
+  // Asked every few seconds by every open window: only when the answer is another one, it asks for the rest.
+  const std::string this_run = std::to_string(now_ms());
+  srv.Get("/api/state", [&](Req, Res res) {
+    send_json(res, {{"state", this_run + "-" + std::to_string(store.changes()) + "-" + std::to_string(brain.changes()) + "-" + std::to_string(vault.files_version())}});
   });
 
   // ---- settings ----
@@ -1185,7 +1214,7 @@ bool SynapseServer::serve_once(bool& restart) {
     json tree = svc.tree();
     tree["canvases"] = canvases.list();
     send_json(res, tree);
-    // Every open window asks for it all few seconds; mostly nothing has changed.
+    // mostly nothing has changed
     const std::string tag = '"' + Sha256::of(res.body).substr(0, 32) + '"';
     res.set_header("ETag", tag);
     if (req.get_header_value("If-None-Match") == tag) {

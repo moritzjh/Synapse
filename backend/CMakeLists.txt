@@ -115,6 +115,7 @@ add_library(synapse_core STATIC
   src/update_signature.cpp
   src/access.cpp
   src/headers.cpp
+  src/gzip.cpp
   src/unzip.cpp
   src/ocr.cpp
   src/scans.cpp
@@ -127,10 +128,13 @@ add_library(synapse_core STATIC
   src/ai.cpp
   src/server.cpp
   third_party/md4c/md4c.c
+  third_party/miniz/miniz.c
   third_party/monocypher/monocypher.c
   third_party/monocypher/monocypher-ed25519.c
 )
 target_include_directories(synapse_core PUBLIC src)
+# only for compressing answers, see gzip.cpp (reading them again is for the tests)
+target_compile_definitions(synapse_core PRIVATE MINIZ_NO_ARCHIVE_APIS MINIZ_NO_STDIO MINIZ_NO_TIME MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
 target_compile_definitions(synapse_core PUBLIC SYNAPSE_VERSION=\"${SYNAPSE_VERSION_STRING}\")
 target_include_directories(synapse_core SYSTEM PUBLIC third_party ${ORT_DIR}/include)
 target_link_libraries(synapse_core PUBLIC SQLite::SQLite3 Threads::Threads CURL::libcurl ${ONNXRUNTIME_LIB})

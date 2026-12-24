@@ -155,6 +155,11 @@ std::map<std::string, std::string> Brain::categories(const json& data) {
   return out;
 }
 
+int64_t Brain::changes() {
+  std::lock_guard lock(mu_);
+  return db_->changes();
+}
+
 json Brain::overview() {
   const json data = snapshot();
   json out = {{"on", flag(data, "on")}, {"wiki", flag(data, "wiki")}};

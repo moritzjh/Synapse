@@ -158,6 +158,22 @@ class NoteStore {
  public:
   explicit NoteStore(const std::string& db_path);
 
+  // Another number means that something may have changed: notes, cards, reviews, exams …
+  int64_t changes();
+
+  // Reading a whole folder of notes: written together, not each on its own, which takes far longer. One at a time.
+  class Bulk {
+   public:
+    explicit Bulk(NoteStore& store);
+    ~Bulk();
+    void one_more();  // after each note
+   private:
+    void finish();
+    NoteStore& store_;
+    std::unique_ptr<Tx> tx_;
+    int count_ = 0;
+  };
+
   // --- notes ---
   std::vector<NoteSummary> list();
   std::map<int64_t, int64_t> content_sizes();  // bytes of each note

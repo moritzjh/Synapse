@@ -14,6 +14,7 @@ About 20 minutes. Do not release while a point under *Must* is open.
   |---|---|---|
   | [cpp-httplib](https://github.com/yhirose/cpp-httplib/security/advisories) 0.70.0 | `backend/third_party/httplib.h` | `close_connections()` and a time limit for request bodies, marked `Synapse` |
   | [md4c](https://github.com/mity/md4c/releases) 0.5.3 | `backend/third_party/md4c/` | no |
+  | [miniz](https://github.com/richgel999/miniz/releases) 3.0.2 | `backend/third_party/miniz/` | no |
   | [Monocypher](https://monocypher.org/changelog) 4.0.2, release archive SHA-256 `38d07179738c0c90677dba3ceb7a7b8496bcfea758ba1a53e803fed30ae0879c` | `backend/third_party/monocypher/` (with `src/optional/monocypher-ed25519`) | no |
   | [nlohmann/json](https://github.com/nlohmann/json/releases) 3.11.3 | `backend/third_party/json.hpp` | a missing key throws, marked `Synapse` |
   | [ONNX Runtime](https://github.com/microsoft/onnxruntime/releases) 1.22.0 | `scripts/setup_onnxruntime.sh` | no |

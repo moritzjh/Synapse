@@ -18,6 +18,8 @@ class Db {
 
   void exec(const char* sql);
   sqlite3* handle() { return db_; }
+  // Grows with every row that is written, for whatever reason.
+  int64_t changes() const { return sqlite3_total_changes(db_); }
   int64_t last_insert_id() const { return sqlite3_last_insert_rowid(db_); }
 
  private:
@@ -51,18 +53,19 @@ class Stmt {
   sqlite3_stmt* stmt_ = nullptr;
 };
 
-// Transaction: rolled back unless committed.
+// Transaction: rolled back unless committed. Inside another one (NoteStore::Bulk) it is a part of that.
 struct Tx {
-  explicit Tx(Db& db) : db(db) { db.exec("BEGIN IMMEDIATE"); }
+  explicit Tx(Db& db) : db(db), inner(!sqlite3_get_autocommit(db.handle())) { db.exec(inner ? "SAVEPOINT part" : "BEGIN IMMEDIATE"); }
   ~Tx() {
     // must not throw: SQLite may have rolled back by itself already, e.g. when the disk is full
-    if (!done) sqlite3_exec(db.handle(), "ROLLBACK", nullptr, nullptr, nullptr);
+    if (!done) sqlite3_exec(db.handle(), inner ? "ROLLBACK TO part; RELEASE part" : "ROLLBACK", nullptr, nullptr, nullptr);
   }
   void commit() {
-    db.exec("COMMIT");
+    db.exec(inner ? "RELEASE part" : "COMMIT");
     done = true;
   }
   Db& db;
+  const bool inner;
   bool done = false;
 };
 

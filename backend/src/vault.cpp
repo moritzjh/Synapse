@@ -6,6 +6,8 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <unordered_map>
+#include <unordered_set>
 
 #include "content.hpp"
 #include "markdown.hpp"
@@ -20,12 +22,16 @@ namespace {
 constexpr auto kPollInterval = std::chrono::seconds(2);
 const std::string kIdKey = "synapse-id:";
 
-std::string hash_hex(const std::string& s) {
-  uint64_t h = 1469598103934665603ull;  // FNV-1a
+uint64_t fnv1a(std::string_view s, uint64_t h = 1469598103934665603ull) {
   for (unsigned char c : s) {
     h ^= c;
     h *= 1099511628211ull;
   }
+  return h;
+}
+
+std::string hash_hex(const std::string& s) {
+  const uint64_t h = fnv1a(s);
   char buf[17];
   std::snprintf(buf, sizeof buf, "%016llx", static_cast<unsigned long long>(h));
   return buf;
@@ -238,7 +244,8 @@ void Vault::start() {
   for (const auto& e : store_.vault_entries())
     if (leads_out(e.path)) store_.remove_vault_entry(e.note_id);
   try {
-    scan();  // pick up edits made while we were not running
+    NoteStore::Bulk bulk(store_);
+    scan(&bulk);  // pick up edits made while we were not running
   } catch (const std::exception& e) {
     std::cerr << "vault scan failed: " << e.what() << "\n";
   }
@@ -265,15 +272,19 @@ void Vault::start() {
 
 void Vault::watch() {
   std::unique_lock lock(stop_mu_);
+  auto wait = std::chrono::steady_clock::duration(kPollInterval);
   while (!stop_) {
-    stop_cv_.wait_for(lock, kPollInterval);
+    stop_cv_.wait_for(lock, wait);
     if (stop_) break;
     lock.unlock();
+    const auto begin = std::chrono::steady_clock::now();
     try {
       scan();
     } catch (const std::exception& e) {
       std::cerr << "vault scan failed: " << e.what() << "\n";
     }
+    // a large vault on a slow drive must not keep the computer busy all the time
+    wait = std::max<std::chrono::steady_clock::duration>(kPollInterval, 20 * (std::chrono::steady_clock::now() - begin));
     lock.lock();
   }
 }
@@ -541,19 +552,24 @@ void Vault::import_file(const std::string& rel, const std::string& raw, int64_t 
   on_changed_(id);
 }
 
-void Vault::scan() {
+void Vault::scan(NoteStore::Bulk* bulk) {
   std::lock_guard lock(mu_);
   if (!fs::is_directory(root_)) return;
 
-  auto entries = store_.vault_entries();
-  std::map<std::string, VaultEntry> by_path;
-  std::map<int64_t, VaultEntry> by_id;
+  const auto entries = store_.vault_entries();
+  std::unordered_map<std::string_view, const VaultEntry*> by_path;
+  std::unordered_map<int64_t, const VaultEntry*> by_id;
+  by_path.reserve(entries.size()), by_id.reserve(entries.size());
   for (const auto& e : entries) {
-    by_path[e.path] = e;
-    by_id[e.note_id] = e;
+    by_path[e.path] = &e;
+    by_id[e.note_id] = &e;
   }
 
-  std::set<std::string> seen;
+  std::unordered_set<std::string> seen;
+  seen.reserve(entries.size());
+  uint64_t files = 0;
+  // added up, because the order of a folder's content is not fixed
+  auto note_file = [&](const std::string& rel, int64_t mtime) { files += fnv1a(rel, fnv1a(std::to_string(mtime))); };
   std::set<int64_t> moved;
   std::vector<std::string> closed;  // nobody knows what is in there, so nothing in it counts as deleted
   for (auto it = fs::recursive_directory_iterator(root_); it != fs::recursive_directory_iterator(); ++it) {
@@ -564,9 +580,12 @@ void Vault::scan() {
         it.disable_recursion_pending();
         closed.push_back(it->path().lexically_relative(root_).generic_string() + "/");
       }
+      if (!skip_dir(it->path())) note_file(it->path().lexically_relative(root_).generic_string(), 0);
       continue;
     }
-    if (it->path().extension() != ".md") continue;
+    const auto extension = it->path().extension();
+    if (extension == ".canvas" && !it->is_symlink()) note_file(it->path().lexically_relative(root_).generic_string(), mtime_of(it->path()));
+    if (extension != ".md") continue;
     // A link could point at any file on the computer, which would be shown, passed on and written to. Others, like pipes, never end.
     if (it->is_symlink() || !it->is_regular_file()) {
       if (failed_.insert(paths::str(it->path())).second) std::cerr << "vault: " << it->path() << " is left out: a link or not a file\n";
@@ -580,14 +599,14 @@ void Vault::scan() {
     // One unreadable or odd file must not stop the others from syncing.
     try {
       if (auto e = by_path.find(rel); e != by_path.end()) {
-        if (e->second.mtime == mtime) continue;
+        if (e->second->mtime == mtime) continue;
         auto text = read_file(it->path());
         if (!text) continue;
         std::string h = hash_hex(*text);
-        if (h == e->second.hash) {
-          store_.set_vault_entry({e->second.note_id, rel, h, mtime});
+        if (h == e->second->hash) {
+          store_.set_vault_entry({e->second->note_id, rel, h, mtime});
         } else {
-          import_file(rel, *text, mtime, e->second.note_id);
+          import_file(rel, *text, mtime, e->second->note_id);
         }
         continue;
       }
@@ -606,11 +625,14 @@ void Vault::scan() {
         }
       }
       import_file(rel, *text, mtime, target);
-      if (auto old = target ? by_id.find(*target) : by_id.end(); on_moved && old != by_id.end()) on_moved(old->second.path, rel);
+      if (auto old = target ? by_id.find(*target) : by_id.end(); on_moved && old != by_id.end()) on_moved(old->second->path, rel);
+      if (bulk) bulk->one_more();
     } catch (const std::exception& e) {
       if (failed_.insert(rel).second) std::cerr << "vault: cannot import " << rel << ": " << e.what() << "\n";
     }
   }
+
+  files_version_ = files;
 
   // Files deleted in another app delete the note – but only once a file has stayed away for a few scans
   // (editors and sync tools briefly remove files while saving), and never when the whole vault is empty,

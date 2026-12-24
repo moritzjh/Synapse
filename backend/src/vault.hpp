@@ -80,7 +80,9 @@ class Vault {
   std::filesystem::path attachments() const { return root_ / "attachments"; }
 
   // One polling pass (public for tests).
-  void scan();
+  void scan() { scan(nullptr); }
+  // Another number means that a folder or a canvas was added, changed or removed, as of the last pass.
+  uint64_t files_version() const { return files_version_; }
 
  private:
   void export_locked(const Note& note, const std::optional<VaultEntry>& entry,
@@ -90,6 +92,7 @@ class Vault {
   void check_inside(const std::filesystem::path& rel) const;
   std::string unique_path(const std::string& wanted, int64_t note_id);
   void watch();
+  void scan(NoteStore::Bulk* bulk);
 
   NoteStore& store_;
   std::filesystem::path root_;
@@ -100,6 +103,7 @@ class Vault {
   std::map<int64_t, int> missing_;
   std::set<std::string> failed_;  // files that could not be imported (reported once)
   bool warned_empty_ = false;
+  std::atomic<uint64_t> files_version_{0};
 
   std::mutex mu_;
   std::mutex stop_mu_;

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <ctime>
+#include <iostream>
 #include <limits>
 #include <map>
 #include <set>
@@ -68,6 +69,37 @@ NoteStore::NoteStore(const std::string& db_path) : db_(db_path) {
   Tx tx(db_);
   history_.prune(now_ms());
   tx.commit();
+}
+
+int64_t NoteStore::changes() {
+  std::lock_guard lock(mu_);
+  return db_.changes();
+}
+
+NoteStore::Bulk::Bulk(NoteStore& store) : store_(store) {
+  std::lock_guard lock(store_.mu_);
+  tx_ = std::make_unique<Tx>(store_.db_);
+}
+
+NoteStore::Bulk::~Bulk() {
+  try {
+    std::lock_guard lock(store_.mu_);
+    finish();
+  } catch (const std::exception& e) {
+    std::cerr << "database: " << e.what() << "\n";
+  }
+}
+
+void NoteStore::Bulk::one_more() {
+  if (++count_ % 200) return;
+  std::lock_guard lock(store_.mu_);
+  finish();
+  tx_ = std::make_unique<Tx>(store_.db_);
+}
+
+void NoteStore::Bulk::finish() {
+  const auto tx = std::move(tx_);  // rolled back if this fails
+  if (tx) tx->commit();
 }
 
 void NoteStore::migrate() {

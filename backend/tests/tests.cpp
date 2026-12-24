@@ -1,4 +1,5 @@
 // Small self-contained test runner (no external framework).
+#include <miniz/miniz.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -1360,6 +1361,7 @@ static void test_app_files_and_progress() {
   o.default_vault = dir / "vault";
   o.settings_file = dir / "config" / "settings.json";
   o.static_dir = (dir / "static").string();
+  o.allowed_hosts = "192.168.0.5";
   fs::create_directories(o.default_vault);
   SynapseServer server(o);
   std::thread t([&] { server.run(); });
@@ -1390,6 +1392,52 @@ static void test_app_files_and_progress() {
   CHECK(c.Post("/api/notes", R"({"title":"A","markdown":"Eins >> 1\n\nZwei :: 2\n\nDrei >> 3"})", J)->status == 201);
   r = c.Get("/api/tree", httplib::Headers{{"If-None-Match", tag}});
   CHECK(r && r->status == 200 && r->get_header_value("ETag") != tag && json::parse(r->body)["notes"].size() == 1);
+
+  // the number that windows ask for all few seconds
+  auto state = [&] { return json::parse(c.Get("/api/state")->body)["state"].get<std::string>(); };
+  auto later = [&](const std::string& old) {  // folders are looked through every two seconds
+    for (int i = 0; i < 100 && state() == old; i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    return state() != old;
+  };
+  std::this_thread::sleep_for(std::chrono::milliseconds(2500));  // the new note's folder was looked at
+  std::string old = state();
+  c.Get("/api/tree"), c.Get("/api/exams"), c.Get("/api/review/stats");
+  CHECK(state() == old);  // looking changes nothing
+  CHECK(c.Post("/api/notes", R"({"title":"B"})", J)->status == 201 && state() != old);
+  old = state();
+  fs::create_directories(dir / "vault" / "Neu");
+  CHECK(later(old));
+  old = state();
+  spit(dir / "vault" / "Neu" / "x.canvas", "{}");
+  CHECK(later(old));
+  old = state();
+  spit(dir / "vault" / "Neu" / "y.md", "anderswo");
+  CHECK(later(old));
+  for (const auto& n : json::parse(c.Get("/api/notes")->body))
+    if (n["title"] != "A") CHECK(c.Delete("/api/notes/" + std::to_string(n["id"].get<int64_t>()))->status < 300);
+
+  // compressed only on the way to other devices, and never what is about access
+  const httplib::Headers near = {{"Accept-Encoding", "gzip"}}, plain = {{"Host", "192.168.0.5"}};
+  httplib::Headers far = plain;
+  far.emplace("Accept-Encoding", "gzip");
+  CHECK(c.Post("/api/notes", json{{"title", "Long"}, {"markdown", std::string(5000, 'x')}}.dump(), J)->status == 201);
+  int64_t big = 0;
+  for (const auto& n : json::parse(c.Get("/api/notes")->body)) if (n["title"] == "Long") big = n["id"];
+  const std::string where = "/api/notes/" + std::to_string(big);
+  const std::string whole = c.Get(where, near)->body;
+  CHECK(json::parse(whole)["title"] == "Long" && c.Get(where, plain)->body == whole);
+  r = c.Get(where, far);
+  CHECK(r && r->get_header_value("Content-Encoding") == "gzip" && r->get_header_value("Vary") == "Accept-Encoding" && r->body.size() < whole.size() / 5 && r->has_header("Content-Security-Policy"));
+  size_t size = 0;
+  void* raw = r->body.size() > 18 ? tinfl_decompress_mem_to_heap(r->body.data() + 10, r->body.size() - 18, &size, 0) : nullptr;
+  CHECK(raw && std::string(static_cast<char*>(raw), size) == whole);
+  mz_free(raw);
+  // checksum and length at the end, lowest byte first
+  uint64_t end = 0;
+  for (size_t i = 0; i < 8; i++) end |= static_cast<uint64_t>(static_cast<unsigned char>(r->body[r->body.size() - 8 + i])) << (8 * i);
+  CHECK(end == (static_cast<uint64_t>(whole.size()) << 32 | mz_crc32(MZ_CRC32_INIT, reinterpret_cast<const unsigned char*>(whole.data()), whole.size())));
+  CHECK(!c.Get("/api/access", far)->has_header("Content-Encoding"));
+  CHECK(c.Delete(where)->status < 300);
 
   // cards go on where they were in the other app
   const int64_t note = json::parse(c.Get("/api/notes")->body)[0]["id"], now = now_ms(), day = 86'400'000;
@@ -1623,6 +1671,48 @@ static void test_closed_folder() {
   }
   fs::remove_all(dir);
 #endif
+}
+
+// Many files are written to the database together; one that fails must not take the others with it.
+static void test_bulk_import() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("synapse-bulk-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir / "vault" / "Ordner");
+  for (int i = 0; i < 450; i++) std::ofstream(dir / "vault" / "Ordner" / ("N" + std::to_string(i) + ".md")) << "Frage " << i << " >> Antwort";
+  const size_t all = 450;
+  {
+    NoteStore store((dir / "a.db").string());
+    Vault vault(store, dir / "vault", [](int64_t) {}, [](int64_t) {});
+    vault.start();
+    CHECK(store.list().size() == all);
+  }
+  NoteStore store((dir / "a.db").string());  // everything is really in the file
+  CHECK(store.list().size() == all);
+  Vault vault(store, dir / "vault", [](int64_t) {}, [](int64_t) {});
+  const int64_t before = store.changes();
+  for (int i = 0; i < 6; i++) vault.scan();
+  CHECK(store.changes() == before && store.list().size() == all);  // nothing new
+  {
+    NoteStore::Bulk bulk(store);
+    store.create("Kept", "");
+    const int64_t n = store.list().size();
+    CHECK(store.update(987654, "none", "") == std::nullopt && static_cast<int64_t>(store.list().size()) == n);
+  }
+  CHECK(NoteStore((dir / "a.db").string()).list().size() == all + 1);
+
+  Db db(":memory:");
+  db.exec("CREATE TABLE t(x)");
+  {
+    Tx outer(db);
+    db.exec("INSERT INTO t VALUES (1)");
+    { Tx lost(db); db.exec("INSERT INTO t VALUES (2)"); }
+    { Tx kept(db); db.exec("INSERT INTO t VALUES (3)"); kept.commit(); }
+    outer.commit();
+  }
+  Stmt sum(db, "SELECT sum(x) FROM t");
+  CHECK(sum.step() && sum.col_int(0) == 4);
+  fs::remove_all(dir);
 }
 
 // A window that still shows a deleted note must not write into the next new one.
@@ -2825,6 +2915,7 @@ int main(int argc, char** argv) {
   test_ai_key_stays_with_its_address();
   test_ids_are_not_given_twice();
   test_closed_folder();
+  test_bulk_import();
 #if !defined(_WIN32)
   test_full_disk();
 #endif

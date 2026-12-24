@@ -20,6 +20,7 @@ class Brain {
   Brain(NoteStore& store, Vault& vault, Service& svc, const std::string& db_path);
 
   // {on, wiki}; when on also {homes, folders, inbox, projects, areas, resources, archive, loose}
+  int64_t changes();  // another number: the settings changed
   nlohmann::json overview();
   // {on?, wiki?, homes?: {inbox, projects, areas, resources, archive}, folders?: {path: category}, lang?}
   nlohmann::json set_options(const nlohmann::json& body);
