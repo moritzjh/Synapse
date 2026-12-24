@@ -10,7 +10,7 @@ import MathText from './MathText'
 import { clean, maskOrder, maskStyle } from './cards'
 import { locale, t } from '../i18n'
 import { flush } from '../offline/outbox'
-import { localQueue, rate as keepRating, ready, unsentRefs } from '../offline/pack'
+import { localQueue, ready, unsentRefs } from '../offline/pack'
 import { current as connection, useOffline } from '../offline/state'
 import { CardImage } from '../offline/ui'
 import { keepRound, lastRound } from '../resume'
@@ -55,11 +55,17 @@ async function fetchQueue(exam?: number, path?: string, ahead = false): Promise<
   }
 }
 
-/** Rates a card. On a device with copies it is written down first and sent right after; that may also happen later. */
-async function giveRating(card: Card, rating: Rating) {
-  if (!card.ref || !ready()) return void (await cardApi.review(card.id, rating))
-  await keepRating(card, rating)
-  if (!connection().offline) await within(1500, flush()).catch(() => {})
+/** Records a rating. On a device with copies it can still be taken back: then the answer is true. */
+async function giveRating(card: Card, rating: Rating, last: boolean): Promise<boolean> {
+  await settle()
+  if (!card.ref || !ready()) {
+    await cardApi.review(card.id, rating)
+    return false
+  }
+  await hold(card, rating)
+  // What comes after the last card is only known when it is recorded.
+  if (last) await settle()
+  return !last
 }
 
 const long = (s: string) => (s.length > 160 || s.split('\n').length > 4 ? ' long' : '')
@@ -122,7 +128,7 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
 
   const load = useCallback(async (ahead = false) => {
     try {
-      await settle().catch(() => {})
+      await settle()
       const [all, s] = await fetchQueue(exam, path, ahead)
       const q = all.filter((c) => c.id !== heldCard()?.id)
       const last = lastRound(round)
@@ -143,10 +149,10 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
   }, [load])
 
   // What is still held is sent when this page is left.
-  useEffect(() => () => void settle().then(onChanged, () => {}), [onChanged])
+  useEffect(() => () => void settle().then(onChanged), [onChanged])
   // Sent because the app went to the background: too late to take it back.
   useEffect(() => {
-    const back = () => !document.hidden && settle().finally(() => setUndo(!!heldCard())).catch(() => {})
+    const back = () => !document.hidden && void settle().finally(() => setUndo(!!heldCard()))
     document.addEventListener('visibilitychange', back)
     return () => document.removeEventListener('visibilitychange', back)
   }, [])
@@ -198,21 +204,14 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
       if (!card || leaving) return
       setLeaving(r)
       const last = queue!.length === 1
+      let back: boolean
       try {
-        await Promise.all([
-          settle().then(() => {
-            hold(card, () => giveRating(card, r))
-            // What comes after the last card is only known when it is recorded.
-            return last ? settle() : undefined
-          }),
-          new Promise((ok) => setTimeout(ok, 260)),
-        ])
+        back = (await Promise.all([giveRating(card, r, last), new Promise((ok) => setTimeout(ok, 260))]))[0]
       } catch {
-        // not recorded: the card comes back, so it can be graded again
+        // not recorded: keep the card so it can be graded again
         setLeaving(null)
-        const lost = takeBack()
-        if (lost && lost.id !== card.id) putBack(lost)
         setFailed(true)
+        setUndo(false)
         return
       }
       setFailed(false)
@@ -223,15 +222,16 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
         await load()
       } else {
         const rest = queue!.slice(1)
-        setStats((s) => s && (card.state === 0 ? { ...s, new: Math.max(0, s.new - 1) } : { ...s, due: Math.max(0, s.due - 1) }))
+        if (back) setStats((s) => s && (card.state === 0 ? { ...s, new: Math.max(0, s.new - 1) } : { ...s, due: Math.max(0, s.due - 1) }))
+        else cardApi.stats(exam, path).then(setStats).catch(() => {})
         setQueue((q) => (q === queue ? rest : q))
         setRevealed(new Set())
       }
-      setUndo(!last)
+      setUndo(back)
       setLeaving(null)
       onChanged()
     },
-    [card, queue, load, onChanged, leaving, putBack, ratings, round],
+    [card, queue, load, onChanged, leaving, ratings, round, exam, path],
   )
   const tapRate = (r: Rating) => performance.now() - shownAt.current > DOUBLE_TAP && void rate(r)
   useSwipe(cardRef, touch && allRevealed && !leaving, (right) => void rate(right ? 3 : 1))

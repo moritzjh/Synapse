@@ -33,8 +33,12 @@ export const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((
 
 export const waiting = async () => (await all<Item>('outbox')).sort((a, b) => a.at - b.at)
 
+/** The rating that can still be taken back: written down like the others, but not sent yet. */
+let held: string | undefined
+export const holdBack = (key?: string) => void (held = key)
+
 export async function count() {
-  const items = await waiting()
+  const items = (await waiting()).filter((i) => i.key !== held)
   change({ ratings: items.filter((i) => i.kind === 'rating').length, thoughts: items.filter((i) => i.kind === 'thought').length })
   return items.length
 }
@@ -89,7 +93,7 @@ export type Delivered = Map<string, { id?: number; title: string }>
 
 async function run(): Promise<Delivered> {
   const done: Delivered = new Map()
-  const items = await waiting()
+  const items = (await waiting()).filter((i) => i.key !== held)
   for (const vault of new Set(items.map((i) => i.vault))) {
     const mine = items.filter((i) => i.vault === vault)
     const ratings = mine.filter((i) => i.kind === 'rating')

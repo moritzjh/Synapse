@@ -1,35 +1,39 @@
 import type { Card } from '../api'
+import { flush, holdBack } from '../offline/outbox'
+import { rate } from '../offline/pack'
+import { current } from '../offline/state'
 
 /**
- * The last rating is not sent before the next one, or before the app is left. Until then it can be taken back as if
- * nothing had happened, also without a connection.
+ * On a device with copies the last rating is written down at once, but only sent with the next one, or when the app is
+ * left. Until then it can be taken back. If the app is closed before, it is sent at the next start like everything
+ * else that waits.
  */
-interface Held {
-  card: Card
-  send: () => Promise<void>
-}
-let held: Held | null = null
-let sending: Promise<void> | undefined
+let held: { card: Card; undo: () => Promise<void> } | undefined
+let writing: Promise<unknown> = Promise.resolve()
 
-export const hold = (card: Card, send: () => Promise<void>) => void (held = { card, send })
+export async function hold(card: Card, rating: 1 | 2 | 3 | 4) {
+  await writing.catch(() => {})
+  held = { card, undo: await rate(card, rating) }
+}
 export const heldCard = () => held?.card
 
-/** Sends it. When that fails it is still held. */
-export function settle(): Promise<void> {
-  if (sending || !held) return sending ?? Promise.resolve()
-  const item = held
-  sending = item.send().then(() => void (held === item && (held = null))).finally(() => (sending = undefined))
-  return sending
+/** From now on it stays. Waits a moment for Synapse to have it; that may also happen later. */
+export async function settle() {
+  if (!held) return
+  held = undefined
+  holdBack()
+  if (!current().offline) await Promise.race([flush().catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))])
 }
 
 /** The card whose rating never happened, or nothing if it is already on its way. */
 export function takeBack(): Card | undefined {
-  if (sending) return
-  const card = held?.card
-  held = null
-  return card
+  const was = held
+  if (!was) return
+  held = undefined
+  writing = was.undo()
+  return was.card
 }
 
-const leaving = () => void settle().catch(() => {})
+const leaving = () => void settle()
 document.addEventListener('visibilitychange', () => document.hidden && leaving())
 window.addEventListener('pagehide', leaving)

@@ -73,6 +73,7 @@ export function ago(ms: number) {
 /** Before everything on this device is removed: sends what is waiting, and asks if that does not work. */
 async function mayLose(): Promise<boolean> {
   if (!available) return true
+  outbox.holdBack()
   if (!(await outbox.count().catch(() => 0))) return true
   await Promise.race([outbox.flush().catch(() => {}), new Promise((ok) => setTimeout(ok, 6000))])
   if (!(await outbox.count().catch(() => 0))) return true

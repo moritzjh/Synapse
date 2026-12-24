@@ -237,28 +237,44 @@ export async function removeAll() {
 
 // ---- learning ----
 
-/** Rates a card: written down here, and on its way to Synapse with the next flush(). */
-export async function rate(card: Card, rating: Rating['rating']) {
+/**
+ * Rates a card: written down here, and on its way to Synapse with the next flush() after outbox.holdBack().
+ * The answer takes it back, as if nothing had happened.
+ */
+export async function rate(card: Card, rating: Rating['rating']): Promise<() => Promise<void>> {
   const ref = card.ref!
   let at = now()
   const db = await outbox.waiting()
   // two ratings of a card never have the same time
   for (const i of db) if (i.kind === 'rating' && i.ref === ref && i.at >= at) at = i.at + 1
+  const key = `${ref}@${at}`
+  const mine = vault
+  const day = today()
+  let before: OfflineCard | undefined
+  outbox.holdBack(key)
   await tx(['outbox', 'cards', 'meta'], 'readwrite', (s) => {
-    s('outbox').put({ kind: 'rating', key: `${ref}@${at}`, vault, ref, at, rating } satisfies Rating)
+    s('outbox').put({ kind: 'rating', key, vault, ref, at, rating } satisfies Rating)
     const req = s('cards').get(ref) as IDBRequest<OfflineCard | undefined>
     req.onsuccess = () => {
-      const c = req.result
+      const c = (before = req.result)
       if (!c) return
       if (c.state === 0) {
         const fresh = s('meta').get('fresh') as IDBRequest<Record<string, number> | undefined>
-        const day = today()
         fresh.onsuccess = () => s('meta').put({ [day]: (fresh.result?.[day] ?? 0) + 1 }, 'fresh')
       }
       s('cards').put(after(c, rating, at))
     }
   })
   await outbox.count()
+  return () =>
+    tx(['outbox', 'cards', 'meta'], 'readwrite', (s) => {
+      s('outbox').delete(key)
+      if (!before || vault !== mine) return
+      s('cards').put(before)
+      if (before.state !== 0) return
+      const fresh = s('meta').get('fresh') as IDBRequest<Record<string, number> | undefined>
+      fresh.onsuccess = () => s('meta').put({ ...fresh.result, [day]: Math.max(0, (fresh.result?.[day] ?? 0) - 1) }, 'fresh')
+    })
 }
 
 /**
