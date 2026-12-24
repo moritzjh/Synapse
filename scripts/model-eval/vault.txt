@@ -1,0 +1,813 @@
+# A made-up vault for scripts/model-eval/similar_pairs.py. "## group | area" starts notes that belong together, "@ title" a note.
+# Groups of the same area are close to each other, so confusing them is a smaller mistake than confusing areas.
+# Areas marked with * were written before anything was tried and only check a result; never choose a setting with them.
+# No subject is in subjects.txt, topics.txt or holdout.txt.
+## kombinatorik | mathe
+@ Permutationen
+n verschiedene Dinge anordnen: n! Möglichkeiten. Mit Wiederholungen durch die Fakultäten der gleichen teilen, MISSISSIPPI = 11!/(4!4!2!).
+@ Binomialkoeffizient
+$\binom{n}{k} = \frac{n!}{k!(n-k)!}$, k aus n auswählen ohne Reihenfolge. Pascalsches Dreieck.
+@ Ziehen mit Zurücklegen
+Urne, Reihenfolge zählt: n^k. Ohne Reihenfolge: n+k-1 über k. Lotto ist ohne Zurücklegen!
+@ Inclusion-exclusion
+|A ∪ B| = |A| + |B| − |A ∩ B|. For three sets add the triple intersection again. Counting derangements.
+@ Schubfachprinzip
+n+1 Objekte in n Fächer, dann hat ein Fach mindestens zwei. Beispiel: 13 Leute, zwei haben im selben Monat Geburtstag.
+## differentialgleichungen | mathe
+@ Trennung der Variablen
+y' = f(x) g(y). Alles mit y nach links, alles mit x nach rechts, integrieren. Konstante C nicht vergessen, Anfangswert einsetzen.
+@ Lineare DGL 1. Ordnung
+y' + a(x) y = b(x). Erst homogen lösen, dann Variation der Konstanten.
+@ Second order ODE
+ay'' + by' + cy = 0. Characteristic equation, three cases: two real roots, double root, complex roots give oscillation.
+@ Euler-Verfahren
+```python
+while t < 10:
+    y += h * f(t, y)
+    t += h
+```
+Numerische Lösung von y' = f(t, y). Schrittweite h klein, sonst instabil. Runge-Kutta ist genauer.
+@ Logistisches Wachstum
+y' = r y (1 - y/K). Erst exponentiell, dann Sättigung an der Kapazität K.
+## komplexe-zahlen | mathe
+@ Imaginäre Einheit
+i^2 = -1. z = a + bi, Realteil und Imaginärteil. Addieren komponentenweise.
+@ Polarform
+z = r e^{iφ}. Multiplizieren: Beträge mal, Winkel plus. Euler: e^{iπ} + 1 = 0
+@ Konjugierte
+z̄ = a - bi, z·z̄ = |z|^2. Zum Dividieren mit der Konjugierten erweitern.
+@ Roots of unity
+z^n = 1 has n solutions, evenly spaced on the unit circle in the Gaussian plane.
+## optik | physik
+@ Brechungsgesetz
+n1 sin α = n2 sin β (Snellius). Vom dünnen ins dichte Medium zum Lot hin. Totalreflexion ab dem Grenzwinkel.
+@ Sammellinse
+Brennweite f, 1/f = 1/g + 1/b. Strahlengang: Parallelstrahl, Mittelpunktstrahl, Brennpunktstrahl. Bild steht auf dem Kopf.
+@ Double slit
+Interference pattern of light behind two slits. Bright fringes where the path difference is a multiple of the wavelength.
+@ Farben
+Weißes Licht wird im Prisma zerlegt. Rot wird am wenigsten gebrochen, violett am stärksten. 400 bis 700 nm.
+@ Versuch Beugung am Gitter
+Laser 650 nm, Gitter 300 Striche/mm, Schirm in 2 m. Abstand 1. Maximum gemessen: 39 cm. Fehler ca. 1 cm.
+## schwingungen | physik
+@ Federpendel
+T = 2π sqrt(m/k). Rückstellkraft F = -k x, Energie wechselt zwischen Spannenergie und Bewegungsenergie.
+@ Fadenpendel
+T = 2π sqrt(l/g), gilt nur bei kleinen Winkeln. Die Masse spielt keine Rolle.
+@ Resonance
+Driven oscillator, amplitude becomes large when the driving frequency equals the natural frequency. Tacoma bridge.
+@ Schallwellen
+Längswelle, in Luft 343 m/s. Frequenz = Tonhöhe, Amplitude = Lautstärke, Dezibel logarithmisch. Dopplereffekt beim Krankenwagen.
+@ Stehende Welle
+Knoten und Bäuche auf einer Saite, Grundschwingung und Oberschwingungen, L = n λ/2
+## organik | chemie
+@ Alkane
+CnH2n+2, gesättigt, Einfachbindungen. Methan, Ethan, Propan, Butan. Siedepunkt steigt mit der Kettenlänge.
+@ Alkohole
+Hydroxygruppe -OH. Primär, sekundär, tertiär. Oxidation von Ethanol zu Ethanal zu Essigsäure.
+@ Veresterung
+Carbonsäure + Alkohol ⇌ Ester + Wasser, Schwefelsäure als Katalysator. Riecht fruchtig.
+@ Benzene
+Aromatic ring, six delocalised π electrons, Hückel rule 4n+2. Prefers substitution over addition.
+@ Isomerie
+Gleiche Summenformel, andere Struktur. cis/trans an der Doppelbindung, Spiegelbildisomere am asymmetrischen C-Atom.
+## nervensystem | medizin
+@ Neuron
+Dendriten, Zellkörper, Axon, Endknöpfchen. Myelinscheide und Schnürringe, saltatorische Erregungsleitung.
+@ Aktionspotential
+Ruhepotential -70 mV. Schwelle, Na+-Kanäle öffnen, Depolarisation, K+ strömt aus, Hyperpolarisation, Refraktärzeit.
+@ Synapse (Bio)
+Vesikel setzen Neurotransmitter in den Spalt frei, Acetylcholin bindet an Rezeptoren. Enzym spaltet es wieder.
+@ Brain areas
+Cerebrum, cerebellum, brain stem. Hippocampus: memory. Broca: speech production, Wernicke: understanding.
+@ Sympathikus und Parasympathikus
+Vegetatives Nervensystem. Kampf oder Flucht: Puls hoch, Pupillen weit. Gegenspieler: Ruhe und Verdauung.
+## hormone | medizin
+@ Insulin
+Aus den Betazellen der Bauchspeicheldrüse, senkt den Blutzucker. Gegenspieler Glucagon. Diabetes Typ 1 und 2.
+@ Schilddrüse
+T3 und T4, brauchen Jod. Überfunktion: Schwitzen, Gewichtsverlust. Regelkreis über TSH.
+@ Cortisol and stress
+Hypothalamus releases CRH, pituitary ACTH, adrenal cortex cortisol. Chronic stress weakens immunity.
+@ Menstruationszyklus
+FSH, LH, Östrogen, Progesteron. Eisprung um Tag 14, Gelbkörper.
+## arbeitsrecht | recht
+@ Kündigungsschutz
+KSchG ab mehr als 10 Mitarbeitern und sechs Monaten. Gründe: Person, Verhalten, Betrieb. Klagefrist drei Wochen!
+@ Arbeitsvertrag prüfen
+Probezeit max. 6 Monate, Urlaub mind. 20 Tage bei 5-Tage-Woche, Überstunden, Befristung nur schriftlich.
+@ Betriebsrat
+Wahl ab fünf Arbeitnehmern. Anhörung vor jeder Kündigung, § 102 BetrVG. Mitbestimmung bei Arbeitszeit.
+@ Abmahnung
+Gelbe Karte vor der verhaltensbedingten Kündigung. Konkretes Fehlverhalten nennen, Folgen androhen.
+@ Tarifvertrag & Streik
+Gewerkschaft und Arbeitgeberverband. Friedenspflicht während der Laufzeit. Art. 9 GG.
+## mietrecht | recht
+@ Mietminderung
+§ 536 BGB: Mangel melden, dann weniger zahlen. Heizung kaputt im Winter bis 100 %, Schimmel etwa 20 %.
+@ Kaution
+Höchstens drei Kaltmieten, in drei Raten zahlbar, Vermieter muss sie getrennt anlegen. Rückgabe nach Auszug.
+@ Eigenbedarf
+Vermieter kündigt, weil er oder Familie einziehen will. Frist 3 bis 9 Monate, Widerspruch bei Härte.
+@ Nebenkostenabrechnung
+Spätestens 12 Monate nach Ende des Abrechnungszeitraums. Umlegbar: Wasser, Müll, Hausmeister. Nicht: Reparaturen, Verwaltung.
+## docker | informatik
+@ Dockerfile
+```dockerfile
+FROM node:20-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+CMD ["node", "server.js"]
+```
+Reihenfolge wichtig wegen Layer-Cache.
+@ Container Befehle
+docker ps -a, docker logs -f web, docker exec -it web sh, docker system prune
+@ Compose
+```yaml
+services:
+  web:
+    build: .
+    ports: ["8080:80"]
+  db:
+    image: postgres:16
+    volumes: [data:/var/lib/postgresql/data]
+```
+@ Kubernetes basics
+Pod, Deployment, Service, Ingress. kubectl get pods. A pod wraps one or more containers and is replaced, not repaired.
+@ Image vs. Container
+Image = Vorlage, unveränderlich. Container = laufende Instanz. Volumes, damit Daten einen Neustart überleben.
+## shell | informatik
+@ grep & sed
+```bash
+grep -rn "TODO" src/
+sed -i 's/alt/neu/g' datei.txt
+```
+@ Reguläre Ausdrücke
+\d Ziffer, \w Wortzeichen, + eins oder mehr, *? nicht gierig, ^ Anfang, $ Ende, (gruppe)
+@ Pipes and redirects
+cat log | sort | uniq -c | sort -rn | head. > overwrites, >> appends, 2>&1 joins stderr with stdout.
+@ Dateirechte
+chmod 755 skript.sh, rwx für Besitzer, Gruppe, andere. chown user:gruppe
+@ Cronjob Backup
+0 3 * * * /home/ben/backup.sh, jeden Tag um 3 Uhr. crontab -e zum Bearbeiten, Log prüfen!
+## css | informatik
+@ Flexbox
+```css
+.row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+```
+@ CSS Grid
+grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); für Galerien
+@ Media Queries
+@media (max-width: 600px) { nav { display: none } }  mobile first schreiben
+@ Specificity
+Inline beats id beats class beats element. Avoid !important, prefer a simpler selector.
+@ Zentrieren
+Block: margin: 0 auto. Alles: place-items: center. Text: text-align
+## spieltheorie | wirtschaft
+@ Gefangenendilemma
+Beide gestehen, obwohl Schweigen für beide besser wäre. Dominante Strategie.
+@ Nash-Gleichgewicht
+Keiner kann sich verbessern, wenn er allein seine Strategie ändert. In der Matrix beste Antworten unterstreichen.
+@ Auctions
+First price sealed bid vs. Vickrey second price: bidding your true value is a dominant strategy there. Winner's curse.
+@ Wiederholte Spiele
+Tit for tat, Kooperation lohnt sich, wenn man sich wieder trifft und die Zukunft zählt.
+## projektmanagement | wirtschaft
+@ Scrum
+Sprint 2 Wochen, Daily, Review, Retro. Product Owner ordnet das Backlog, Scrum Master hilft dem Team.
+@ Gantt-Diagramm
+Balken pro Arbeitspaket über der Zeit, Abhängigkeiten, kritischer Pfad, Meilensteine.
+@ Stakeholder analysis
+Power / interest grid: manage closely, keep satisfied, keep informed, monitor.
+@ Risikoliste
+Eintrittswahrscheinlichkeit × Schaden, Gegenmaßnahme, wer ist verantwortlich. Jeden Monat neu bewerten.
+@ Kanban
+To do, doing, done. WIP-Limit begrenzt parallele Aufgaben. Durchlaufzeit messen.
+## ethik | philosophie
+@ Kategorischer Imperativ
+Kant: Handle nur nach der Maxime, von der du wollen kannst, dass sie allgemeines Gesetz wird. Pflicht, nicht Folgen.
+@ Utilitarismus
+Bentham, Mill: das größte Glück der größten Zahl. Folgen zählen. Kritik: Rechte Einzelner.
+@ Trolley problem
+Pull the lever and sacrifice one to save five? Deontology against consequentialism.
+@ Tugendethik
+Aristoteles: das gute Leben (Eudaimonia), Tugend als Mitte zwischen zwei Extremen, durch Übung.
+@ Sterbehilfe Debatte
+Selbstbestimmung vs. Schutz des Lebens. Aktive, passive, indirekte. Urteil des BVerfG 2020.
+## erkenntnis | philosophie
+@ Descartes
+Methodischer Zweifel, böser Dämon. Cogito ergo sum. Geist und Körper getrennt.
+@ Empirismus
+Locke: tabula rasa. Hume: alles Wissen aus Erfahrung, Kausalität ist nur Gewohnheit.
+@ Höhlengleichnis
+Platon: Gefangene sehen Schatten und halten sie für die Wirklichkeit. Aufstieg zur Idee des Guten.
+@ Falsification
+Popper: a theory is scientific only if it could be refuted. All swans are white. Kuhn: paradigm shift.
+## französisch | sprachen
+@ Vocabulaire: la maison
+la cuisine :: die Küche
+le toit :: das Dach
+la fenêtre :: das Fenster
+@ Passé composé
+avoir oder être + Participe passé. Mit être: aller, venir, partir… und angleichen: elle est allée.
+@ Subjonctif
+Après il faut que, vouloir que, bien que : que je sois, que tu fasses, qu'il aille.
+@ Imparfait
+Beschreibung und Gewohnheit in der Vergangenheit: je parlais, tu parlais, il parlait, nous parlions
+@ French pronunciation
+Final consonants are silent, liaison before vowels: les amis. Nasal sounds an, on, in.
+## latein | sprachen
+@ a-Deklination
+serva, servae, servae, servam, serva. Plural: servae, servarum, servis, servas, servis
+@ Ablativus absolutus
+Partizip + Nomen im Ablativ, eigener Nebensatz: urbe capta = nachdem die Stadt erobert worden war
+@ Konjugation Präsens
+laudo, laudas, laudat, laudamus, laudatis, laudant. Endungen -o -s -t -mus -tis -nt
+@ AcI
+Akkusativ mit Infinitiv nach Verben des Sagens und Meinens: Marcus dicit Corneliam venire.
+@ Caesar Übersetzung
+Gallia est omnis divisa in partes tres. Ganz Gallien ist in drei Teile geteilt, von denen einen die Belger bewohnen.
+## rom-reise | reise
+@ Rom Tag 1
+Ankunft Termini 11:20, Hotel in Trastevere, Kolosseum 15 Uhr (Tickets online!), Abendessen bei Da Enzo.
+@ Rom Tag 2
+Vatikanische Museen früh, Petersdom, Engelsburg, abends Trevi-Brunnen und Eis.
+@ Packliste Italien
+Bequeme Schuhe, Sonnencreme, Adapter, Ausweis, Schultertuch für Kirchen
+@ Rome restaurants
+Carbonara at Roscioli, pizza al taglio at Bonci near the Vatican, supplì as a snack
+@ Reisekosten Rom
+Flug 140 €, Hotel 3 Nächte 270 €, Museen 60 €, Essen ca. 120 €
+## backen | küche
+@ Sauerteigbrot
+Anstellgut füttern, 500 g Roggenmehl, 12 h gehen lassen, bei 250 Grad anbacken, 50 min.
+@ Apfelkuchen
+Mürbeteig, 1 kg Boskop, Zimt, Streusel aus Butter, Zucker, Mehl. 180 °C, 45 Minuten.
+@ Hefeteig Tipps
+Milch lauwarm, nicht heiß. An einem warmen Ort bis zur doppelten Größe gehen lassen. Lange kneten.
+@ Brownies
+200 g dark chocolate, 150 g butter, 3 eggs, 200 g sugar, 100 g flour. Bake 25 min, still soft inside.
+@ Plätzchen
+Vanillekipferl, Zimtsterne, Spitzbuben. Teig 1 h kalt stellen, dünn ausrollen, 10 min in den Ofen
+## wg | haushalt
+@ Putzplan
+Woche 1: Tim Bad, Lea Küche, ich Flur. Danach rotieren. Müll donnerstags raus.
+@ WG-Kasse
+Klopapier 4,50 Tim, Spüli 1,95 ich, Öl 6 € Lea. Ende des Monats ausgleichen.
+@ WG-Regeln
+Ab 23 Uhr leise, Besuch ankündigen, Geschirr am selben Tag spülen, Fahrräder in den Keller.
+@ New flatmate
+Room free from March, 14 m², 380 € warm. Interviews on Saturday. Ask: smoker? pets? cleaning?
+## privatfinanzen | haushalt
+@ Haushaltsbuch März
+Miete 480, Lebensmittel 210, Handy 12, Bahn 49, Freizeit 90. Einnahmen: BAföG 700, Job 350.
+@ ETF Sparplan
+50 € im Monat auf den MSCI World, Kosten 0,2 % TER, thesaurierend. Langfristig liegen lassen.
+@ Notgroschen
+Drei Monatsausgaben auf dem Tagesgeldkonto. Noch 600 € bis zum Ziel.
+@ Budget rule
+50/30/20: half for needs, 30 % wants, 20 % savings and debt.
+@ Versicherungen
+Haftpflicht unbedingt, Hausrat lohnt sich kaum, Berufsunfähigkeit früh abschließen.
+## fahrrad | hobby
+@ Reifen flicken
+Mantel mit Hebern abziehen, Schlauch aufpumpen, Loch im Wasser suchen, anrauen, Kleber, Flicken.
+@ Schaltung einstellen
+Anschlagschrauben H und L, dann Zugspannung mit der Rändelschraube, bis nichts rattert.
+@ Chain care
+Clean with a cloth, one drop of oil per link, wipe off. Replace at 0.75 % wear.
+@ Radtour Elbe
+Tag 1 Dresden–Meißen 30 km, Tag 2 nach Torgau 85 km. Zelt, Flickzeug, Regenjacke.
+@ Bremsen
+Beläge tauschen, wenn die Rille weg ist. Scheibenbremse nicht mit Öl berühren, Bremsflüssigkeit entlüften.
+## rollenspiel | hobby
+@ Kampagne Nebelmark
+Dorf am Moor, Kinder verschwinden. Hexe Ilvara steckt nicht dahinter, sondern der Bürgermeister.
+@ Charakter: Thorin Eisenfaust
+Zwerg, Kämpfer Stufe 4, 38 TP, RK 17, Streitaxt 1W8+3. Sucht seinen Bruder in der Nebelmark.
+@ Session 5
+Die Gruppe hat Ilvara getroffen, 200 Gold bekommen, Falle im Turm ausgelöst. Nächstes Mal: Ritual.
+@ D&D combat rules
+Roll initiative, action, bonus action, movement. d20 + modifier against armour class. Natural 20 crits.
+## bewerbung | karriere
+@ Lebenslauf
+Tabellarisch, eine Seite, neueste Station zuerst, Foto freiwillig, Lücken erklären.
+@ Anschreiben Vorlage
+Sehr geehrte Frau …, mit großem Interesse habe ich Ihre Stellenanzeige für das Praktikum gelesen
+@ Interview questions
+Tell me about yourself. Biggest weakness? Why us? Prepare two stories with the STAR method.
+@ Offene Bewerbungen
+Siemens: Absage. Bosch: Gespräch am 12. um 10 Uhr. SAP: noch keine Antwort, nachhaken.
+@ Gehaltsverhandlung
+Vorher Spanne recherchieren, zuerst nennen, konkrete Zahl, Leistungen statt Bedürfnisse
+## bachelorarbeit | studium
+@ Gliederung Bachelorarbeit
+1 Einleitung, 2 Theorie, 3 Methode, 4 Ergebnisse, 5 Diskussion, 6 Fazit. Rund 40 Seiten.
+@ Treffen mit Betreuer
+Forschungsfrage enger fassen, mehr aktuelle Literatur, Umfrage auf 100 Teilnehmer beschränken. Nächster Termin 14.5.
+@ Zitieren nach APA
+(Müller, 2020, S. 15). Literaturverzeichnis alphabetisch, DOI angeben, ab drei Autoren et al.
+@ Thesis timeline
+March: literature. April: survey. May: analysis. June: writing. Hand in on 15 July.
+@ Umfrage Fragebogen
+Likert-Skala 1 bis 5, keine Suggestivfragen, Pretest mit fünf Leuten, demografische Daten ans Ende.
+## römisches-reich | geschichte
+@ Punische Kriege
+Rom gegen Karthago, Hannibal über die Alpen, Cannae 216 v. Chr., Scipio siegt bei Zama.
+@ Augustus
+27 v. Chr. erster Kaiser, Prinzipat, Pax Romana. Republik nur noch der Form nach.
+@ Ständekämpfe
+Patrizier und Plebejer. Volkstribunen, Zwölftafelgesetz, Auszug auf den Heiligen Berg.
+@ Fall of the Western Empire
+476 Odoacer deposes Romulus Augustulus. Migration, inflation, too many emperors.
+@ Gladiatoren
+Kämpften in Arenen wie dem Kolosseum, meist Sklaven. Brot und Spiele. Spartacus-Aufstand 73 v. Chr.
+## athen | geschichte
+@ Attische Demokratie
+Volksversammlung, Rat der 500, Los statt Wahl, Scherbengericht. Frauen und Sklaven ausgeschlossen.
+@ Perserkriege
+Marathon 490, Thermopylen und Salamis 480 v. Chr. Attischer Seebund danach.
+@ Sparta
+Military society, agoge from age seven, helots do the farming, two kings. Rival of Athens in the Peloponnesian War.
+@ Solon und Kleisthenes
+Reformen: Schuldknechtschaft abgeschafft, Vermögensklassen, neue Phylen.
+## app-projekt-lumo | projekt
+@ Lumo Idee
+App, die Stehlampen über Bluetooth steuert. Zielgruppe: Studierende mit kleinem Zimmer.
+@ Lumo Meeting 3. März
+Anwesend: Jana, Piet. Prototyp flackert, Akku hält 4 h. Piet fragt beim Lieferanten nach.
+@ Lumo roadmap
+Q1 prototype, Q2 beta with 20 testers, Q3 store release. Pairing must take less than 10 seconds.
+@ Offene Fragen Prototyp
+Warum flackert die LED bei 20 %? PWM-Frequenz erhöhen? Gehäuse aus Holz oder Kunststoff? Jana fragen.
+## allein-1 | allein-1
+@ 12.03. Tagebuch
+Gut geschlafen, Regen. Mit Oma telefoniert, sie hat neue Nachbarn. Abends Serie geschaut.
+## allein-2 | allein-2
+@ Einkaufsliste Samstag
+Haferflocken, Bananen, Waschmittel, Katzenfutter, Müllbeutel
+## allein-3 | allein-3
+@ Geschenkideen
+Mama: Buch, Papa: Wein, Jonas: Kopfhörer
+## allein-4 | allein-4
+@ Zitate
+„Wer immer tut, was er schon kann, bleibt immer das, was er schon ist.“
+## allein-5 | allein-5
+@ Links
+https://example.org/tools, später ansehen. Podcast-Folge 212
+## allein-6 | allein-6
+@ Traum
+Bin durch ein Haus ohne Türen gelaufen und konnte fliegen, dann hat der Wecker geklingelt.
+## allein-7 | allein-7
+@ Weekly review
+What went well: finished two chapters. What did not: phone in bed. Next week: gym twice, inbox zero.
+## allein-8 | allein-8
+@ Drucker einrichten
+IP 192.168.178.40, Treiber von der Herstellerseite, Papierfach 2 klemmt, Toner TN-2420
+## graphen | diskret*
+@ Dijkstra
+Kürzester Weg in einem Graphen mit nichtnegativen Kantengewichten, Prioritätswarteschlange, O((V+E) log V).
+@ Bäume und Wälder
+Zusammenhängend und kreisfrei, n Knoten haben n-1 Kanten. Minimaler Spannbaum mit Kruskal oder Prim.
+@ Euler tour
+Every edge exactly once. Exists when all vertices have even degree. Königsberg bridges. Hamilton: every vertex.
+@ Breitensuche
+```python
+queue = deque([start]); seen = {start}
+while queue:
+    v = queue.popleft()
+    for w in adj[v]:
+        if w not in seen:
+            seen.add(w); queue.append(w)
+```
+@ Planare Graphen
+Ohne Überschneidung zeichenbar. V - E + F = 2. K5 und K3,3 sind es nicht. Vier Farben reichen.
+## zahlentheorie | diskret*
+@ Primzahlen
+Nur durch 1 und sich selbst teilbar. Unendlich viele (Euklid). Sieb des Eratosthenes.
+@ Euklidischer Algorithmus
+ggT(48, 18): 48 = 2·18 + 12, 18 = 1·12 + 6, 12 = 2·6. Also 6. Erweitert für das Inverse.
+@ Modulo rechnen
+17 ≡ 2 (mod 5). Restklassen, addieren und multiplizieren erlaubt, teilen nur bei teilerfremd.
+@ Fermat's little theorem
+a^(p-1) ≡ 1 mod p for prime p that does not divide a. Basis of a primality test.
+@ Primfaktorzerlegung
+360 = 2^3 · 3^2 · 5, eindeutig bis auf die Reihenfolge. kgV aus den höchsten Potenzen.
+## strömung | technik*
+@ Bernoulli-Gleichung
+p + ½ρv² + ρgh = konst. Wo die Geschwindigkeit hoch ist, ist der Druck niedrig. Venturi-Rohr.
+@ Reynoldszahl
+Re = ρ v L / η. Unter 2300 laminar im Rohr, darüber turbulent.
+@ Kontinuitätsgleichung
+A1 v1 = A2 v2, inkompressibel. Gartenschlauch zuhalten: schneller.
+@ Viscosity
+Resistance of a fluid to shear. Honey high, water low. Newtonian fluids: shear stress proportional to velocity gradient.
+@ Auftrieb
+Archimedes: Kraft = Gewicht der verdrängten Flüssigkeit. Schiff schwimmt, wenn die mittlere Dichte kleiner ist als Wasser.
+## werkstoffe | technik*
+@ Zugversuch
+Spannungs-Dehnungs-Diagramm: Hookesche Gerade, Streckgrenze, Zugfestigkeit, Bruchdehnung. E-Modul Stahl 210 GPa.
+@ Stahl und Kohlenstoff
+Eisen-Kohlenstoff-Diagramm, Ferrit, Perlit, Austenit. Härten: erhitzen und abschrecken, dann anlassen.
+@ Kunststoffe
+Thermoplaste schmelzbar, Duroplaste nicht, Elastomere gummiartig. Kerbschlagzähigkeit sinkt bei Kälte.
+@ Fatigue
+Cracks grow under cyclic load far below the yield strength. Wöhler curve, stress against number of cycles.
+@ Korrosion
+Rost an Stahl durch Wasser und Sauerstoff. Schutz: verzinken, lackieren, Opferanode.
+## enzyme | biochemie*
+@ Michaelis-Menten
+v = Vmax [S] / (Km + [S]). Kleines Km heißt hohe Affinität zum Substrat.
+@ Enzymhemmung
+Kompetitiv: Hemmstoff am aktiven Zentrum, mehr Substrat hilft. Nicht kompetitiv: allosterisch, Vmax sinkt.
+@ Schlüssel-Schloss-Prinzip
+Substrat passt ins aktive Zentrum, Substrat- und Wirkungsspezifität, induced fit.
+@ Praktikum Katalase
+Wasserstoffperoxid + Kartoffel, Schaum. Bei 80 Grad keine Reaktion mehr: denaturiert. pH-Reihe folgt.
+@ Coenzymes
+NAD+, FAD, coenzyme A carry electrons or groups between reactions. Often made from vitamins.
+## membran | biochemie*
+@ Lipiddoppelschicht
+Phospholipide, Kopf hydrophil, Schwanz hydrophob. Flüssig-Mosaik-Modell mit eingelagerten Proteinen.
+@ Osmose
+Wasser wandert durch die semipermeable Wand zur höheren Konzentration. Kirschen platzen im Regen. Plasmolyse.
+@ Aktiver Transport
+Gegen das Konzentrationsgefälle, braucht ATP. Natrium-Kalium-Pumpe: 3 raus, 2 rein.
+@ Diffusion and channels
+Small nonpolar molecules cross freely, ions need channel proteins, glucose uses a carrier.
+@ Endocytosis
+Cell takes in particles by folding its membrane into a vesicle. Phagocytosis for solids, exocytosis is the reverse.
+## verdauung | klinik*
+@ Magen
+Salzsäure, Pepsin spaltet Eiweiß, Schleimschicht schützt. Pförtner gibt Speisebrei portionsweise weiter.
+@ Dünndarm
+Zotten vergrößern die Oberfläche, Resorption von Nährstoffen. Zwölffingerdarm nimmt Galle und Pankreassaft auf.
+@ Leber und Galle
+Produziert Galle zum Emulgieren der Fette, entgiftet, speichert Glykogen.
+@ Large intestine
+Absorbs water, bacteria make vitamin K, appendix at its beginning. Stool leaves via the rectum.
+@ Weg der Nahrung
+Mund (Amylase) → Speiseröhre → Magen → Darm → After. Peristaltik schiebt weiter.
+## sinne | klinik*
+@ Aufbau des Auges
+Hornhaut, Iris, Linse, Glaskörper, Netzhaut. Stäbchen für hell-dunkel, Zapfen für Farben. Blinder Fleck.
+@ Kurzsichtigkeit
+Augapfel zu lang, Bild vor der Netzhaut, Zerstreuungslinse. Weitsichtig: umgekehrt.
+@ Ohr
+Trommelfell, Hammer, Amboss, Steigbügel, Schnecke mit Haarzellen. Bogengänge fürs Gleichgewicht.
+@ Taste and smell
+Five tastes: sweet, sour, salty, bitter, umami. Olfactory receptors in the nose do most of the flavour.
+@ Haut als Sinnesorgan
+Tastkörperchen, Wärme- und Kälterezeptoren, Schmerz über freie Nervenenden.
+## erbrecht | öffentliches-und-erbe*
+@ Gesetzliche Erbfolge
+Erben 1. Ordnung: Kinder und Enkel. Ehegatte ein Viertel plus ein Viertel Zugewinn. Repräsentationsprinzip.
+@ Testament
+Eigenhändig geschrieben und unterschrieben, § 2247 BGB. Oder beim Notar. Widerruf jederzeit.
+@ Pflichtteil
+Die Hälfte des gesetzlichen Erbteils, nur in Geld. Für Kinder, Ehegatten, Eltern.
+@ Erbe ausschlagen
+Sechs Wochen ab Kenntnis, beim Nachlassgericht. Sinnvoll bei Schulden.
+@ Berliner Testament
+Ehepartner setzen sich gegenseitig ein, Kinder erst nach dem Tod des zweiten.
+## verwaltungsrecht | öffentliches-und-erbe*
+@ Verwaltungsakt
+§ 35 VwVfG: hoheitliche Maßnahme einer Behörde, Einzelfall, Außenwirkung. Beispiel Baugenehmigung.
+@ Widerspruchsverfahren
+Ein Monat nach Bekanntgabe bei der Behörde. Danach Anfechtungsklage vor dem Verwaltungsgericht.
+@ Verhältnismäßigkeit
+Legitimer Zweck, geeignet, erforderlich, angemessen. Prüfung bei jedem staatlichen Eingriff.
+@ Ermessen
+Behörde darf wählen (kann), gebunden (muss). Fehler: Nichtgebrauch, Überschreitung, Fehlgebrauch, § 114 VwGO.
+@ Versammlungsverbot Fall
+Stadt verbietet Demo per Bescheid. Zulässigkeit: § 40 VwGO, statthafte Klageart. Begründetheit: rechtswidrig?
+## cpp | programmieren*
+@ Zeiger
+```cpp
+int x = 5;
+int* p = &x;
+*p = 7;  // x ist jetzt 7
+```
+nullptr prüfen!
+@ Smart pointers
+unique_ptr owns alone, shared_ptr counts references, weak_ptr breaks cycles. make_unique instead of new.
+@ RAII
+Ressource im Konstruktor holen, im Destruktor freigeben. Dann kein delete vergessen, auch bei Ausnahmen.
+@ Templates in C++
+```cpp
+template <typename T>
+T maximum(T a, T b) { return a > b ? a : b; }
+```
+@ Stack vs. Heap
+Lokale Variablen auf dem Stack, new auf dem Heap. Segfault bei hängendem Zeiger, valgrind hilft.
+## testen | programmieren*
+@ Unit Tests
+Arrange, act, assert. Eine Sache pro Test, schnell, unabhängig voneinander.
+```js
+expect(add(1, 2)).toBe(3)
+```
+@ Mocks
+Fake dependencies such as the database or the clock, so a test only checks one unit.
+@ CI-Pipeline
+```yaml
+on: push
+jobs:
+  test:
+    steps:
+      - run: npm test
+```
+Merge nur bei grün.
+@ TDD
+Rot, grün, aufräumen. Erst den fehlschlagenden Test schreiben, dann den Code.
+@ End-to-end testing
+Playwright clicks through the real app in a browser. Slow and flaky, so only the most important paths.
+## excel | büro*
+@ SVERWEIS
+=SVERWEIS(A2;Tabelle2!A:C;3;FALSCH), sucht nur nach rechts. Besser XVERWEIS.
+@ Pivot-Tabelle
+Einfügen > PivotTable, Felder in Zeilen und Werte ziehen, Summe oder Anzahl, Datenschnitt als Filter.
+@ WENN-Formeln
+=WENN(B2>=50;"bestanden";"nicht bestanden"), verschachteln mit UND, ODER, WENNFEHLER
+@ Excel shortcuts
+Ctrl+T table, F4 absolute reference $A$1, Ctrl+Shift+L filter, Alt+= sum
+@ Bedingte Formatierung
+Zellen rot färben, wenn Wert unter dem Durchschnitt. Regel mit Formel: =$C2<HEUTE()
+## präsentieren | büro*
+@ Folien gestalten
+Wenig Text, ein Gedanke pro Folie, große Schrift, Bilder statt Stichpunkte.
+@ Lampenfieber
+Dreimal laut üben, Einstieg auswendig, langsam atmen, jemanden im Publikum ansehen.
+@ Good talks
+Start with a story or question, three main points, end with a call to action. No reading from slides.
+@ Referat Feedback
+Zu schnell gesprochen, Blickkontakt gut, Schluss kam plötzlich, Quellen auf der letzten Folie.
+## logistik | betrieb*
+@ Just in time
+Teile kommen genau dann, wenn sie gebraucht werden. Wenig Lager, aber anfällig bei Staus.
+@ Bestellmenge
+Andlersche Formel: sqrt(2·Bedarf·Bestellkosten / Lagerkosten). Meldebestand und Sicherheitsbestand.
+@ ABC-Analyse
+A-Güter: 20 % der Teile, 80 % des Werts. Für sie genau planen, C-Güter einfach bestellen.
+@ Incoterms
+EXW, FOB, CIF, DDP: who pays freight and insurance, where does the risk pass to the buyer.
+@ Bullwhip effect
+Small changes in demand grow along the supply chain. Share sales data to dampen it.
+## personal | betrieb*
+@ Maslow Bedürfnispyramide
+Grundbedürfnisse, Sicherheit, soziale, Anerkennung, Selbstverwirklichung. Motivation der Mitarbeiter.
+@ Führungsstile
+Autoritär, kooperativ, laissez-faire (Lewin). Situatives Führen nach Reifegrad.
+@ Onboarding
+First week: laptop, buddy, meet the team. After 90 days: feedback talk. Lowers turnover.
+@ Herzberg
+Hygienefaktoren (Gehalt, Bedingungen) verhindern Unzufriedenheit, Motivatoren (Erfolg, Verantwortung) schaffen Zufriedenheit.
+@ Personalauswahl
+Stellenprofil, Bewerbungen sichten, strukturiertes Interview, Assessment-Center, Entscheidung.
+## politische-theorie | politik*
+@ Hobbes Leviathan
+Naturzustand: Krieg aller gegen alle. Vertrag, alle geben Macht an den Souverän ab.
+@ Rousseau
+Gesellschaftsvertrag, Gemeinwille (volonté générale), Volkssouveränität. Der Mensch ist von Natur gut.
+@ Montesquieu
+Gewaltenteilung: Legislative, Exekutive, Judikative kontrollieren sich gegenseitig.
+@ Locke on government
+Natural rights: life, liberty, property. Government by consent, right to resist.
+@ Rawls
+Schleier des Nichtwissens, Gerechtigkeit als Fairness. Ungleichheit nur, wenn sie den Schwächsten nützt.
+## internationale-beziehungen | politik*
+@ Realismus (IB)
+Staaten in der Anarchie wollen Macht und Sicherheit. Waltz, Morgenthau, Gleichgewicht der Mächte.
+@ Vereinte Nationen
+Sicherheitsrat mit fünf Vetomächten, Generalversammlung, Blauhelme. Sitz New York.
+@ NATO
+Article 5: an attack on one is an attack on all. Founded 1949, headquarters in Brussels.
+@ Sicherheitsdilemma
+Rüstet ein Staat auf, fühlt sich der andere bedroht und rüstet auch auf.
+@ Soft power
+Nye: influence through culture and values instead of force or payment.
+## italienisch | fremdsprachen*
+@ Italiano: al ristorante
+il conto :: die Rechnung
+il cameriere :: der Kellner
+vorrei :: ich hätte gern
+@ Passato prossimo
+avere oder essere + participio: ho mangiato, sono andato/a. Unregelmäßig: fatto, detto, visto
+@ Articoli
+il, lo, la, l' / i, gli, le. lo vor z und s + Konsonant: lo zaino, gli studenti
+@ Verbi in -are
+parlo, parli, parla, parliamo, parlate, parlano
+@ Useful Italian phrases
+Come stai? Quanto costa? Dov'è la stazione? Non ho capito.
+## english-writing | fremdsprachen*
+@ Essay structure
+Introduction with thesis statement, body paragraphs with topic sentences, conclusion without new arguments.
+@ Linking words
+However, therefore, moreover, on the other hand, in conclusion. Do not start every sentence with one.
+@ False friends
+become ≠ bekommen, gift ≠ Gift, eventually ≠ eventuell, sensible ≠ sensibel
+@ Comment schreiben (Englisch)
+Eigene Meinung, Argumente für und gegen, formal register, no short forms, Beispiele aus dem Text.
+@ Analysis of a speech
+Audience, purpose, tone. Devices: anaphora, metaphor, rhetorical question, and their effect on the listener.
+## norwegen | unterwegs*
+@ Norwegen Route
+Oslo – Bergen mit der Bahn, dann Schiff nach Ålesund, Geirangerfjord, zurück über Trondheim. 12 Tage.
+@ Hütten und Zelten
+Jedermannsrecht: eine Nacht frei zelten, 150 m vom Haus weg. DNT-Hütten mit Schlüssel, 35 € pro Nacht.
+@ Preikestolen hike
+8 km return, 4 hours, start before 7 to avoid crowds. Bring layers, wind on top. Fjord 600 m below.
+@ Budget Norwegen
+Fähre 160, Hütten 420, Essen selbst kochen 250, Bus und Bahn 300. Bier ist teuer!
+@ Polarlicht
+Tromsø, September bis März, klare Nacht, KP-Index über 3. Kamera: Stativ, ISO 1600, 10 s.
+## mealprep | essen*
+@ Meal Prep Sonntag
+Reis und Linsen vorkochen, Ofengemüse, Hummus. In fünf Dosen, drei davon einfrieren.
+@ Vegane Bolognese
+Tofu krümeln, anbraten, Tomatenmark, Karotte, Sellerie, Rotwein, 40 min köcheln. Nudeln dazu.
+@ Overnight Oats
+Haferflocken, Pflanzenmilch, Chiasamen, Beeren. Über Nacht in den Kühlschrank.
+@ Chickpea salad
+Chickpeas, cucumber, tomato, feta, lemon, olive oil, mint. Keeps three days in the fridge.
+@ Tomatensuppe
+Zwiebel, Knoblauch, zwei Dosen Tomaten, Brühe, Basilikum, pürieren. Mit Croutons.
+## hochzeit | feiern*
+@ Gästeliste Hochzeit
+Familie 24, Freunde 30, Kollegen 6. Zusagen bis 1. Juni. Kinder: 5
+@ Location-Vergleich
+Gutshof 3200 € mit Garten, Scheune 1800 € ohne Küche. Termin im August frei? Standesamt anfragen.
+@ Wedding timeline
+14:00 ceremony, 15:00 photos and cake, 18:00 dinner, 20:30 first dance, midnight snack
+@ Trauzeugen Aufgaben
+Rede vorbereiten, Ringe mitnehmen, Junggesellenabschied planen, Notfallset mit Nadel und Faden
+@ Kosten der Feier
+Essen 70 € pro Gast, DJ 600, Kleid 1200, Blumen 350, Ringe 900
+## stricken | handarbeit*
+@ Mütze stricken
+Nadeln 4 mm, 96 Maschen anschlagen, 5 cm Bündchen 2 rechts 2 links, 18 cm glatt, abnehmen.
+@ Maschenprobe
+10 × 10 cm stricken und zählen, erst nach dem Waschen messen. Sonst passt der Pulli nicht.
+@ Yarn weights
+Fingering, sport, DK, worsted, bulky. Merino is soft but pills, cotton does not stretch.
+@ Socken Ferse
+Käppchenferse: Hälfte der Maschen, 30 Reihen, dann abheben. Fußlänge minus 5 cm bis zur Spitze.
+## roman | schreiben*
+@ Romanidee Leuchtturm
+Marlene erbt einen Leuchtturm und findet Briefe von 1943. Wer war Anton? Zwei Zeitebenen.
+@ Figur Marlene
+34, Restauratorin, misstrauisch, trinkt kalten Kaffee, will das Haus der Großmutter eigentlich verkaufen.
+@ Kapitel 3 Entwurf
+Der Wind drückte gegen die Tür. Marlene hielt den Brief ans Licht. „Anton“, las sie leise.
+@ Three-act structure
+Setup, confrontation, resolution. Inciting incident at 10 %, midpoint twist, dark moment before the climax.
+@ Dialoge schreiben
+Figuren reden aneinander vorbei, sagt statt erwiderte, Handlung zwischen den Sätzen, laut vorlesen.
+## kolonialismus | neuere-geschichte*
+@ Kongokonferenz
+Berlin 1884/85, Bismarck lädt ein, europäische Mächte teilen Afrika auf. Kein Afrikaner am Tisch.
+@ Herero und Nama
+Völkermord 1904–1908 in Deutsch-Südwestafrika, General von Trotha, Omaheke-Wüste. Anerkennung 2021.
+@ British India
+East India Company, Sepoy mutiny 1857, Raj, salt march, independence and partition 1947.
+@ Imperialismus Ursachen
+Rohstoffe, Absatzmärkte, Prestige, Sendungsbewusstsein, Sozialdarwinismus. Wettlauf der Großmächte.
+@ Decolonisation
+1960 year of Africa, 17 states become independent. Algerian war, borders drawn by Europeans remain a problem.
+## reichsgründung | neuere-geschichte*
+@ Deutsch-Französischer Krieg
+1870 Emser Depesche, Sedan, Belagerung von Paris. Elsass-Lothringen wird deutsch.
+@ Kaiserproklamation
+18. Januar 1871 im Spiegelsaal von Versailles, Wilhelm I. Kleindeutsche Lösung ohne Österreich.
+@ Bismarcks Innenpolitik
+Kulturkampf gegen die Kirche, Sozialistengesetz 1878, Sozialversicherung: Zuckerbrot und Peitsche.
+@ Revolution 1848
+Paulskirche, Grundrechte, Friedrich Wilhelm IV. lehnt die Krone ab. Scheitern der Liberalen.
+@ Bismarck's alliances
+Isolate France: Three Emperors' League, Dual Alliance, Triple Alliance, Reinsurance Treaty with Russia.
+## entwicklung | psycho*
+@ Piaget Stufen
+Sensomotorisch, präoperational, konkret-operational, formal-operational. Objektpermanenz, Egozentrismus.
+@ Erikson
+Acht Krisen vom Urvertrauen bis zur Ich-Integrität. Jugend: Identität gegen Rollendiffusion.
+@ Moral development
+Kohlberg: preconventional, conventional, postconventional. Heinz dilemma about stealing a drug.
+@ Spracherwerb beim Kind
+Lallen mit 6 Monaten, erste Wörter mit 12, Zweiwortsätze mit 18 bis 24. Kritische Phase.
+@ Puberty
+Growth spurt, brain remodelling, prefrontal cortex matures last: more risk taking. Peers gain influence.
+## störungen | psycho*
+@ Depression
+Mindestens zwei Wochen gedrückt, Interessenverlust, Antrieb weg, Schlafprobleme. SSRI und Verhaltenstherapie.
+@ Angststörungen
+Phobie, Panikattacken, generalisierte Angst. Exposition: sich der Situation stellen, bis sie nachlässt.
+@ Schizophrenie
+Wahn, Stimmenhören, Ich-Störung (Positivsymptome), sozialer Rückzug (negativ). Neuroleptika.
+@ CBT
+Thoughts, feelings, behaviour influence each other. Challenge automatic negative thoughts, keep a thought record.
+@ Zwangsstörung
+Zwangsgedanken und Zwangshandlungen wie Händewaschen. Reaktionsverhinderung. Rund 2 % der Menschen.
+## brecht | literatur*
+@ Mutter Courage
+Marketenderin im Dreißigjährigen Krieg, verliert ihre drei Kinder und lernt nichts daraus. Brecht 1939.
+@ Episches Theater
+Verfremdungseffekt, Songs, Zuschauer soll denken statt mitfühlen. Gegen Aristoteles.
+@ Leben des Galilei
+Fernrohr, Jupitermonde, Widerruf vor der Inquisition. Verantwortung des Wissenschaftlers.
+@ Threepenny Opera
+Mackie Messer, Peachum's beggars, music by Kurt Weill, 1928. First food, then morals.
+@ Der gute Mensch von Sezuan
+Shen Te hilft allen und wird ausgenutzt, erfindet den harten Vetter Shui Ta. Offener Schluss.
+## romantik | literatur*
+@ Eichendorff Mondnacht
+„Es war, als hätt' der Himmel die Erde still geküsst“. Kreuzreim, Natur, Sehnsucht, Seele fliegt nach Haus.
+@ Romantik Merkmale
+Blaue Blume, Nacht, Fernweh, Fantasie, Mittelalter. Gegen die Vernunft der Aufklärung. Um 1800.
+@ E.T.A. Hoffmann Der Sandmann
+Nathanael, Coppelius, Automat Olimpia, Augenmotiv. Schwarze Romantik, Wahn oder Wirklichkeit?
+@ Novalis
+Hymnen an die Nacht, blaue Blume in Heinrich von Ofterdingen, progressive Poesie.
+@ Romantic poets
+Wordsworth, Coleridge, Keats, Shelley. Emotion recollected in tranquillity, the sublime in nature.
+## sprachmodelle | ki*
+@ Attention
+Q K^T / sqrt(d_k), softmax, mal V. Jedes Wort schaut auf alle anderen. Mehrere Köpfe parallel.
+@ Tokenization
+Byte pair encoding merges frequent pairs. Rare words are split into subwords. Vocabulary of about 50k.
+@ RAG
+Passende Textstellen suchen, in den Prompt legen, dann antworten lassen. Weniger Halluzinationen.
+@ Prompting tips
+Give a role, examples and the output format. Ask to think step by step. Temperature 0 for facts.
+@ Word2Vec
+König - Mann + Frau ≈ Königin. Wörter als Vektoren aus ihrem Kontext lernen, Skip-gram.
+## bildverarbeitung | ki*
+@ Faltungsnetze
+Filter gleitet über das Bild, erkennt Kanten, tiefer dann Formen. Pooling verkleinert. CNN.
+@ Kantenerkennung
+Sobel-Filter, Canny. Ableitung der Helligkeit in x- und y-Richtung.
+@ YOLO
+Object detection in one pass, grid cells predict boxes and classes, non-maximum suppression.
+@ OpenCV
+```python
+img = cv2.imread("foto.png")
+grau = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+cv2.GaussianBlur(grau, (5, 5), 0)
+```
+@ Datenaugmentation Bilder
+Spiegeln, drehen, zuschneiden, Farben ändern, damit das Netz mehr Beispiele sieht.
+## verein-kiosk | projekte*
+@ Kiosk Falkenplatz
+Alter Kiosk soll Nachbarschaftstreff werden. Miete 200 €, Strom fehlt, Stadt fördert vielleicht.
+@ Falkenplatz Treffen 2
+Da: Murat, Sophie, Ela. Antrag bis 30.4., Murat fragt den Elektriker, Sophie malt das Logo.
+@ Förderantrag
+Projektbeschreibung, Kostenplan 4.800 €, Eigenleistung, Unterschrift vom Vereinsvorstand, Frist 30. April!
+@ Opening party kiosk
+Saturday 3 pm, coffee, music by Ela's band, flea market tables, sign for the neighbours
+## roboter-projekt | projekte*
+@ Roboter Greifarm
+Servos MG996R, Arduino, drei Achsen, Gewicht max. 200 g. Netzteil 5 V 4 A, sonst ruckelt er.
+@ Arduino Code Greifarm
+```cpp
+#include <Servo.h>
+Servo basis;
+void setup() { basis.attach(9); }
+void loop() { basis.write(90); delay(500); }
+```
+@ Teileliste
+4 Servos, 1 Arduino Uno, Lochplatte, Kabel, Schrauben M3, 3D-gedruckte Halter. Zusammen 58 €
+@ Inverse kinematics
+Compute the joint angles for a target position of the gripper. Two links: law of cosines, elbow up or down.
+## gesundheit | alltag*
+@ Arzttermine
+Zahnarzt 4.5. 9:30, Hautarzt Oktober, Überweisung holen. Impfpass mitnehmen: Tetanus fällig.
+@ Schlaf verbessern
+Jeden Tag gleiche Zeit, kein Handy im Bett, Zimmer 18 Grad, Kaffee nur bis 14 Uhr.
+@ Rückenschmerzen Übungen
+Katze-Kuh, Brücke, Vogel-Hund, je 10 Mal. Bildschirm auf Augenhöhe, öfter aufstehen.
+@ Migraine log
+2 May: left side, after red wine, 6 h. 11 May: too little sleep, tablet helped after 40 min.
+## solo-1 | solo-1*
+@ 2027-02-14
+Lange im Café gesessen, dann Kino mit Tom. Schnee. Heizung klopft wieder.
+## solo-2 | solo-2*
+@ Einkauf Drogerie
+Zahnpasta, Shampoo, Pflaster, Taschentücher
+## solo-3 | solo-3*
+@ Ideen
+Kurzfilm aus Fotos? Podcast über Straßennamen? Kalender mit Vogelstimmen?
+## solo-4 | solo-4*
+@ Passwörter Hinweis
+Stehen im Passwortmanager. Zettel im Safe bei Oma. Neuer Laptop: zuerst Zwei-Faktor einrichten.
+## solo-5 | solo-5*
+@ Vorlage Buchzusammenfassung
+Titel, Autor, drei wichtigste Gedanken, bestes Zitat, was mache ich anders?
+## solo-6 | solo-6*
+@ Books to read
+Dune, The Dispossessed, Educated, Sapiens
+## solo-7 | solo-7*
+@ Umräumen Zimmer
+Bett ans Fenster, Schreibtisch an die lange Wand, Regal 80 cm breit, Lampe kaufen
+## solo-8 | solo-8*
+@ Notiz ohne Titel
+Schlüssel liegt bei Frau Berger im zweiten Stock. Paket abholen bis Freitag, Code 4471.
