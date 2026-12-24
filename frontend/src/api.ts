@@ -219,7 +219,8 @@ export interface Exam {
 
 export interface ExamInput {
   name: string
-  date: string
+  /** "2026-12-21", or the exact time in ms */
+  date: string | number
   note_ids: number[]
 }
 
@@ -250,8 +251,9 @@ export const cardApi = {
     return request<Card[]>(`/review/queue${query}${ahead ? `${query ? '&' : '?'}ahead=1` : ''}`)
   },
   stats: (exam = 0, path = '') => request<ReviewStats>(`/review/stats${scopeQuery(exam, path)}`),
-  review: (id: number, rating: 1 | 2 | 3 | 4) =>
-    request<Card>(`/cards/${id}/review`, { method: 'POST', body: JSON.stringify({ rating }), keepalive: true }),
+  /** `ref`: the number of a deleted card can belong to another one by now, this name cannot. */
+  review: (id: number, rating: 1 | 2 | 3 | 4, ref?: string) =>
+    request<Card>(`/cards/${id}/review`, { method: 'POST', body: JSON.stringify({ rating, ref }), keepalive: true }),
 }
 
 export interface ExplainOutline {

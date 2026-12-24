@@ -108,7 +108,7 @@ class Service {
   // Everything that is due until then, for a device that will be without a connection. `days` of new cards.
   nlohmann::json cards_ahead(int64_t until, int days, int limit);
   nlohmann::json review_stats(const CardScope& scope);
-  nlohmann::json review_card(int64_t card_id, int rating);
+  nlohmann::json review_card(int64_t card_id, int rating, const std::string& ref = "");  // ref: must still be this card
   nlohmann::json import_progress(const nlohmann::json& body);  // {cards: [{id, state, stability, …}]}
   // [{note_id, cards, new, due, retention}] for every note with cards – the "knowledge map".
   // `at_ms` = 0 means now; a later time forecasts, optionally assuming `study_minutes` of studying per day.

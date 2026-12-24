@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { cardApi, type Card, type ConfusablePair } from '../api'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { cardApi, statusOf, type Card, type ConfusablePair } from '../api'
 import { t } from '../i18n'
 import { Icon } from './Icons'
 import MathText from './MathText'
@@ -44,6 +44,7 @@ export default function Confuse({ exam, scope, onBack, onOpenNote, onChanged }: 
   const [revealed, setRevealed] = useState(false)
   const [mixed, setMixed] = useState<ConfusablePair[]>([])
   const [busy, setBusy] = useState(false)
+  const counted = useRef(new Set<string>()) // graded already, when only one of the two could be saved
 
   const load = useCallback(async () => {
     try {
@@ -53,6 +54,7 @@ export default function Confuse({ exam, scope, onBack, onOpenNote, onChanged }: 
       setIndex(0)
       setRevealed(false)
       setMixed([])
+      counted.current.clear()
       setFailed(false)
     } catch {
       setFailed(true)
@@ -73,7 +75,15 @@ export default function Confuse({ exam, scope, onBack, onOpenNote, onChanged }: 
         setBusy(true)
         try {
           // a mix-up is a lapse for both cards: they come back soon in normal study
-          await Promise.all([cardApi.review(pair.a.id, 1), cardApi.review(pair.b.id, 1)])
+          const saved = await Promise.allSettled([pair.a, pair.b].map(async (c) => {
+            const key = `${index}:${c.id}`
+            if (counted.current.has(key)) return
+            await cardApi.review(c.id, 1, c.ref).catch((e) => {
+              if (statusOf(e) !== 404) throw e // 404: deleted or changed meanwhile, nothing left to grade
+            })
+            counted.current.add(key)
+          }))
+          if (saved.some((s) => s.status === 'rejected')) throw new Error('not saved')
           setMixed((m) => [...m, pair])
           onChanged()
         } catch {
@@ -87,7 +97,7 @@ export default function Confuse({ exam, scope, onBack, onOpenNote, onChanged }: 
       setRevealed(false)
       setIndex((i) => i + 1)
     },
-    [pair, busy, onChanged],
+    [pair, index, busy, onChanged],
   )
 
   useEffect(() => {

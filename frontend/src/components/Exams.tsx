@@ -23,6 +23,7 @@ const isoDate = (ms: number) => {
 
 export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Props) {
   const [editing, setEditing] = useState<Exam | 'new' | null>(null)
+  const [failed, setFailed] = useState(false)
 
   const phone = usePhone()
   useBack(() => setEditing(null), !!editing)
@@ -30,8 +31,13 @@ export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Prop
   const next = exams.filter((e) => daysUntil(e.date) >= 0).sort((a, b) => a.date - b.date)[0]
 
   const save = async (input: ExamInput) => {
-    if (editing === 'new') await examApi.create(input)
-    else if (editing) await examApi.update(editing.id, input)
+    try {
+      if (editing === 'new') await examApi.create(input)
+      else if (editing) await examApi.update(editing.id, input)
+    } catch {
+      return setFailed(true)
+    }
+    setFailed(false)
     setEditing(null)
     onChanged()
   }
@@ -48,7 +54,8 @@ export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Prop
             exam={editing === 'new' ? null : editing}
             notes={notes}
             onSave={save}
-            onCancel={() => setEditing(null)}
+            failed={failed}
+            onCancel={() => (setFailed(false), setEditing(null))}
           />
         ) : (
           <button className={exams.length ? 'btn' : 'btn primary'} style={{ marginBottom: 18 }} onClick={() => setEditing('new')}>
@@ -102,9 +109,10 @@ export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Prop
   )
 }
 
-function ExamForm({ exam, notes, onSave, onCancel }: {
+function ExamForm({ exam, notes, failed, onSave, onCancel }: {
   exam: Exam | null
   notes: NoteSummary[]
+  failed: boolean
   onSave: (e: ExamInput) => void
   onCancel: () => void
 }) {
@@ -131,17 +139,17 @@ function ExamForm({ exam, notes, onSave, onCancel }: {
       className="form exam-form"
       onSubmit={(e) => {
         e.preventDefault()
-        if (name.trim()) onSave({ name: name.trim(), date, note_ids: [...picked] })
+        if (name.trim()) onSave({ name: name.trim(), date: exam && date === isoDate(exam.date) ? exam.date : date, note_ids: [...picked] })
       }}
     >
       <div className="form-row">
         <label className="field">
           {t('Name')}
-          <input type="text" value={name} autoFocus={!exam} placeholder={t('z. B. Biologie-Klausur')} onChange={(e) => setName(e.target.value)} />
+          <input type="text" required value={name} autoFocus={!exam} placeholder={t('z. B. Biologie-Klausur')} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="field" style={{ flex: '0 0 180px' }}>
           {t('Datum')}
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
       </div>
       <div className="field">
@@ -156,6 +164,7 @@ function ExamForm({ exam, notes, onSave, onCancel }: {
           ))}
         </div>
       </div>
+      {failed && <p className="error-text" role="alert">{t('Das hat nicht geklappt. Bitte versuche es noch einmal.')}</p>}
       <div className="form-actions">
         <button type="button" className="btn ghost" onClick={onCancel}>{t('Abbrechen')}</button>
         <button type="submit" className="btn primary">{t('Speichern')}</button>

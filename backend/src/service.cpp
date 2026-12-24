@@ -651,7 +651,10 @@ json Service::confusables(const CardScope& scope, size_t limit) {
     if (used.count(p.a) || used.count(p.b)) continue;
     used.insert(p.a);
     used.insert(p.b);
-    pairs.push_back({{"a", to_json(cards[p.a])}, {"b", to_json(cards[p.b])}, {"similarity", p.sim}});
+    json a = to_json(cards[p.a]), b = to_json(cards[p.b]);
+    a["ref"] = card_ref(cards[p.a]);
+    b["ref"] = card_ref(cards[p.b]);
+    pairs.push_back({{"a", a}, {"b", b}, {"similarity", p.sim}});
   }
   return {{"enabled", true}, {"pending", pending}, {"pairs", pairs}, {"candidates", found.size()}};
 }
@@ -719,8 +722,10 @@ json Service::import_progress(const json& body) {
   return {{"updated", updated}};
 }
 
-json Service::review_card(int64_t card_id, int rating) {
+json Service::review_card(int64_t card_id, int rating, const std::string& ref) {
   if (rating < fsrs::Again || rating > fsrs::Easy) throw ServiceError(400, "rating must be 1..4");
+  if (!ref.empty())
+    if (const auto now = store_.card(card_id); !now || card_ref(*now) != ref) throw ServiceError(404, "card not found");
   auto c = store_.review_card(card_id, static_cast<fsrs::Rating>(rating), now_ms(), fsrs_params());
   if (!c) throw ServiceError(404, "card not found");
   return to_json(*c);

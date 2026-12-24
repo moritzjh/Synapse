@@ -1,6 +1,6 @@
 import AiProblem from '../ai/Problem'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, cardApi, titleOf, type Card, type Exam, type ReviewStats } from '../api'
+import { api, cardApi, statusOf, titleOf, type Card, type Exam, type ReviewStats } from '../api'
 import { openPdf, pdfTarget } from '../ask/PdfViewer'
 import { chat, useAi } from '../ai/client'
 import Markdown from '../ai/Markdown'
@@ -59,7 +59,7 @@ async function fetchQueue(exam?: number, path?: string, ahead = false): Promise<
 async function giveRating(card: Card, rating: Rating, last: boolean): Promise<boolean> {
   await settle()
   if (!card.ref || !ready()) {
-    await cardApi.review(card.id, rating)
+    await cardApi.review(card.id, rating, card.ref)
     return false
   }
   await hold(card, rating)
@@ -126,7 +126,9 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
   const [failed, setFailed] = useState(false)
   const { offline } = useOffline()
 
+  const early = useRef(false) // this round also has the cards that come back in a few minutes
   const load = useCallback(async (ahead = false) => {
+    early.current = ahead
     try {
       await settle()
       const [all, s] = await fetchQueue(exam, path, ahead)
@@ -207,7 +209,12 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
       let back: boolean
       try {
         back = (await Promise.all([giveRating(card, r, last), new Promise((ok) => setTimeout(ok, 260))]))[0]
-      } catch {
+      } catch (e) {
+        // the card was deleted or changed meanwhile: on with what there is now
+        if (statusOf(e) === 404) {
+          await load()
+          return setLeaving(null)
+        }
         // not recorded: keep the card so it can be graded again
         setLeaving(null)
         setFailed(true)
@@ -235,6 +242,31 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
   )
   const tapRate = (r: Rating) => performance.now() - shownAt.current > DOUBLE_TAP && void rate(r)
   useSwipe(cardRef, touch && allRevealed && !leaving, (right) => void rate(right ? 3 : 1))
+
+  // Back in this window: cards may have been learned, changed or deleted in another one, or a new day has begun.
+  const untouched = !revealed.size && !leaving
+  useEffect(() => {
+    if (!untouched) return
+    let stale = false
+    const look = () => {
+      if (document.visibilityState !== 'visible') return
+      fetchQueue(exam, path, early.current).then(([q, s]) => {
+        if (stale) return
+        setQueue((old) => {
+          const at = q.findIndex((c) => c.id === old?.[0]?.id) // the card that is being read stays
+          return at > 0 ? [q[at], ...q.slice(0, at), ...q.slice(at + 1)] : q
+        })
+        setStats(s)
+      }).catch(() => {})
+    }
+    window.addEventListener('focus', look)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      stale = true
+      window.removeEventListener('focus', look)
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [untouched, exam, path])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

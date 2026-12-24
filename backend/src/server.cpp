@@ -1328,7 +1328,8 @@ bool SynapseServer::serve_once(bool& restart) {
   srv.Get("/api/review/stats", [&](Req req, Res res) { send_json(res, svc.review_stats(scope_param(req))); });
   srv.Get("/api/review/queue", [&](Req req, Res res) { send_json(res, svc.review_queue(scope_param(req), 100, true, req.has_param("ahead"))); });
   srv.Post(R"(/api/cards/(\d+)/review)", [&](Req req, Res res) {
-    send_json(res, svc.review_card(path_id(req), parse_body(req).value("rating", 0)));
+    const json body = parse_body(req);
+    send_json(res, svc.review_card(path_id(req), body.value("rating", 0), fields::text(body, "ref", 1000)));
   });
 
   // Imported cards go on where they were in the other app.

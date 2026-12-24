@@ -19,6 +19,7 @@ interface Props {
 type Status = ExplainResult['passages'][number]['status']
 const LABEL: Record<Status, string> = { covered: t('Erklärt'), partial: t('Teilweise'), missing: t('Fehlt') }
 const DOT: Record<Status, string> = { covered: 'status-strong', partial: 'status-fading', missing: 'status-weak' }
+const drafts = new Map<number, string>() // by note: a look at something else does not cost the text
 const pct = (v: number) => Math.round(v * 100)
 
 /**
@@ -27,7 +28,7 @@ const pct = (v: number) => Math.round(v * 100)
  */
 export default function Explain({ note, onOpenNote, onStudy }: Props) {
   const [outline, setOutline] = useState<ExplainOutline | null>(null)
-  const [text, setText] = useState('')
+  const [text, setText] = useState(() => drafts.get(note.id) ?? '')
   const [hints, setHints] = useState(false)
   const [result, setResult] = useState<ExplainResult | null>(null)
   const [busy, setBusy] = useState(false)
@@ -45,6 +46,7 @@ export default function Explain({ note, onOpenNote, onStudy }: Props) {
     setError('')
     try {
       setResult(await explainApi.compare(note.id, text))
+      drafts.delete(note.id)
     } catch {
       setError(t('Der Vergleich ist fehlgeschlagen. Bitte versuche es noch einmal.'))
     } finally {
@@ -148,7 +150,10 @@ export default function Explain({ note, onOpenNote, onStudy }: Props) {
               autoFocus
               value={text}
               placeholder={t('Fang einfach an …')}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value)
+                drafts.set(note.id, e.target.value)
+              }}
               onKeyDown={(e) => (e.ctrlKey || e.metaKey) && e.key === 'Enter' && compare()}
             />
             {hints && outline && outline.headings.length > 0 && (

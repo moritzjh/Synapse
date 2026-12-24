@@ -56,6 +56,8 @@ export default function MockRun({ test, onDone, onCancel }: Props) {
     try {
       await save()
       if (over.current) return
+      // handed in now, an answer that has not arrived would count as empty
+      if (unsaved.current.size && (end === null || Date.now() < end)) throw new Error('unsaved')
       const result = await mockApi.finish(test.id)
       over.current = true
       onDone(result)
@@ -63,7 +65,7 @@ export default function MockRun({ test, onDone, onCancel }: Props) {
       setFinishing(false)
       setError(t('Der Test konnte nicht beendet werden. Bitte versuche es noch einmal.'))
     }
-  }, [save, test.id, onDone])
+  }, [save, test.id, onDone, end])
 
   useEffect(() => {
     if (end === null) return
@@ -192,6 +194,7 @@ function Question({ item, answer, onChange }: { item: MockItem; answer: Answer; 
               key={i}
               className="mock-gap"
               autoFocus={g === 0}
+              maxLength={500}
               autoComplete="off"
               autoCapitalize="off"
               aria-label={t('Lücke {n}', { n: g + 1 })}
@@ -218,7 +221,7 @@ function Question({ item, answer, onChange }: { item: MockItem; answer: Answer; 
           {masks.map((m, i) => (
             <label key={m.at}>
               <b>{i + 1}</b>
-              <input className="text-input" autoFocus={i === 0} autoComplete="off" aria-label={t('Bereich {n}', { n: i + 1 })} value={parts[m.at] ?? ''} onChange={(e) => setPart(m.at, masks.length, e.target.value)} />
+              <input className="text-input" autoFocus={i === 0} maxLength={500} autoComplete="off" aria-label={t('Bereich {n}', { n: i + 1 })} value={parts[m.at] ?? ''} onChange={(e) => setPart(m.at, masks.length, e.target.value)} />
             </label>
           ))}
         </div>

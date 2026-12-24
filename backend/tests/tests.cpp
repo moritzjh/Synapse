@@ -639,6 +639,9 @@ void test_history() {
   const int64_t card = store.note_cards(kern)[0].id;
   svc.review_card(card, 3);
   const auto due = store.note_cards(kern)[0].sched.due;
+  // a number may have been given to another card meanwhile
+  try { svc.review_card(card, 1, "other/card"); CHECK(false); } catch (const ServiceError& e) { CHECK(e.status == 404); }
+  CHECK(store.note_cards(kern)[0].sched.due == due);
   svc.update_note_markdown(kern, "Kern", "Hülle >> Schutz");
   CHECK(store.note_cards(kern).size() == 1);
   svc.update_note_markdown(kern, "Kern", "DNA >> Erbgut\n\nHülle >> Schutz");
