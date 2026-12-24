@@ -23,6 +23,8 @@ import { BlockHandle, TARGETS, applyTarget, type Target } from './BlockHandle'
 import type { Doc } from './doc'
 import { AiCardFill, type CardToFill } from './aiCard'
 import { SourceHit } from '../ask/jump'
+import TypeBar from './TypeBar'
+import { isTouch, useTouch } from '../useMedia'
 import { useBrain } from '../brain/api'
 import { t } from '../i18n'
 
@@ -154,12 +156,14 @@ export default function RichEditor(props: Props) {
     return () => cb.current.onReady?.(null)
   }, [editor])
 
+  const touch = useTouch()
   if (!editor) return null
   if (props.readOnly) return <EditorContent editor={editor} />
   return (
     <>
       <FormatMenu editor={editor} ai={props.ai ?? null} />
       <TableMenu editor={editor} />
+      {touch && <TypeBar editor={editor} />}
       <EditorContent editor={editor} />
     </>
   )
@@ -237,7 +241,8 @@ function FormatMenu({ editor, ai }: { editor: Editor; ai: EditorAi | null }) {
       pluginKey="formatMenu"
       // starts where the selection starts (like Notion) and stays inside the window instead of
       // sliding under the sidebar when the selection is short or near the left edge
-      options={{ placement: 'top-start', shift: { padding: 12 }, flip: { padding: 12 }, onHide: () => { setAsking(false); setTypeOpen(false) } }}
+      // Above it a phone or tablet shows its own menu for the selection.
+      options={{ placement: isTouch() ? 'bottom-start' : 'top-start', offset: isTouch() ? 22 : 8, shift: { padding: 12 }, flip: { padding: 12 }, onHide: () => { setAsking(false); setTypeOpen(false) } }}
       shouldShow={({ editor: e, from, to }) =>
         from !== to &&
         !(e.state.selection instanceof NodeSelection) && // a whole block picked via the handle
@@ -271,8 +276,10 @@ function FormatMenu({ editor, ai }: { editor: Editor; ai: EditorAi | null }) {
           )}
         </span>
         <span className="sep" />
-        <Btn title={t('Als Lücke abdecken {{ }}')} run={cloze}>{t('Lücke')}</Btn>
-        <Btn title={t('Zeile zur Karteikarte machen: Auswahl wird zur Antwort')} run={toCard}>{t('Karte')}</Btn>
+        <span className="bubble-cards">
+          <Btn title={t('Als Lücke abdecken {{ }}')} run={cloze}>{t('Lücke')}</Btn>
+          <Btn title={t('Zeile zur Karteikarte machen: Auswahl wird zur Antwort')} run={toCard}>{t('Karte')}</Btn>
+        </span>
         {ai && (
           <>
             <span className="sep" />

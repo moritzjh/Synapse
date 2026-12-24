@@ -1251,6 +1251,7 @@ button.folder-big:hover { background: var(--bg-active); }
 .block-menu kbd { margin-left: auto; font-size: 11px; color: var(--muted); border: none; background: var(--bg-subtle); padding: 0 6px; border-radius: 4px; font-family: var(--mono); }
 .bm-icon { width: 22px; text-align: center; font-size: 12px; color: var(--text-2); }
 .bubble-type { position: relative; }
+.bubble-cards { display: contents; }
 .bubble-type-list {
   position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; width: 190px; padding: 4px; background: var(--bg);
   border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); display: flex; flex-direction: column;

@@ -50,6 +50,13 @@ export default function AddCard({ editor }: { editor: Editor }) {
 
   useEffect(() => void (open && first.current?.focus()), [open])
   useEffect(() => {
+    const dom = editor.view.dom
+    const show = () => setTimeout(() => setOpen(true)) // not before the tap is over, that would close it again
+    dom.addEventListener('add-card', show) // from the bar above the keyboard, see TypeBar.tsx
+    return () => dom.removeEventListener('add-card', show)
+  }, [editor])
+
+  useEffect(() => {
     if (!open) return
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return

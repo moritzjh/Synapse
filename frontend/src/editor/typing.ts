@@ -1,5 +1,6 @@
 import { Extension, InputRule } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { isTouch } from '../useMedia'
 
 /** Distance the caret keeps from the top and bottom edge of the scrolling page. */
 const CARET_MARGIN = 120
@@ -47,8 +48,13 @@ export const CaretMargin = Extension.create({
           // keydown fires before the caret moves, keyup after it – check after both
           view.dom.addEventListener('keydown', onKey)
           view.dom.addEventListener('keyup', onKey)
+          // The keyboard of a phone sends no usable keys, and appears after the cursor was set.
+          const written = () => isTouch() && view.hasFocus() && view.state.selection.empty && requestAnimationFrame(keep)
+          window.visualViewport?.addEventListener('resize', written)
           return {
+            update: (_, before) => void (view.state !== before && written()),
             destroy: () => {
+              window.visualViewport?.removeEventListener('resize', written)
               view.dom.removeEventListener('keydown', onKey)
               view.dom.removeEventListener('keyup', onKey)
             },

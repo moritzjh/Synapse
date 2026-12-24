@@ -57,6 +57,8 @@ export default {
   'Lücke': 'Cloze',
   'Zeile zur Karteikarte machen: Auswahl wird zur Antwort': 'Turn line into a flashcard: selection becomes the answer',
   'Karte': 'Card',
+  'Einfügen': 'Insert',
+  'Schreiben': 'Writing',
   'Zeile darunter': 'Row below',
   '+ Zeile': '+ Row',
   'Spalte rechts': 'Column to the right',

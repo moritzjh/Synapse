@@ -92,3 +92,36 @@
   .phone .cf-stage .study-actions { width: min(520px, 100%); position: sticky; bottom: 0; }
   .phone .cf-stage .cf-grade { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---------- writing ---------- */
+/* While something is written the page ends where the keyboard begins, so the line with the cursor can always be scrolled into view. */
+.touch:has(:is(input:not([type=checkbox], [type=range]), textarea, [contenteditable=true]):focus) .main { padding-bottom: var(--kb, 0px); }
+.touch:has(.type-bar) .main { padding-bottom: calc(var(--kb, 0px) + 48px); }
+.type-bar {
+  position: fixed; inset: auto 0 var(--kb, 0px); z-index: 30; height: 48px; display: flex; background: var(--bg); border-top: 1px solid var(--border);
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.type-bar button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 15px; color: var(--text); touch-action: manipulation; }
+.type-bar button:last-child { flex: 0 0 64px; }
+.type-bar button:last-child span { display: none; }
+.type-bar button:disabled { opacity: 0.35; }
+.type-bar svg.icon { width: 18px; height: 18px; color: var(--text-2); }
+html:not([data-kb]) .tablet .type-bar { display: none; } /* a real keyboard */
+html:not([data-kb]) .tablet:has(.type-bar) .main { padding-bottom: 0; }
+/* the bar at the bottom has what is needed now */
+.phone:has(.type-bar) .note-top :is(.study-chip, .more) { visibility: hidden; }
+html:not([data-kb]) .phone .type-bar { height: calc(48px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); }
+
+.touch .bubble button { height: 42px; min-width: 42px; font-size: 15px; }
+.phone .note-page div:has(> .bubble) { position: fixed !important; inset: auto 0 var(--kb, 0px) !important; transform: none !important; width: auto !important; max-width: none !important; z-index: 31 !important; }
+.phone .bubble { max-width: none; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-width: 1px 0 0; border-radius: 0; box-shadow: none; padding: 2px 6px; }
+.phone .bubble > * { flex: none; }
+.phone .bubble-cards { order: -1; display: flex; }
+.touch .bubble-type-list button { flex: none; }
+.phone .bubble-type-list { position: fixed; inset: auto 8px calc(var(--kb, 0px) + 50px); max-height: 45dvh; overflow-y: auto; }
+.phone .bubble:has(.bubble-ask) { flex-wrap: wrap; }
+.phone .bubble-ask { flex: 0 0 100%; }
+
+.suggest-popup.docked { inset: auto 0 var(--kb, 0px); }
+.docked .suggest-menu { width: auto; max-height: min(230px, calc((100dvh - var(--kb, 0px)) * 0.45)); border-width: 1px 0 0; border-radius: 0; padding-bottom: 4px; }
+.docked .suggest-menu button { min-height: 46px; font-size: 16px; }

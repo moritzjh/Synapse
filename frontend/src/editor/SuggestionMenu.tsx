@@ -1,6 +1,7 @@
 import { Fragment, forwardRef, useEffect, useImperativeHandle, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { t } from '../i18n'
+import { isPhone } from '../useMedia'
 import type { SuggestionKeyDownProps, SuggestionOptions, SuggestionProps } from '@tiptap/suggestion'
 
 export interface MenuItem {
@@ -98,7 +99,16 @@ export function menuRenderer<I extends MenuItem>(empty: string): NonNullable<Sug
     const draw = (props: SuggestionProps<I, I>) => {
       if (!el || !root) return
       const rect = props.clientRect?.()
-      if (rect) {
+      if (isPhone()) {
+        // At the bottom, above the keyboard (see touch.css), and the line that is being written stays visible.
+        el.classList.add('docked')
+        const scroller = props.editor.view.dom.closest('.scroll')
+        requestAnimationFrame(() => {
+          const top = el?.getBoundingClientRect().top
+          const line = props.clientRect?.()
+          if (scroller && top && line && line.bottom + 10 > top) scroller.scrollTop += line.bottom + 10 - top
+        })
+      } else if (rect) {
         const below = rect.bottom + 6
         const room = window.innerHeight - below
         const tooLow = room < 368 && rect.top > room
