@@ -12,7 +12,7 @@ namespace {
 
 // The public part of the maintainer's key, shown by scripts/sign-release.html when the key is made.
 // The secret part never belongs into this repository or into GitHub's settings.
-constexpr const char* kKeys[] = {""};
+constexpr const char* kKeys[] = {"ec094618e8f0ab2091627d4a7b9dcad91976edc189ed42df36f9774741e2743a"};
 
 template <size_t N>
 std::optional<std::array<uint8_t, N>> from_hex(const std::string& s) {

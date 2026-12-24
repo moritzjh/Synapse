@@ -44,12 +44,12 @@ Your notes are in `Documents/Synapse`. The first page offers an example, a PDF o
 While it runs, MCP clients can connect to `http://127.0.0.1:47110/mcp`.
 
 **Updates:** the app checks for new versions on start and shows a bar when one is out. One click downloads it, checks its
-SHA-256 checksum, installs it and restarts Synapse (Windows installer, macOS app, Linux `.deb` with your password).
+SHA-256 checksum and the signature of the release, installs it and restarts Synapse (Windows installer, macOS app, Linux `.deb` with your password).
+Your notes and settings are kept. The check can be turned off under **Settings → Updates**.
 
 **Backups:** your notes are plain files. What you learned, exams and chats are in a database that Synapse copies every day into its config folder
 (the last week daily, the last month weekly). If the database gets damaged, the last good copy is put back at the next start; under
 **Settings → General** you can also go back by hand. The copies are on the same computer, so keep one somewhere else, too.
-Your notes and settings are kept. The check can be turned off under **Settings → Updates**.
 
 ### Server (Docker)
 

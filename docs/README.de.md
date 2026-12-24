@@ -163,7 +163,7 @@ mitgelieferter Browser. Deine Notizen liegen in `Dokumente/Synapse`, die Startse
 wählst du unter **Einstellungen → Allgemein**. MCP-Clients erreichen die laufende App unter `http://127.0.0.1:47110/mcp`.
 
 **Updates:** Die App prüft beim Start, ob es eine neue Version gibt, und zeigt dann oben einen Hinweis. Ein Klick lädt
-sie herunter, prüft die SHA-256-Prüfsumme, installiert sie und startet Synapse neu (Windows-Installer, macOS-App,
+sie herunter, prüft die SHA-256-Prüfsumme und die Signatur, installiert sie und startet Synapse neu (Windows-Installer, macOS-App,
 Linux-`.deb` mit deinem Passwort). Notizen und Einstellungen bleiben erhalten. Abschalten unter **Einstellungen → Updates**.
 
 **Sicherungen:** Notizen sind normale Dateien. Lernfortschritt, Prüfungen und Chats liegen in einer Datenbank, die Synapse jeden Tag

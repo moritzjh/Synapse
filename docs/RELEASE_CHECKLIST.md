@@ -29,7 +29,7 @@ About 20 minutes. Do not release while a point under *Must* is open.
 - [ ] **By hand**, with the packages of the draft release: start, open an old vault, pair a phone, log in with a password,
       update from the previous version.
 
-- [ ] **Sign it**, once a key is set in `backend/src/update_signature.cpp`. Without this, installed copies refuse the update:
+- [ ] **Sign it** with the key whose public part is in `backend/src/update_signature.cpp`. Without this, copies from 0.4.0 on refuse the update:
   1. Download all files of the draft release into an empty folder.
   2. Open your own copy of `scripts/sign-release.html` from your disk (not from GitHub), choose key, version and files.
   3. Upload the `SIGNATURES.txt` it makes to the draft, then publish.
