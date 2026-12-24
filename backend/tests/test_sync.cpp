@@ -245,9 +245,10 @@ void test_merge() {
   merged(tb, doc({node("table", {row("a L", "b"), row("c", "d")})}), doc({node("table", {row("a R", "b"), row("c", "d")})}), 1);
 
   // databases: cell by cell
-  const auto db = [](json rows, json title = "T") {
+  std::string kind = "text";
+  const auto db = [&](json rows, json title = "T") {
     return json{{"type", "database"}, {"attrs", {{"id", "d"}, {"title", title}, {"rows", rows}, {"views", json::array()},
-                {"properties", json::array({json{{"id", "n"}, {"name", "Name"}, {"type", "text"}}, json{{"id", "s"}, {"name", "Stand"}, {"type", "select"}, {"options", json::array()}}})}}}};
+                {"properties", json::array({json{{"id", "n"}, {"name", "Name"}, {"type", kind}}, json{{"id", "s"}, {"name", "Stand"}, {"type", "select"}, {"options", json::array()}}})}}}};
   };
   const auto r = [](const char* id, json n, json s) { return json{{"id", id}, {"cells", {{"n", n}, {"s", s}}}}; };
   const json d0 = doc({db(json::array({r("1", "x", "o1"), r("2", "y", "o1")}))});
@@ -262,6 +263,11 @@ void test_merge() {
   }
   const auto both = merge::documents(d0, doc({db(json::array({r("1", "x L", "o2"), r("2", "y", "o1")}))}), doc({db(json::array({r("1", "x R", "o3")}))}), true);
   CHECK(both && both->doc["content"][0]["attrs"]["rows"] == json::array({r("1", "x L / x R", "o3")}));
+
+  // the name of an entry is text, too
+  kind = "title";
+  const auto names = merge::documents(doc({db(json::array({r("1", "x", "o1")}))}), doc({db(json::array({r("1", "x L", "o1")}))}), doc({db(json::array({r("1", "x R", "o1")}))}), true);
+  CHECK(names && names->doc["content"][0]["attrs"]["rows"][0] == r("1", "x L / x R", "o1"));
 
   // odd input must not throw anything unexpected
   for (const json& odd : {json(), json(3), json::object(), json{{"content", 3}}, json{{"content", {1, "x", nullptr}}}, doc({json{{"type", 7}}, json{{"attrs", "x"}}})})

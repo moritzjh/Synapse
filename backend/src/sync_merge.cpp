@@ -436,7 +436,7 @@ struct Merger {
     std::set<std::string> plain;
     for (const json* side : {&l, &r})
       for (const auto& p : list_of(*side, "properties"))
-        if (p.is_object() && p.contains("id") && p["id"].is_string() && p.contains("type") && p["type"] == "text") plain.insert(p["id"].get<std::string>());
+        if (p.is_object() && p.contains("id") && p["id"].is_string() && p.contains("type") && (p["type"] == "text" || p["type"] == "title")) plain.insert(p["id"].get<std::string>());
 
     out["properties"] = keyed(list_of(b, "properties"), list_of(l, "properties"), list_of(r, "properties"), [&](const json& x, const json& y, const json& z) {
       json p = fields(x, y, z, {"options"});
