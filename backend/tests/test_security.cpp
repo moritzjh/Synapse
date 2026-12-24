@@ -112,7 +112,7 @@ httplib::Headers cookies(const httplib::Result& r) {
 }
 
 void with_server(const std::string& password, const std::function<void(int port)>& f) {
-  const fs::path dir = fs::temp_directory_path() / "synapse-attacked";
+  const fs::path dir = fs::temp_directory_path() / ("synapse-attacked-" + std::to_string(std::random_device{}()));
   fs::remove_all(dir);
   ServerOptions o;
   o.port = 0;

@@ -240,7 +240,7 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
     },
     [card, queue, load, onChanged, leaving, ratings, round, exam, path],
   )
-  const tapRate = (r: Rating) => performance.now() - shownAt.current > DOUBLE_TAP && void rate(r)
+  const tapRate = (r: Rating) => (!touch || performance.now() - shownAt.current > DOUBLE_TAP) && void rate(r)
   useSwipe(cardRef, touch && allRevealed && !leaving, (right) => void rate(right ? 3 : 1))
 
   // Back in this window: cards may have been learned, changed or deleted in another one, or a new day has begun.
