@@ -10,6 +10,8 @@ interface ModelInfo {
   builtin: boolean
   installed: boolean
   active: boolean
+  /** No longer offered, only listed because it is here. */
+  superseded?: boolean
   size: number
 }
 interface Download {
@@ -71,7 +73,7 @@ export default function ModelSection() {
   const describe = (m: ModelInfo) =>
     m.builtin
       ? t('Schnell, gut für die meisten Notizen')
-      : t('Trennt Themen besser, etwas langsamer · {n} MB', { n: mb(m.size) })
+      : m.superseded ? `${mb(m.size)} MB` : t('Trennt Themen besser, etwas langsamer · {n} MB', { n: mb(m.size) })
 
   return (
     <section className="set-section">
@@ -84,7 +86,7 @@ export default function ModelSection() {
             <div key={m.id} className={`model-row ${m.active ? 'on' : ''}`}>
               <div className="model-text">
                 <div className="model-name">
-                  {m.builtin ? t('Standard') : t('Genauer')} <span className="muted small mono not-phone">{m.label}</span>
+                  {m.builtin ? t('Standard') : m.superseded ? t('Früheres Modell') : t('Genauer')} <span className="muted small mono not-phone">{m.label}</span>
                   {m.active && <span className="opt-tag">{t('aktiv')}</span>}
                 </div>
                 <div className="muted small">{describe(m)}</div>

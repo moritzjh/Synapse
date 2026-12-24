@@ -216,6 +216,7 @@ json ModelManager::describe(const std::string& active) const {
                       {"builtin", false},
                       {"installed", !dir_of(m.id).empty()},
                       {"active", active == m.id},
+                      {"superseded", m.superseded},
                       {"size", total_size(m)}});
   }
   std::lock_guard lock(mu_);

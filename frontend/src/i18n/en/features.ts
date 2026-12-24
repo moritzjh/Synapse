@@ -160,6 +160,7 @@ export default {
   'Ein lokales KI-Modell erkennt, welche Notizen zusammengehören („Ähnlich“ und die Verbindungen im Graphen). Es läuft auf deinem Rechner, nichts wird gesendet.': 'A local AI model finds notes that belong together ("Similar" and the connections in the graph). It runs on your computer, nothing is sent.',
   'Standard': 'Standard',
   'Genauer': 'More accurate',
+  'Früheres Modell': 'Earlier model',
   'aktiv': 'active',
   '{a} von {b} MB': '{a} of {b} MB',
   'Wird geladen …': 'Loading …',
