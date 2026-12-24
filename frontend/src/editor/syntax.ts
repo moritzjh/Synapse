@@ -1,5 +1,5 @@
 import { Extension } from '@tiptap/core'
-import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { api, type NoteSummary } from '../api'
@@ -79,6 +79,26 @@ function blockText(node: PMNode): BlockText {
   const block = { text, pos, links, masked: text.replace(WIKILINK, (m) => '\u0000'.repeat(m.length)) }
   read.set(node, block)
   return block
+}
+
+/**
+ * The brackets of a link or cloze are hidden until the cursor is in it. Whoever goes to where its text ends or begins
+ * means the place beside it, not the one inside the brackets, or the next letters would become part of the link.
+ */
+function beside(old: EditorState, state: EditorState): number | null {
+  const { $from, empty } = state.selection
+  if (!empty || !$from.parent.isTextblock || $from.parent.type.name === 'codeBlock') return null
+  const start = $from.before(), { text, pos } = blockText($from.parent)
+  const at = (i: number) => (i < pos.length ? start + pos[i] : $from.end())
+  for (const m of [...text.matchAll(WIKILINK), ...text.matchAll(CLOZE)]) {
+    const s = m.index, e = s + m[0].length, from = at(s), to = at(e), here = $from.pos
+    if (here <= from || here >= to) continue
+    if (old.selection.to >= from && old.selection.from <= to) return null // it was open already
+    const alias = m[0].startsWith('[[') ? m[0].lastIndexOf('|') : -1
+    if (here >= at(e - 2)) return to
+    return here <= at(alias > 0 ? s + alias + 1 : s + 2) ? from : null
+  }
+  return null
 }
 
 const linkedPage = (n: PMNode) => lower(String(n.attrs.title ?? ''))
@@ -323,6 +343,7 @@ export const SyntaxHighlight = Extension.create<SyntaxOptions>({
   addProseMirrorPlugins() {
     const options = this.options
     const key = new PluginKey<DecorationSet>('synapseSyntax')
+    let composing = false // a phone keyboard must not lose its word
     return [
       new Plugin<DecorationSet>({
         key,
@@ -330,6 +351,11 @@ export const SyntaxHighlight = Extension.create<SyntaxOptions>({
           init: (_, state) => decorate(state, options.getNotes(), options.getSelfTitle()),
           apply: (tr, old, _o, state) =>
             tr.docChanged || tr.selectionSet || tr.getMeta(key) ? decorate(state, options.getNotes(), options.getSelfTitle()) : old,
+        },
+        appendTransaction(trs, old, state) {
+          if (composing || !trs.some((tr) => tr.selectionSet) || trs.some((tr) => tr.docChanged)) return null
+          const to = beside(old, state)
+          return to === null ? null : state.tr.setSelection(TextSelection.create(state.doc, to))
         },
         view: () => ({
           destroy() {
@@ -350,6 +376,8 @@ export const SyntaxHighlight = Extension.create<SyntaxOptions>({
             return true
           },
           handleDOMEvents: {
+            compositionstart: () => void (composing = true),
+            compositionend: () => void (composing = false),
             mouseover(view, event) {
               const el = (event.target as HTMLElement).closest('.wikilink:not(.unresolved)') as HTMLElement | null
               if (el) showPreview(el, options.getNotes())
