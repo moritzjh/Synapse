@@ -323,7 +323,7 @@ export default function App() {
       )}
       <main className="main">
         {/* pages whose name is not on the screen; a phone has it in the bar */}
-        {!phone && (view.kind === 'note' || view.kind === 'review' || view.kind === 'graph' || view.kind === 'canvas') && <h1 className="visually-hidden">{heading}</h1>}
+        {!phone && (view.kind === 'note' || view.kind === 'review' || view.kind === 'confuse' || view.kind === 'graph' || view.kind === 'canvas') && <h1 className="visually-hidden">{heading}</h1>}
         {phone && !((view.kind === 'note' || view.kind === 'canvas') && !local) && (
           <header className="phone-bar">
             {view.kind === 'home' ? (

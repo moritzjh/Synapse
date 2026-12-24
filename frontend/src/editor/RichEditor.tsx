@@ -72,7 +72,7 @@ export default function RichEditor(props: Props) {
       OcclusionImage.configure({ allowBase64: false }),
       Highlight,
       TaskList,
-      TaskItem.configure({ nested: true }),
+      TaskItem.configure({ nested: true, a11y: { checkboxLabel: (node) => node.textContent || t('Aufgabe') } }),
       CodeBlock,
       CardTyping,
       CaretMargin,

@@ -15,3 +15,14 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault()
   ;(e.shiftKey ? all[all.length - 1] : all[0]).focus()
 })
+
+// Tabs: the arrow keys go through them, as their role promises.
+window.addEventListener('keydown', (e) => {
+  const tab = (e.target as HTMLElement).closest?.('[role=tab]')
+  if (!tab || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return
+  const all = [...(tab.parentElement?.querySelectorAll<HTMLElement>('[role=tab]') ?? [])]
+  const next = all[(all.indexOf(tab as HTMLElement) + (e.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length]
+  e.preventDefault()
+  next?.focus()
+  next?.click()
+})

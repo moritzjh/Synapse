@@ -100,7 +100,9 @@ export function menuRenderer<I extends MenuItem>(empty: string): NonNullable<Sug
       const rect = props.clientRect?.()
       if (rect) {
         const below = rect.bottom + 6
-        const tooLow = below + 300 > window.innerHeight
+        const room = window.innerHeight - below
+        const tooLow = room < 368 && rect.top > room
+        el.style.setProperty('--room', `${(tooLow ? rect.top : room) - 14}px`)
         el.style.left = `${Math.min(rect.left, window.innerWidth - 300)}px`
         el.style.top = tooLow ? '' : `${below}px`
         el.style.bottom = tooLow ? `${window.innerHeight - rect.top + 6}px` : ''

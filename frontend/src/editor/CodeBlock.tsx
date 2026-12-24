@@ -67,6 +67,7 @@ function CodeBlockView({ node, updateAttributes }: ReactNodeViewProps) {
           className="code-lang"
           value={language ?? ''}
           onChange={(e) => updateAttributes({ language: e.target.value || null })}
+          aria-label={t('Sprache')}
           title={t('Sprache')}
         >
           <option value="">{detected ? `Auto · ${LABEL[detected] ?? detected}` : 'Auto'}</option>
