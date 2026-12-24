@@ -1,9 +1,11 @@
 #include "tokenizer.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <fstream>
 #include <json.hpp>
 #include <limits>
+#include <queue>
 #include <stdexcept>
 
 #include "unicode_tables.hpp"
@@ -124,6 +126,8 @@ const json* find_type(const json& node, std::string_view type) {
 
 const std::string kMetaspace = "\xE2\x96\x81";  // U+2581 '▁'
 
+uint64_t pair_key(int64_t a, int64_t b) { return static_cast<uint64_t>(a) << 32 | static_cast<uint64_t>(b); }
+
 }  // namespace
 
 Tokenizer::Tokenizer(const std::string& path) {
@@ -153,6 +157,29 @@ Tokenizer::Tokenizer(const std::string& path) {
     }
     unk_id_ = model.value("unk_id", 0);
     unk_score_ = min_score - 10.0;  // same penalty as HF tokenizers
+  } else if (type == "BPE" && model.value("byte_fallback", false) && find_type(cfg["pre_tokenizer"], "Metaspace")) {
+    kind_ = Kind::Bpe;
+    const auto& vocab = model.at("vocab");
+    vocab_.reserve(vocab.size());
+    id_to_piece_.resize(vocab.size());
+    for (const auto& [piece, id] : vocab.items()) {
+      const auto i = id.get<size_t>();
+      vocab_[piece] = static_cast<int64_t>(i);
+      if (i < id_to_piece_.size()) id_to_piece_[i] = piece;
+    }
+    const auto& merges = model.at("merges");
+    merges_.reserve(merges.size());
+    uint32_t rank = 0;
+    for (const auto& m : merges) {
+      const auto &a = m.at(0).get_ref<const std::string&>(), &b = m.at(1).get_ref<const std::string&>();
+      merges_.try_emplace(pair_key(vocab_.at(a), vocab_.at(b)), Merge{rank++, static_cast<uint32_t>(vocab_.at(a + b))});
+    }
+    unk_id_ = vocab_.at(model.value("unk_token", "<unk>"));
+    for (const auto& a : cfg.value("added_tokens", json::array())) {
+      const std::string piece = a.value("content", "");
+      // not the special ones: a note must not be able to end its own text
+      if (!a.value("special", false) && !piece.empty() && !piece.starts_with(kMetaspace) && !piece.starts_with("<unused") && vocab_.count(piece)) added_.push_back(piece);
+    }
   } else {
     throw std::runtime_error("unsupported tokenizer model: " + type);
   }
@@ -215,7 +242,30 @@ std::vector<std::string> Tokenizer::pre_tokenize(std::string_view text) const {
     return words;
   }
 
-  // Unigram / Metaspace: every whitespace-separated word gets a '▁' prefix.
+  if (kind_ == Kind::Bpe) {
+    // Line breaks and tags are tokens of their own; between them every space begins a new piece.
+    for (size_t i = 0; i < text.size();) {
+      const std::string_view rest = text.substr(i);
+      size_t len = 0;
+      for (const auto& a : added_)
+        if (a.size() > len && rest.starts_with(a)) len = a.size();
+      if (len) {
+        flush();
+        words.emplace_back(rest.substr(0, len));
+        i += len;
+        continue;
+      }
+      const size_t space = rest[0] == ' ' ? 1 : rest.starts_with(kMetaspace) ? kMetaspace.size() : 0;
+      if (space) flush();
+      if (cur.empty()) cur = kMetaspace;
+      if (!space) cur += rest[0];
+      i += std::max<size_t>(space, 1);
+    }
+    flush();
+    return words;
+  }
+
+  // Metaspace: every whitespace-separated word gets a '▁' prefix.
   for (char32_t cp : utf8_decode(text)) {
     if (cp == 0 || is_control(cp)) continue;
     if (is_whitespace(cp)) { flush(); continue; }
@@ -296,10 +346,69 @@ void Tokenizer::unigram(const std::string& word, std::vector<int64_t>& ids) cons
   }
 }
 
+// Joins the neighbours whose merge was learnt first until none is left.
+void Tokenizer::bpe(const std::string& word, std::vector<int64_t>& ids) const {
+  struct Piece {
+    int64_t id;
+    int prev, next;  // -1: none; `id` < 0: joined with the one before
+  };
+  if (!word.starts_with(kMetaspace)) {  // one of added_
+    ids.push_back(vocab_.at(word));
+    return;
+  }
+  std::vector<Piece> pieces;
+  const auto add = [&](int64_t id) {
+    const int i = static_cast<int>(pieces.size());
+    if (i) pieces.back().next = i;
+    pieces.push_back({id, i - 1, -1});
+  };
+  for (size_t i = 0; i < word.size();) {
+    const size_t len = std::min(utf8_char_len(word[i]), word.size() - i);
+    if (auto it = vocab_.find(word.substr(i, len)); it != vocab_.end()) add(it->second);
+    else
+      for (size_t k = i; k < i + len; ++k) {
+        char name[8];
+        std::snprintf(name, sizeof name, "<0x%02X>", static_cast<unsigned>(static_cast<unsigned char>(word[k])));
+        const auto byte = vocab_.find(name);
+        add(byte == vocab_.end() ? unk_id_ : byte->second);
+      }
+    i += len;
+  }
+
+  struct Join {
+    uint32_t rank, id;
+    int at;
+    int64_t left, right;  // what was there when it was queued
+    bool operator>(const Join& o) const { return rank != o.rank ? rank > o.rank : at > o.at; }
+  };
+  std::priority_queue<Join, std::vector<Join>, std::greater<>> queue;
+  const auto consider = [&](int at) {
+    if (at < 0 || pieces[at].next < 0) return;
+    const int64_t a = pieces[at].id, b = pieces[pieces[at].next].id;
+    if (auto it = merges_.find(pair_key(a, b)); it != merges_.end()) queue.push({it->second.rank, it->second.id, at, a, b});
+  };
+  for (int i = 0; i < static_cast<int>(pieces.size()); ++i) consider(i);
+  while (!queue.empty()) {
+    const Join j = queue.top();
+    queue.pop();
+    Piece& p = pieces[j.at];
+    if (p.id != j.left || p.next < 0 || pieces[p.next].id != j.right) continue;
+    p.id = j.id;
+    pieces[p.next].id = -1;
+    p.next = pieces[p.next].next;
+    if (p.next >= 0) pieces[p.next].prev = j.at;
+    consider(p.prev);
+    consider(j.at);
+  }
+  for (const auto& p : pieces)
+    if (p.id >= 0) ids.push_back(p.id);
+}
+
 std::vector<int64_t> Tokenizer::encode_words(std::string_view text) const {
   std::vector<int64_t> ids;
   for (const auto& w : pre_tokenize(text)) {
     if (kind_ == Kind::WordPiece) wordpiece(w, ids);
+    else if (kind_ == Kind::Bpe) bpe(w, ids);
     else unigram(w, ids);
   }
   return ids;

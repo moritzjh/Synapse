@@ -57,6 +57,7 @@ constexpr size_t kBackgroundSize = std::size(kBackground);
 // The vault's own mean counts at most this much: a vault about a single subject should still
 // see its notes as related.
 constexpr float kMaxVaultShare = 0.6f;
+constexpr float kCrowdShare = 0.5f;  // more finds more in a mixed vault, but too little in one about a single subject
 
 float dot(const std::vector<float>& a, const std::vector<float>& b) {
   float s = 0;
@@ -156,7 +157,10 @@ void SemanticIndex::build_index(const std::shared_ptr<Embedder>& e) {
         for (size_t i = 0; i < dim; ++i) background[i] += texts.back()[i] / kBackgroundSize;
       }
       if (e->remove_language()) space_of.language = main_direction(std::move(texts), background);
-      if (auto known = note_model(e->name(), dim)) space_of.damp = std::move(known->damp);
+      if (auto known = note_model(e->name(), dim)) {
+        space_of.in = std::move(known->in), space_of.out = std::move(known->out);
+        space_of.crowd_share = kCrowdShare;
+      }
     }
     auto stored = store_.load_embeddings(e->name());
     capacity = std::max(kInitialCapacity, stored.size() * 2);
@@ -184,8 +188,7 @@ void SemanticIndex::build_index(const std::shared_ptr<Embedder>& e) {
 
 float SemanticIndex::note_threshold(const Embedder& e) {
   if (e.centred_threshold() <= 0) return e.link_threshold();
-  const auto known = note_model(e.name(), e.dim());
-  return known ? known->threshold : e.centred_threshold();
+  return note_model_threshold(e.name(), e.dim()).value_or(e.centred_threshold());
 }
 
 void SemanticIndex::unlike_changed(bool relink) {

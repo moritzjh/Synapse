@@ -1,5 +1,5 @@
-# Notes for scripts/model-eval/tune.py: "## topic" starts a group of notes that belong together, "@ title" a note.
-# Groups marked with * are only used to check the result, never to choose a setting.
+# Notes for scripts/model-eval/pairs.py: "## topic" starts a group of notes that belong together, "@ title" a note.
+# Used for tuning together with the first half of vault.txt; the * is from an earlier split.
 ## genetik
 @ Mitose
 Die Zellteilung in Phasen: Prophase, Metaphase, Anaphase, Telophase. >> Chromosomen werden getrennt

@@ -34,6 +34,7 @@ class ModelManager {
     std::string revision;
     std::vector<File> files;
     nlohmann::json config;  // synapse.json
+    bool superseded = false;  // only shown to those who have it
   };
 
   // `builtin_dir` may be empty (no model shipped, e.g. a server without SYNAPSE_MODEL).

@@ -1,4 +1,4 @@
-# A made-up vault for scripts/model-eval/similar_pairs.py. "## group | area" starts notes that belong together, "@ title" a note.
+# A made-up vault for scripts/model-eval/pairs.py. "## group | area" starts notes that belong together, "@ title" a note.
 # Groups of the same area are close to each other, so confusing them is a smaller mistake than confusing areas.
 # Areas marked with * were written before anything was tried and only check a result; never choose a setting with them.
 # No subject is in subjects.txt, topics.txt or holdout.txt.

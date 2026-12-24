@@ -1,0 +1,164 @@
+# language|subject|titles of Wikipedia articles, for adapter.py together with subjects.txt. No subject is in the test notes (vault.txt, topics.txt, holdout.txt).
+de|mengenlehre|Menge (Mathematik);Teilmenge;Potenzmenge;Kardinalzahl (Mathematik);Abzählbarkeit;Relation (Mathematik);Funktion (Mathematik);Bijektive Funktion;Axiom;Beweis (Mathematik);Vollständige Induktion;Russellsche Antinomie
+de|numerik|Newtonverfahren;Interpolation (Mathematik);Trapezregel;Bisektion;Gleitkommazahl;Rundung;Lagrange-Polynom;Spline;Kondition (Mathematik);Methode der kleinsten Quadrate
+de|topologie|Topologischer Raum;Metrischer Raum;Kompakter Raum;Möbiusband;Homöomorphismus;Stetige Funktion;Offene Menge;Mannigfaltigkeit;Kleinsche Flasche
+de|algebra|Gruppe (Mathematik);Ring (Algebra);Körper (Algebra);Polynom;Homomorphismus;Quadratische Gleichung;Logarithmus;Potenz (Mathematik);Symmetrische Gruppe;Galoistheorie
+de|mechanik|Kraft;Impuls;Reibung;Hebel (Physik);Drehmoment;Trägheit;Beschleunigung;Geschwindigkeit;Masse (Physik);Gewichtskraft;Freier Fall;Trägheitsmoment
+de|relativität|Spezielle Relativitätstheorie;Allgemeine Relativitätstheorie;Zeitdilatation;Lorentzkontraktion;Raumzeit;Lichtgeschwindigkeit;Gravitationswelle;Zwillingsparadoxon;Äquivalenz von Masse und Energie;Michelson-Morley-Experiment
+de|teilchen|Elektron;Proton;Neutron;Quark (Physik);Neutrino;Higgs-Boson;Photon;Myon;Standardmodell;Teilchenbeschleuniger;Antimaterie;Large Hadron Collider
+de|magnetismus|Magnetismus;Magnetfeld;Elektromagnet;Elektromagnetische Induktion;Lorentzkraft;Ferromagnetismus;Transformator;Erdmagnetfeld;Supraleiter;Spule (Elektrotechnik);Hall-Effekt
+de|metalle|Eisen;Kupfer;Gold;Silber;Aluminium;Zink;Blei;Titan (Element);Nickel;Zinn;Quecksilber;Platin
+de|gase und elemente|Wasserstoff;Helium;Stickstoff;Sauerstoff;Chlor;Kohlenstoff;Schwefel;Phosphor;Natrium;Neon;Silicium;Iod
+de|analytische chemie|Chromatographie;Massenspektrometrie;Titration;Photometrie;Infrarotspektroskopie;Kernspinresonanzspektroskopie;Destillation;Filtration (Trennverfahren);Extraktion (Verfahrenstechnik);Elektrophorese
+de|unternehmen recht|Gesellschaft mit beschränkter Haftung;Aktiengesellschaft;Kommanditgesellschaft;Offene Handelsgesellschaft;Einzelunternehmen;Handelsregister;Insolvenz;Genossenschaft;Prokura;Geschäftsführer (Deutschland);Aufsichtsrat
+de|markt|Angebot und Nachfrage;Monopol;Oligopol;Elastizität (Wirtschaft);Grenznutzen;Marktgleichgewicht;Wettbewerb (Wirtschaft);Konsumentenrente;Marktversagen;Externer Effekt;Kartell;Opportunitätskosten
+de|kostenrechnung|Fixkosten;Variable Kosten;Deckungsbeitrag;Break-even-Point;Kostenstelle;Vollkostenrechnung;Teilkostenrechnung;Controlling;Kalkulation;Gemeinkosten;Kostenträgerrechnung
+de|strategie management|SWOT-Analyse;BCG-Matrix;Porters Fünf-Kräfte-Modell;Balanced Scorecard;Outsourcing;Lean Management;Qualitätsmanagement;Benchmarking;Change-Management;Franchising;Fusion (Wirtschaft);Kaizen
+de|zivilprozess|Zivilprozess (Deutschland);Klage;Mahnverfahren;Zwangsvollstreckung;Gerichtsvollzieher;Berufung (Recht);Revision (Recht);Beweislast;Prozesskostenhilfe;Vergleich (Recht);Amtsgericht;Landgericht
+de|sachenrecht|Eigentum;Besitz (Recht);Hypothek;Grundschuld;Grundbuch;Pfandrecht;Gutgläubiger Erwerb;Eigentumsvorbehalt;Nießbrauch;Dienstbarkeit;Abstraktionsprinzip
+de|familienrecht|Ehe;Scheidung;Unterhalt (Deutschland);Sorgerecht;Adoption;Vormundschaft;Zugewinngemeinschaft;Eingetragene Partnerschaft;Betreuung (Recht);Verlobung;Vaterschaft
+de|geistiges eigentum|Urheberrecht;Patent;Marke (Recht);Creative Commons;Gebrauchsmuster;Plagiat;Gemeinfreiheit;Lizenz;Privatkopie;Freie Software;Copyleft
+de|wahlen|Wahlrecht;Mehrheitswahl;Verhältniswahl;Fünf-Prozent-Hürde in Deutschland;Überhangmandat;Direktmandat;Koalition (Politik);Wahlkampf;Bundestagswahl;Briefwahl;Opposition (Politik);Volksentscheid
+de|parteien|Christlich Demokratische Union Deutschlands;Sozialdemokratische Partei Deutschlands;Freie Demokratische Partei;Bündnis 90/Die Grünen;Die Linke;Christlich-Soziale Union in Bayern;Alternative für Deutschland;Zentrumspartei;Piratenpartei Deutschland
+de|herz-kreislauf krankheiten|Herzinfarkt;Schlaganfall;Arterielle Hypertonie;Arteriosklerose;Herzinsuffizienz;Thrombose;Vorhofflimmern;Herzkatheteruntersuchung;Elektrokardiogramm;Koronare Herzkrankheit;Aneurysma;Bypass (Medizin)
+de|krebs|Krebs (Medizin);Metastase;Chemotherapie;Strahlentherapie;Brustkrebs;Lungenkrebs;Leukämie;Tumor;Onkogen;Malignes Melanom;Darmkrebs;Biopsie
+de|skelett und muskeln|Knochen;Muskulatur;Gelenk;Wirbelsäule;Sehne (Anatomie);Schädel;Skelett;Knorpel;Oberschenkelknochen;Bandscheibe;Knie;Arthrose
+de|immunologie|Immunsystem;Antikörper;Impfung;Allergie;T-Lymphozyt;Autoimmunerkrankung;Entzündung;Antigen;Makrophage;Asthma bronchiale;Transplantation;HIV
+de|erste hilfe|Erste Hilfe;Herz-Lungen-Wiederbelebung;Stabile Seitenlage;Schock (Medizin);Verbrennung (Medizin);Defibrillator;Notruf;Druckverband;Vergiftung;Rettungsdienst;Hitzschlag;Knochenbruch
+de|zähne|Zahn;Karies;Zahnersatz;Zahnbürste;Parodontitis;Zahnspange;Weisheitszahn;Zahnkrone;Zahnpasta;Dentin;Zahnimplantat
+de|säugetiere|Wolf;Braunbär;Löwe;Elefanten;Rothirsch;Wildschwein;Rotfuchs;Tiger;Giraffen;Eisbär;Delfine;Fledertiere
+de|haustiere|Hauskatze;Hauskaninchen;Hausmeerschweinchen;Goldhamster;Goldfisch;Aquarium;Wellensittich;Farbmaus;Tierarzt;Kastration;Tierheim;Terrarium
+de|landtiere hof|Hausrind;Hausschwein;Haushuhn;Hausschaf;Hausziege;Hauspferd;Hausesel;Milch;Wolle;Massentierhaltung;Hausgans;Stall
+de|reptilien und amphibien|Krokodile;Schlangen;Schildkröten;Eidechsen;Frösche;Molche;Chamäleons;Salamander;Erdkröte;Komodowaran;Ringelnatter;Kreuzotter
+de|fische und meer|Haie;Lachs;Thunfisch;Hering;Korallenriff;Quallen;Oktopusse;Hummer;Seepferdchen;Wale;Aale;Plankton
+de|dinosaurier|Dinosaurier;Tyrannosaurus;Triceratops;Stegosaurus;Velociraptor;Brachiosaurus;Archaeopteryx;Kreide (Geologie);Jura (Geologie);Kreide-Paläogen-Grenze;Flugsaurier;Ichthyosaurier
+de|landwirtschaft|Landwirtschaft;Weizen;Mais;Kartoffel;Fruchtfolge;Düngemittel;Ökologische Landwirtschaft;Traktor;Mähdrescher;Pflug;Pflanzenschutzmittel;Bewässerung
+de|pilze|Pilze;Fliegenpilz;Steinpilz;Echter Pfifferling;Zuchtchampignon;Grüner Knollenblätterpilz;Hefen;Schimmelpilz;Mykorrhiza;Myzel;Trüffel
+de|obst|Apfel;Birnen;Banane;Erdbeeren;Weinrebe;Orange (Frucht);Zitrone;Kirsche;Pflaume;Mango;Ananas;Himbeere
+de|gemüse|Tomate;Gurke;Karotte;Zwiebel;Paprika;Brokkoli;Spinat;Kürbisse;Zucchini;Knoblauch;Aubergine;Gartensalat
+de|gewürze|Pfeffer;Zimt;Speisesalz;Safran;Vanille (Gewürz);Muskatnussbaum;Kreuzkümmel;Gewürznelke;Ingwer;Kurkuma;Basilikum;Oregano
+de|käse und milch|Käse;Butter;Joghurt;Emmentaler;Camembert;Mozzarella;Quark;Sahne;Parmesan;Lab;Gouda;Feta
+de|wein und bier|Wein;Bier;Riesling;Weinlese;Brauerei;Hopfen;Reinheitsgebot;Pils;Schaumwein;Rotwein;Weißwein;Fermentation
+de|fleischgerichte|Schnitzel;Gulasch;Sauerbraten;Bratwurst;Döner Kebab;Hamburger;Frikadelle;Steak;Roulade;Leberkäse;Currywurst;Kassler
+de|küchengeräte|Backofen;Mikrowellenherd;Kühlschrank;Geschirrspülmaschine;Kochtopf;Bratpfanne;Messer;Wasserkocher;Toaster;Küchenmaschine;Induktionskochfeld;Dampfkochtopf
+de|möbel|Tisch;Stuhl;Bett;Schrank;Sofa;Regal;Schreibtisch;Kommode;Matratze;Lampe;Ikea;Sessel
+de|kleidung|Hose;Hemd;Kleid;Schuh;Jacke;Jeans;Krawatte;Hut;Anzug;T-Shirt;Socke;Mantel (Kleidung)
+de|waschen und putzen|Waschmaschine;Waschmittel;Seife;Staubsauger;Bügeleisen;Wäschetrockner;Tensid;Besen;Fleckentfernung;Geschirrspülmittel;Scheuermittel;Entkalkung
+de|werkzeug|Hammer;Säge;Schraubendreher;Bohrmaschine;Zange;Schraube;Nagel;Feile;Hobel;Schraubenschlüssel;Akkuschrauber;Dübel
+de|holz|Holz;Eichen;Rotbuche;Tischler;Furnier;Spanplatte;Sperrholz;Holzleim;Drechseln;Schnitzen;Holzschutz;Zimmerer
+de|heizung sanitär|Heizung;Wärmepumpe;Heizkessel;Thermostat;Fußbodenheizung;Heizkörper;Warmwasserbereitung;Toilette;Wasserhahn;Dusche;Wärmedämmung;Klempner
+de|strom im haus|Steckdose;Lichtschalter;Sicherung (Elektrotechnik);Fehlerstrom-Schutzschalter;Leuchtdiode;Glühlampe;Stromzähler;Photovoltaikanlage;Kabel;Leuchtstofflampe;Akkumulator;Drehstrom
+de|tennis und rückschlag|Tennis;Tischtennis;Badminton;Squash;Wimbledon Championships;Volleyball;Beachvolleyball;Roger Federer;Steffi Graf;Boris Becker;Grand Slam (Tennis);Padel
+de|leichtathletik|Leichtathletik;Marathonlauf;Weitsprung;Hochsprung;Kugelstoßen;Speerwurf;100-Meter-Lauf;Stabhochsprung;Zehnkampf;Usain Bolt;Hürdenlauf;Staffellauf
+de|wassersport|Schwimmen;Tauchen;Segeln;Rudern;Surfen;Wasserball;Kanusport;Kitesurfen;Brustschwimmen;Kraulschwimmen;Turmspringen;Windsurfen
+de|kampfsport|Judo;Karate;Boxen;Ringen;Taekwondo;Aikidō;Kickboxen;Fechten;Kung Fu;Sumō;Mixed Martial Arts;Muay Thai
+de|yoga und entspannung|Yoga;Meditation;Progressive Muskelentspannung;Autogenes Training;Pilates;Sauna;Massage;Achtsamkeit;Tai Chi;Qigong;Stress;Akupunktur
+de|klettern wandern|Klettern;Bouldern;Bergsteigen;Wandern;Jakobsweg;Klettersteig;Zelt;Rucksack;Seil;Deutscher Alpenverein;Schutzhütte;Karabiner (Haken)
+de|schach|Schach;Schachspiel;Sizilianische Verteidigung;Spanische Partie;Schachmatt;Rochade;Magnus Carlsen;Garri Kimowitsch Kasparow;Elo-Zahl;Damengambit;Endspiel (Schach);Bauer (Schach)
+de|kartenspiele|Skat;Poker;Doppelkopf;Schafkopf;Uno (Kartenspiel);Mau-Mau (Kartenspiel);Rommé;Bridge;Black Jack;Spielkarte;Canasta;Patience
+de|videospiele|Computerspiel;Tetris;Super Mario;Minecraft;Pac-Man;The Legend of Zelda;World of Warcraft;Counter-Strike;PlayStation;Nintendo Switch;Die Sims;E-Sport
+de|zauberwürfel und rätsel|Zauberwürfel;Sudoku;Kreuzworträtsel;Puzzle;Tangram;Logikrätsel;Rätsel;Labyrinth;Escape Game;Magisches Quadrat;Türme von Hanoi
+de|jazz und tanz|Jazz;Blues;Swing (Musikrichtung);Louis Armstrong;Miles Davis;Bebop;Improvisation (Musik);Duke Ellington;Ella Fitzgerald;Charlie Parker;Big Band
+de|tänze|Walzer;Tango;Salsa (Tanz);Ballett;Hip-Hop-Tanz;Rumba;Cha-Cha-Cha;Foxtrott;Breakdance;Paso Doble;Jive;Flamenco
+de|oper|Oper;Die Zauberflöte;Carmen;La traviata;Der Ring des Nibelungen;Arie;Libretto;Giuseppe Verdi;Giacomo Puccini;Operette;Musical;Sopran
+de|gesang und chor|Gesang;Chor;Stimmlage;Tenor;Kanon (Musik);Volkslied;Kunstlied;Alt (Stimmlage);A cappella;Gregorianischer Gesang;Bariton
+de|plastik bildhauerei|Bildhauerei;Auguste Rodin;David (Michelangelo);Statue;Relief;Bronzeguss;Marmor;Venus von Milo;Büste;Ernst Barlach;Installation (Kunst);Keramik
+de|renaissance künstler|Leonardo da Vinci;Michelangelo;Raffael;Sandro Botticelli;Albrecht Dürer;Mona Lisa;Das Abendmahl (Leonardo da Vinci);Sixtinische Kapelle;Donatello;Tizian;Die Geburt der Venus (Botticelli);Zentralperspektive
+de|moderne kunst|Pablo Picasso;Kubismus;Surrealismus;Salvador Dalí;Dadaismus;Pop Art;Andy Warhol;Abstrakte Kunst;Wassily Kandinsky;Paul Klee;Frida Kahlo;Bauhaus
+de|zeichnen und farbe|Bleistift;Aquarell;Ölmalerei;Zeichnung (Kunst);Farbkreis;Komplementärfarbe;Pinsel;Leinwand;Radierung;Holzschnitt;Acrylfarbe;Goldener Schnitt
+de|typografie|Schriftart;Typografie;Serife;Buchdruck;Johannes Gutenberg;Helvetica (Schriftart);Kerning;Futura (Schriftart);Kalligrafie;Grafikdesign;Fraktur (Schrift);Offsetdruck
+de|moderne philosophen|Friedrich Nietzsche;Arthur Schopenhauer;Martin Heidegger;Jean-Paul Sartre;Ludwig Wittgenstein;Georg Wilhelm Friedrich Hegel;Existentialismus;Søren Kierkegaard;Hannah Arendt;Theodor W. Adorno;Karl Marx;Simone de Beauvoir
+de|märchen|Rotkäppchen;Hänsel und Gretel;Schneewittchen;Aschenputtel;Dornröschen;Rapunzel;Brüder Grimm;Hans Christian Andersen;Der Froschkönig oder der eiserne Heinrich;Rumpelstilzchen;Frau Holle;Die Bremer Stadtmusikanten
+de|lyrik form|Sonett;Reim;Jambus;Trochäus;Ballade;Haiku;Vers;Strophe;Hexameter;Ode;Elegie;Limerick
+de|thomas mann und familie|Thomas Mann;Buddenbrooks;Der Zauberberg;Heinrich Mann;Der Untertan;Doktor Faustus;Tod in Venedig;Klaus Mann;Mephisto (Roman);Tonio Kröger;Erika Mann
+de|fontane und realismus|Theodor Fontane;Effi Briest;Der Schimmelreiter;Theodor Storm;Gottfried Keller;Kleider machen Leute;Irrungen, Wirrungen;Der Stechlin;Adalbert Stifter;Wilhelm Raabe
+de|nachkriegsliteratur|Heinrich Böll;Günter Grass;Die Blechtrommel;Max Frisch;Homo faber (Roman);Friedrich Dürrenmatt;Der Besuch der alten Dame;Die Physiker;Wolfgang Borchert;Draußen vor der Tür;Gruppe 47;Paul Celan
+de|fantasy|Der Herr der Ringe;Harry Potter;Game of Thrones;J. R. R. Tolkien;Der Hobbit;Joanne K. Rowling;Die unendliche Geschichte;Michael Ende;Die Chroniken von Narnia;Drache (Mythologie);Einhorn;Zwerg
+de|science fiction|Star Wars;Star Trek;Science-Fiction;Isaac Asimov;Der Wüstenplanet;Matrix (Film);Blade Runner;Zeitreise;Außerirdisches Leben;Jules Verne;Per Anhalter durch die Galaxis;Cyberpunk
+de|krimi|Sherlock Holmes;Agatha Christie;Tatort (Fernsehreihe);Kriminalroman;Hercule Poirot;Miss Marple;Arthur Conan Doyle;Kommissar Maigret;Edgar Wallace;Detektiv;Georges Simenon
+de|theater|Theater;Tragödie;Komödie;Regisseur;Bühnenbild;Drama;Monolog;Dramaturgie;Schauspieler;Souffleur;Maske (Theater);Improvisationstheater
+de|kindheit geschichte nationalsozialismus|Zeit des Nationalsozialismus;Holocaust;Anne Frank;Hitlerjugend;Novemberpogrome 1938;Nürnberger Gesetze;Weiße Rose;Attentat vom 20. Juli 1944;KZ Auschwitz-Birkenau;Joseph Goebbels;Gestapo;Schutzstaffel
+de|industrialisierung|Industrielle Revolution;Dampfmaschine;James Watt;Spinning Jenny;Soziale Frage;Arbeiterbewegung;Fabrik;Friedrich Engels;Weberaufstand;Pauperismus;Alfred Krupp;Eisenverhüttung
+de|absolutismus und preußen|Ludwig XIV.;Schloss Versailles;Friedrich II. (Preußen);Absolutismus;Merkantilismus;Maria Theresia;Friedrich Wilhelm I. (Preußen);Siebenjähriger Krieg;Schloss Sanssouci;Aufgeklärter Absolutismus;Jean-Baptiste Colbert
+de|dreißigjähriger krieg|Dreißigjähriger Krieg;Westfälischer Friede;Albrecht von Wallenstein;Gustav II. Adolf;Prager Fenstersturz (1618);Schlacht bei Lützen;Tilly;Katholische Liga (1609);Protestantische Union;Magdeburger Hochzeit
+de|entdecker|Christoph Kolumbus;Vasco da Gama;Ferdinand Magellan;James Cook;Marco Polo;Hernán Cortés;Entdeckung Amerikas;Alexander von Humboldt;Amerigo Vespucci;Roald Amundsen;Francisco Pizarro;Karavelle
+de|wikinger und kelten|Wikinger;Kelten;Germanen;Odin;Thor;Leif Eriksson;Runen;Haithabu;Langschiff;Asterix;Druide;Völkerwanderung
+de|azteken und inka|Azteken;Inka;Maya;Machu Picchu;Tenochtitlan;Moctezuma II.;Quipu;Chichén Itzá;Atahualpa;Popol Vuh;Kakao
+de|china|China;Volksrepublik China;Chinesische Mauer;Mao Zedong;Konfuzius;Peking;Kulturrevolution;Kaiserreich China;Verbotene Stadt;Shanghai;Terrakottaarmee;Seidenstraße
+de|russland sowjetunion|Oktoberrevolution;Lenin;Josef Stalin;Zar;Sowjetunion;Leo Trotzki;Michail Sergejewitsch Gorbatschow;Moskau;Peter der Große;Gulag;Perestroika;Katharina II.
+de|naher osten|Israel;Palästina (Region);Jerusalem;Nahostkonflikt;Sechstagekrieg;Iran;Irak;Syrien;Saudi-Arabien;Libanon;Gazastreifen;Zionismus
+de|afrika|Afrika;Sahara;Nigeria;Kenia;Südafrika;Nelson Mandela;Apartheid;Äthiopien;Kilimandscharo;Tansania;Ghana;Marokko
+de|südamerika|Brasilien;Argentinien;Chile;Peru;Kolumbien;Amazonas;Anden;Buenos Aires;Rio de Janeiro;Galapagosinseln;Tropischer Regenwald;Bolivien
+de|frankreich orte|Paris;Eiffelturm;Louvre;Marseille;Lyon;Provence;Bretagne;Normandie;Bordeaux;Côte d’Azur;Straßburg;Elsass
+de|spanien orte|Spanien;Madrid;Barcelona;Andalusien;Mallorca;Sagrada Família;Alhambra;Sevilla;Katalonien;Baskenland;Teneriffa;Valencia
+de|großbritannien|London;Schottland;Edinburgh;Wales;Big Ben;Tower of London;Elisabeth II.;Palace of Westminster;Oxford;Manchester;Stonehenge;Brexit
+de|österreich schweiz|Österreich;Wien;Salzburg;Tirol;Schweiz;Zürich;Bern;Genf;Graz;Innsbruck;Matterhorn;Schweizerdeutsch
+de|deutsche städte|Berlin;Hamburg;München;Köln;Frankfurt am Main;Stuttgart;Leipzig;Dresden;Bremen;Hannover;Nürnberg;Düsseldorf
+de|griechenland urlaub|Griechenland;Kreta;Santorin;Rhodos;Korfu;Thessaloniki;Tsatsiki;Meteora (Klöster);Ägäisches Meer;Peloponnes;Gyros (Gericht);Mykonos
+de|bodenkunde stadt|Stadtplanung;Suburbanisierung;Gentrifizierung;Megastadt;Verstädterung;Innenstadt;Großwohnsiedlung;Slum;Stadtviertel;Öffentlicher Personennahverkehr;Global City
+de|bevölkerung|Demografie;Geburtenrate;Demografischer Wandel;Migration (Soziologie);Lebenserwartung;Bevölkerungspyramide;Demografischer Übergang;Bevölkerungsdichte;Überbevölkerung;Flüchtling
+de|karten|Landkarte;Kartografie;Maßstab (Verhältnis);Kompass;Global Positioning System;Höhenlinie;Geographische Länge;Geographische Breite;Mercator-Projektion;Himmelsrichtung;Globus;Geoinformationssystem
+de|klimazonen|Klimazone;Wüste;Savanne;Tundra;Taiga;Monsun;Tropen;Passat (Windsystem);Mittelmeerklima;Steppe;Permafrostboden;El Niño
+de|umweltschutz|Erderwärmung;Treibhauseffekt;Kohlenstoffdioxid;Recycling;Mülltrennung;Plastikmüll in den Ozeanen;Umweltschutz;Nachhaltigkeit;Ökologischer Fußabdruck;Ozonloch;Übereinkommen von Paris;Greenpeace
+de|algorithmen|Bubblesort;Quicksort;Mergesort;Binäre Suche;Hashtabelle;Rekursion;Landau-Symbole;Heapsort;Dynamische Programmierung;Backtracking;Greedy-Algorithmus;Laufzeit (Informatik)
+de|datenstrukturen|Array (Datentyp);Liste (Datenstruktur);Stapelspeicher;Warteschlange (Datenstruktur);Binärbaum;Heap (Datenstruktur);Binärer Suchbaum;AVL-Baum;Verkettete Liste;Datenstruktur;Trie
+de|theoretische informatik|Turingmaschine;Endlicher Automat;Formale Sprache;P-NP-Problem;Halteproblem;Chomsky-Hierarchie;Berechenbarkeit;Kellerautomat;Alan Turing;NP-Vollständigkeit;Kontextfreie Grammatik;Lambda-Kalkül
+de|digitaltechnik|Logikgatter;Flipflop;Binärsystem;Boolesche Algebra;Volladdierer;Hexadezimalsystem;Halbaddierer;Multiplexer;Karnaugh-Veitch-Diagramm;Zweierkomplement;Transistor;Mikrocontroller
+de|it-sicherheit|Phishing;Schadprogramm;Computervirus;Firewall;Trojanisches Pferd (Computerprogramm);Ransomware;SQL-Injection;Passwort;Zwei-Faktor-Authentisierung;Hacker;Denial of Service;Antivirenprogramm
+de|datenschutz|Datenschutz;Datenschutz-Grundverordnung;Personenbezogene Daten;Cookie;Vorratsdatenspeicherung;Edward Snowden;Informationelle Selbstbestimmung;Überwachung;Bundesdatenschutzgesetz;Tracking;Anonymisierung und Pseudonymisierung
+de|soziale medien|Facebook;Instagram;Twitter;WhatsApp;TikTok;YouTube;Influencer;Hashtag;Soziale Medien;Telegram (Instant-Messaging-Dienst);LinkedIn;Snapchat
+de|smartphone|Smartphone;IPhone;Android (Betriebssystem);Mobile App;SIM-Karte;Touchscreen;Bluetooth;Mobilfunk;Tabletcomputer;IOS (Betriebssystem);5G;Google Pixel
+de|wahrnehmung denken|Wahrnehmung;Aufmerksamkeit;Optische Täuschung;Gestaltpsychologie;Intelligenz;Intelligenzquotient;Kognitive Dissonanz;Emotion;Motivation;Bestätigungsfehler;Kreativität;Priming (Psychologie)
+de|psychoanalyse|Sigmund Freud;Psychoanalyse;Traumdeutung;Ich-Stärke;Über-Ich;Ödipuskonflikt;Carl Gustav Jung;Abwehrmechanismus;Alfred Adler;Das Unbewusste;Übertragung (Psychoanalyse);Archetyp (Psychologie)
+de|sozialpsychologie|Milgram-Experiment;Stanford-Prison-Experiment;Konformität;Zuschauereffekt;Vorurteil;Stereotyp;Gruppe (Soziologie);Gruppendenken;Rolle (Soziologie);Halo-Effekt;Soziale Identität;Attribution (Psychologie)
+de|forschungsmethoden|Experiment;Interview;Fragebogen;Qualitative Sozialforschung;Validität;Reliabilität;Hypothese;Beobachtung;Doppelblindstudie;Objektivität;Metaanalyse;Repräsentativität
+de|judentum hinduismus|Judentum;Sabbat;Tora;Synagoge;Pessach;Bar Mitzwa;Hinduismus;Kaste;Shiva;Ganesha;Koscher;Rabbiner
+de|feiertage|Weihnachten;Ostern;Silvester;Halloween;Karneval, Fastnacht und Fasching;Pfingsten;Nikolaustag;Adventskranz;Weihnachtsbaum;Osterei;Valentinstag;Erntedankfest
+de|kirche bau und amt|Kölner Dom;Papst;Bischof;Kloster;Franz von Assisi;Taufe;Zölibat;Orgel;Beichte;Vatikanstadt;Pfarrer;Kirchensteuer
+de|grammatik deutsch|Dativ;Genitiv;Akkusativ;Konjunktiv;Nebensatz;Passiv;Adverb;Präposition;Verb;Substantiv;Pronomen;Plusquamperfekt
+de|rechtschreibung|Komma;Groß- und Kleinschreibung;Reform der deutschen Rechtschreibung von 1996;Bindestrich;Apostroph;Duden;Punkt (Satzzeichen);Semikolon;ß;Getrennt- und Zusammenschreibung;Anführungszeichen;Umlaut
+de|zeitungen|Der Spiegel;Die Zeit;Frankfurter Allgemeine Zeitung;Bild (Zeitung);Süddeutsche Zeitung;Journalismus;Pressefreiheit;Presseagentur;Leitartikel;Reportage;Kommentar (Journalismus);die tageszeitung
+de|rundfunk|Fernsehen;Hörfunk;ARD;ZDF;Tagesschau (ARD);Rundfunkbeitrag;Privatfernsehen;Podcast;Netflix;Fernsehserie;Nachrichtensendung;Streaming Media
+de|schule|Grundschule;Gymnasium;Abitur;Gesamtschule;Zeugnis;Schulnote;Waldorfschule;Schulpflicht;Hauptschule;Realschule;Montessoripädagogik;PISA-Studien
+de|universität|Universität;Bachelor;Master;Promotion (Doktor);Vorlesung;Seminar;Bundesausbildungsförderungsgesetz;Studentenverbindung;Exmatrikulation;Numerus clausus;Professor;Bologna-Prozess
+de|zeit und kalender|Uhr;Kalender;Schaltjahr;Sommerzeit;Zeitzone;Sonnenuhr;Gregorianischer Kalender;Woche;Armbanduhr;Atomuhr;Mondkalender;Monat
+de|post und kommunikation|Brief;Briefmarke;Deutsche Post;Postleitzahl;Telefon;Telegrafie;E-Mail;Morsecode;Alexander Graham Bell;Fax;Postkarte;Paket
+de|edelsteine|Diamant;Rubin;Smaragd;Saphir;Opal;Amethyst;Topas;Bernstein;Schmuck;Perle;Türkis (Mineral);Karat
+de|brücken und tunnel|Brücke;Golden Gate Bridge;Hängebrücke;Tunnel;Eurotunnel;Gotthard-Basistunnel;Viadukt;Schrägseilbrücke;Göltzschtalbrücke;Fachwerkbrücke;Bogenbrücke
+de|militär|Bundeswehr;Panzer;U-Boot;Wehrpflicht;Artillerie;Infanterie;Luftwaffe;Atomwaffe;Kampfflugzeug;Uniform;Dienstgrad;Kriegsmarine
+simple|algorithms|Algorithm;Sorting algorithm;Binary search algorithm;Quicksort;Recursion;Data structure;Binary tree;Hash table;Bubble sort;Merge sort;Array data structure;Linked list
+simple|elements|Hydrogen;Helium;Oxygen;Carbon;Nitrogen;Iron;Copper;Gold;Silver;Uranium;Sodium;Chlorine
+simple|forces|Force;Gravity;Friction;Mass;Acceleration;Momentum;Newton's laws of motion;Inertia;Velocity;Torque;Weight;Kinetic energy
+simple|electricity|Electricity;Electric current;Voltage;Resistor;Battery;Electron;Capacitor;Magnet;Electric motor;Transformer;Ohm's law;Circuit
+simple|solar system|Sun;Moon;Mars;Jupiter;Saturn;Venus;Mercury (planet);Earth;Neptune;Uranus;Pluto;Asteroid
+simple|geometry|Triangle;Circle;Square;Pythagorean theorem;Angle;Polygon;Cube;Sphere;Rectangle;Pi;Cylinder;Trigonometry
+simple|diseases|Influenza;Malaria;Cancer;Diabetes mellitus;Tuberculosis;Measles;AIDS;COVID-19;Vaccine;Cholera;Smallpox;Common cold
+simple|evolution|Evolution;Charles Darwin;Natural selection;Fossil;Species;Gene;Mutation;Extinction;Dinosaur;Homo erectus;Neanderthal;Genetics
+simple|big cats and mammals|Lion;Tiger;Leopard;Cheetah;Elephant;Giraffe;Wolf;Bear;Zebra;Kangaroo;Whale;Gorilla
+simple|birds|Bird;Eagle;Penguin;Owl;Parrot;Duck;Chicken;Swan;Pigeon;Ostrich;Crow;Feather
+simple|fruit|Apple;Banana;Orange (fruit);Strawberry;Grape;Lemon;Mango;Pineapple;Cherry;Pear;Watermelon;Peach
+simple|christianity|Jesus;Bible;Christianity;Pope;Church;Easter;Christmas;Baptism;Protestantism;Catholic Church;Gospel;Martin Luther
+simple|islam and judaism|Islam;Muhammad;Qur'an;Mosque;Mecca;Ramadan;Judaism;Torah;Synagogue;Moses;Hajj;Rabbi
+simple|ancient egypt|Ancient Egypt;Pyramid;Pharaoh;Tutankhamun;Cleopatra VII;Hieroglyph;Great Sphinx of Giza;Mummy;Nile;Ra;Osiris;Great Pyramid of Giza
+simple|middle ages|Middle Ages;Knight;Castle;Feudalism;Black Death;Crusades;Magna Carta;Vikings;Monk;Hundred Years' War;Joan of Arc;Charlemagne
+simple|world war 1|World War I;Trench warfare;Treaty of Versailles;Battle of the Somme;Battle of Verdun;Archduke Franz Ferdinand of Austria;Triple Entente;Wilhelm II, German Emperor;League of Nations;Western Front (World War I)
+simple|cold war|Cold War;Berlin Wall;Cuban Missile Crisis;Vietnam War;Korean War;Soviet Union;John F. Kennedy;Mikhail Gorbachev;Warsaw Pact;Marshall Plan;Nikita Khrushchev;Iron Curtain
+simple|american revolution|American Revolutionary War;George Washington;Declaration of Independence (United States);Boston Tea Party;Thomas Jefferson;Benjamin Franklin;Constitution of the United States;Thirteen Colonies;Stamp Act 1765;Bill of Rights;Alexander Hamilton
+simple|us government|President of the United States;United States Congress;Supreme Court of the United States;United States Senate;United States House of Representatives;Democratic Party (United States);Republican Party (United States);White House;Impeachment;Electoral College (United States)
+simple|internet|Internet;World Wide Web;Website;Web browser;Email;Wi-Fi;Google;IP address;Router;Domain name;URL;Server
+simple|hardware|Computer;Central processing unit;Random-access memory;Hard disk;Keyboard (computer);Mouse (computing);Monitor;Motherboard;USB;Printer (computing);Graphics card;Laptop
+simple|composers|Ludwig van Beethoven;Wolfgang Amadeus Mozart;Johann Sebastian Bach;Frédéric Chopin;Pyotr Ilyich Tchaikovsky;Symphony;Opera;Concerto;Sonata;Orchestra;Joseph Haydn;Antonio Vivaldi
+simple|painting|Painting;Vincent van Gogh;Pablo Picasso;Leonardo da Vinci;Mona Lisa;Impressionism;Claude Monet;Cubism;Michelangelo;Surrealism;Rembrandt;The Starry Night
+simple|weather|Weather;Rain;Snow;Cloud;Tornado;Hurricane;Thunderstorm;Wind;Lightning;Fog;Temperature;Rainbow
+simple|geology|Volcano;Earthquake;Rock (geology);Plate tectonics;Mountain;Lava;Mineral;Granite;Erosion;Limestone;Magma;Glacier
+simple|sport ball|Association football;FIFA World Cup;Tennis;Cricket;Baseball;American football;Rugby football;Volleyball;Golf;Ice hockey;Goalkeeper;Table tennis
+simple|olympics|Olympic Games;Swimming;Marathon;Athletics;Gymnastics;Usain Bolt;Michael Phelps;High jump;Paralympic Games;Winter Olympic Games;Triathlon;Decathlon
+simple|kitchen|Oven;Refrigerator;Knife;Spoon;Fork;Microwave oven;Frying pan;Cooking;Boiling;Baking;Frying;Kitchen
+simple|clothes|Clothing;Shirt;Trousers;Shoe;Hat;Dress;Jeans;Skirt;Coat;Sock;Suit;Glove
+simple|vehicles|Automobile;Bus;Truck;Motorcycle;Train;Airplane;Helicopter;Ship;Tram;Engine;Tire;Traffic light
+simple|literature forms|Novel;Poetry;Poem;Fable;Short story;Drama;Tragedy;Comedy;Biography;Fairy tale;Metaphor;Rhyme
+simple|classic novels|Charles Dickens;Oliver Twist;Jane Austen;Pride and Prejudice;Frankenstein;Dracula;Mark Twain;Adventures of Huckleberry Finn;George Orwell;Nineteen Eighty-Four;Animal Farm;Moby-Dick
+simple|environment|Global warming;Pollution;Recycling;Greenhouse effect;Deforestation;Renewable energy;Solar power;Wind power;Acid rain;Ozone layer;Fossil fuel;Carbon dioxide
+simple|countries europe|France;Germany;Italy;Spain;Poland;Sweden;Netherlands;Portugal;Greece;Austria;Belgium;Hungary
+simple|asia|Japan;China;India;Thailand;Vietnam;South Korea;Indonesia;Tokyo;Beijing;Mount Everest;Himalayas;Philippines
+simple|family and life|Marriage;Family;Child;Mother;Father;Divorce;Birthday;Wedding;Adoption;Friendship;Grandparent;Funeral

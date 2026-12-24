@@ -12,6 +12,10 @@
 // Two notes are compared by their passages: how well does each passage of one find its like in the other, averaged
 // over both. For speed, only the notes that are closest as a whole are compared that way.
 //
+// A note that is a little like everything (a list, a diary, one more note of a large subject) would be shown everywhere.
+// So a part of how close its 9th to 16th nearest notes still are (the crowd) is taken off. The nearest eight do not count,
+// they may well belong together, so small vaults are not touched. The idea is that of CSLS (Conneau et al., 2018).
+//
 // The user's own vault counts, too: what is similar to a note I linked is a little closer to me, and what is similar
 // to a note that "does not fit" a little further away. Both only move a pair by a fifth of a similarity that is there,
 // so a vault without links behaves as if this did not exist, and wrong links do little harm.
@@ -25,7 +29,8 @@ class SimilarNotes {
   struct Space {
     std::vector<float> centre;    // what all vectors have in common
     std::vector<float> language;  // unit vector
-    std::vector<float> damp;      // see NoteModel
+    std::vector<float> in, out;   // see NoteModel
+    float crowd_share = 0;        // how much of the crowd around two notes is taken off their similarity
     std::vector<float> place(std::vector<float> v) const;
   };
 
@@ -53,12 +58,17 @@ class SimilarNotes {
     std::vector<float> scale;  // makes the product of two rows a cosine
   };
   using Near = std::vector<std::pair<float, uint32_t>>;
+  struct Neighbours {
+    Near near;
+    float crowd = 0;
+  };
 
   void add(Passages& p, const std::vector<float>& placed) const;
   const float* row(size_t i) const { return whole_.data() + i * dim_; }
   float between(size_t a, size_t b) const;
-  Near nearest(size_t i) const;
-  Scored rank(size_t i, size_t k, const std::function<const Near&(size_t)>& near) const;
+  Neighbours nearest(size_t i) const;
+  static float crowd(const Near& near);
+  Scored rank(size_t i, size_t k, const std::function<const Neighbours&(size_t)>& near) const;
   std::vector<std::vector<uint32_t>> neighbours(const Pairs& pairs) const;
 
   Space space_;

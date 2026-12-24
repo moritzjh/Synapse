@@ -1,4 +1,4 @@
-# More notes for scripts/model-eval/tune.py, only to check a result: long, full of code, or very short.
+# More notes for scripts/model-eval/pairs.py, only to check a result: long, full of code, or very short.
 # They were written before any of the settings was tried on them. Never choose a setting with them.
 ## python*
 @ Listen und Slicing

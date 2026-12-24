@@ -12,9 +12,17 @@ namespace fs = std::filesystem;
 using json = nlohmann::json;
 
 const std::vector<ModelManager::Model>& ModelManager::catalog() {
-  // Chosen with scripts/model-eval: it separates related from unrelated notes much more
-  // clearly than the shipped e5-small (AUC 0.97 vs 0.92) and handles code-heavy notes.
+  // Chosen with scripts/model-eval/pairs.py: of the notes written for checking it finds a third more that belong together
+  // than the shipped e5-small, with fewer wrong ones. MIT licence.
   static const std::vector<Model> models = {
+      {"bekko-embedding-v1-a25m",
+       "bekko-embedding-v1-a25m",
+       "hotchpotch/bekko-embedding-v1-a25m",
+       "44f0b8af0f487acd0ccf1a7cb7ae7a29a6dfc09c",
+       {{"onnx/model.onnx", "model.onnx", 199300251, "d676a3d4f769e63de4bf6778068761eced1721f29b1b6909e94b3f9544e2edd3"},
+        {"tokenizer.json", "tokenizer.json", 34363442, "8bd47075711f75a143d1b78e01a41cc65c1c591b00d3cfeffc23db07adce1392"}},
+       {{"prefix", ""}, {"max_tokens", 512}, {"link_threshold", 0.32}, {"centred_threshold", 0.25}, {"remove_language", true}}},
+      // The one offered before: stays for those who have it, is no longer offered to others.
       {"paraphrase-multilingual-mpnet-q8",
        "paraphrase-multilingual-mpnet-base-v2",
        "Xenova/paraphrase-multilingual-mpnet-base-v2",
@@ -22,7 +30,8 @@ const std::vector<ModelManager::Model>& ModelManager::catalog() {
        {{"onnx/model_quantized.onnx", "model.onnx", 278647663,
          "280b5fe103cc79d891d672f47826067835b7feed8b0b1865e34ed38f21719b49"},
         {"tokenizer.json", "tokenizer.json", 17082913, "b60b6b43406a48bf3638526314f3d232d97058bc93472ff2de930d43686fa441"}},
-       {{"prefix", ""}, {"max_tokens", 128}, {"max_windows", 24}, {"link_threshold", 0.30}, {"centred_threshold", 0.40}}},
+       {{"prefix", ""}, {"max_tokens", 128}, {"max_windows", 24}, {"link_threshold", 0.30}, {"centred_threshold", 0.40}},
+       true},
   };
   return models;
 }
@@ -200,13 +209,15 @@ json ModelManager::describe(const std::string& active) const {
                       {"installed", true},
                       {"active", active == "builtin"},
                       {"size", 0}});
-  for (const auto& m : catalog())
+  for (const auto& m : catalog()) {
+    if (m.superseded && dir_of(m.id).empty()) continue;
     models.push_back({{"id", m.id},
                       {"label", m.label},
                       {"builtin", false},
                       {"installed", !dir_of(m.id).empty()},
                       {"active", active == m.id},
                       {"size", total_size(m)}});
+  }
   std::lock_guard lock(mu_);
   json job = nullptr;
   if (!job_id_.empty())

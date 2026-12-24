@@ -328,6 +328,15 @@ void test_similar_notes() {
   hub.set_links(index);
   CHECK(near(score(hub, 1, 2), .8f));
 
+  // a note like which there are many moves away from everything, but not in a small vault
+  std::unordered_map<int64_t, V> twenty = {{1, {1, 0, 0}}, {2, {.8f, .6f, 0}}};
+  SimilarNotes::Space crowded;
+  crowded.crowd_share = .5f;
+  CHECK(near(score(SimilarNotes(twenty, crowded, .3f), 1, 2), .8f));
+  for (int64_t i = 10; i < 30; ++i) twenty[i] = {.8f, 0, .6f};
+  CHECK(near(score(SimilarNotes(twenty, {}, .3f), 1, 2), .8f));
+  CHECK(near(score(SimilarNotes(twenty, crowded, .3f), 1, 2), .8f - .5f * (.8f + .64f) / 2));
+
   // passages: two long notes that share one of their two subjects are half similar, whatever their mean says
   SimilarNotes parts(std::unordered_map<int64_t, V>{{1, {.7f, .7f, 0}}, {2, {.7f, 0, .7f}}, {3, {1, 0, 0}}}, {}, .4f);
   const I8 a = {{100, 0, 0}, {0, 100, 0}}, b = {{0, 0, 50}, {50, 0, 0}};
@@ -351,7 +360,7 @@ void test_similar_notes() {
   space.language = {0, 1, 0};
   const V placed = space.place({4, 9, 5});
   CHECK(near(placed[0], .6f) && near(placed[1], 0) && near(placed[2], .8f));
-  space.damp = {std::sqrt(.5f), 0, 0};  // half of the first number
+  space.in = {1, 0, 0}, space.out = {-.5f, 0, 0};  // half of the first number
   const V damped = space.place({4, 9, 5});
   CHECK(near(damped[0] / damped[2], .375f));
 
@@ -362,6 +371,7 @@ void test_similar_notes() {
   for (int64_t i = 1; i <= 300; ++i) crowd[i] = {next(), next(), next(), next()};
   space = {};
   space.centre = {1, 2, 3, 4};
+  space.crowd_share = .3f;
   SimilarNotes c(crowd, space, .6f);
   for (int64_t i = 1; i <= 300; i += 7) c.set_passages(i, {{int8_t(i % 90), 5, 9, 1}, {3, int8_t(i % 70), 2, 8}, {1, 1, 1, int8_t(i % 50 + 1)}});
   c.set_links({{1, 2}, {5, 9}, {8, 200}});
@@ -373,9 +383,9 @@ void test_similar_notes() {
   CHECK(!c.all(5, [](int64_t, const SimilarNotes::Scored&) {}, [] { return false; }));
 
   // what is shipped for a model has the size of its vectors
-  for (const auto& [name, dim] : {std::pair{"multilingual-e5-small", 384}, {"multilingual-e5-small-q8", 384}, {"paraphrase-multilingual-mpnet-q8", 768}}) {
+  for (const auto& [name, dim] : {std::pair{"multilingual-e5-small", 384}, {"multilingual-e5-small-q8", 384}, {"paraphrase-multilingual-mpnet-q8", 768}, {"bekko-embedding-v1-a25m", 384}}) {
     const auto m = note_model(name, dim);
-    CHECK(m && m->threshold > 0 && m->damp.size() == size_t(dim) * 16);
+    CHECK(m && note_model_threshold(name, dim).value_or(0) > 0 && !m->in.empty() && m->in.size() % size_t(dim) == 0 && m->in.size() == m->out.size());
     CHECK(!note_model(name, 100));
   }
   CHECK(!note_model("something else", 384));

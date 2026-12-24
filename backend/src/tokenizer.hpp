@@ -6,10 +6,11 @@
 #include <unordered_map>
 #include <vector>
 
-// Minimal loader for HuggingFace `tokenizer.json` files. Supports the two
+// Minimal loader for HuggingFace `tokenizer.json` files. Supports the three
 // model families used by common sentence-embedding models:
 //   - WordPiece (BERT, MiniLM)            with BertNormalizer / BertPreTokenizer
 //   - Unigram   (XLM-R, multilingual-e5)  with Metaspace pre-tokenizer
+//   - BPE       (Gemma, mmBERT)           with Metaspace pre-tokenizer and bytes for unknown characters
 // Unicode NFKC normalization (the "Precompiled" normalizer) is not applied,
 // which only matters for unusual compatibility characters.
 class Tokenizer {
@@ -28,11 +29,12 @@ class Tokenizer {
   std::vector<std::string> tokenize(std::string_view text) const;
 
  private:
-  enum class Kind { WordPiece, Unigram };
+  enum class Kind { WordPiece, Unigram, Bpe };
 
   std::vector<std::string> pre_tokenize(std::string_view text) const;
   void wordpiece(const std::string& word, std::vector<int64_t>& ids) const;
   void unigram(const std::string& word, std::vector<int64_t>& ids) const;
+  void bpe(const std::string& word, std::vector<int64_t>& ids) const;
   std::vector<int64_t> encode_words(std::string_view text) const;
 
   Kind kind_;
@@ -43,6 +45,11 @@ class Tokenizer {
   std::vector<std::string> id_to_piece_;
   std::vector<double> scores_;  // Unigram only
   size_t max_piece_bytes_ = 0;
+  struct Merge {
+    uint32_t rank, id;
+  };
+  std::vector<std::string> added_;              // BPE: found in the text before anything else, "\n\n" or "<code>"
+  std::unordered_map<uint64_t, Merge> merges_;  // BPE: ids of two neighbours -> what they become
   double unk_score_ = -100.0;
   int64_t unk_id_ = 0;
   int64_t begin_id_ = -1;

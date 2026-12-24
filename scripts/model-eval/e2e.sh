@@ -11,7 +11,7 @@ PID=$!
 trap 'kill $PID; cat "$W/log"' EXIT
 api() { curl -fsS "$@"; }
 for i in $(seq 60); do api localhost:8099/api/status >/dev/null 2>&1 && break; sleep 0.5; done
-ID=paraphrase-multilingual-mpnet-q8
+ID=bekko-embedding-v1-a25m
 api -X POST localhost:8099/api/semantic/models/$ID/download >/dev/null
 while api localhost:8099/api/semantic/models | grep -q '"running":true'; do sleep 2; done
 api localhost:8099/api/semantic/models; echo

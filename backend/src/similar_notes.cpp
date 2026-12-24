@@ -8,6 +8,7 @@
 namespace {
 
 constexpr size_t kCandidates = 20;  // notes compared by passages; more change nothing (scripts/model-eval)
+constexpr size_t kCrowdFrom = 8, kCrowdTo = 16;  // of the nearest notes, see the header; at most kCandidates
 constexpr size_t kMaxPassages = 24;
 constexpr size_t kManyLinks = 8;    // an index page links to everything, that says nothing about its topic
 constexpr float kLinkShare = 0.2f, kUnlikeShare = 0.2f;
@@ -66,11 +67,11 @@ std::vector<float> SimilarNotes::Space::place(std::vector<float> v) const {
     for (size_t i = 0; i < n; ++i) v[i] -= along * language[i];
   }
   normalize();
-  if (damp.empty() || damp.size() % n) return v;
-  std::vector<float> along(damp.size() / n);
-  for (size_t r = 0; r < along.size(); ++r) along[r] = dot(v.data(), damp.data() + r * n, n);
+  if (in.empty() || in.size() % n || out.size() != in.size()) return v;
+  std::vector<float> along(in.size() / n);
+  for (size_t r = 0; r < along.size(); ++r) along[r] = dot(v.data(), in.data() + r * n, n);
   for (size_t r = 0; r < along.size(); ++r)
-    for (size_t i = 0; i < n; ++i) v[i] -= along[r] * damp[r * n + i];
+    for (size_t i = 0; i < n; ++i) v[i] += along[r] * out[r * n + i];
   normalize();
   return v;
 }
@@ -165,21 +166,31 @@ float SimilarNotes::between(size_t a, size_t b) const {
   return (sum / static_cast<float>(p->count) + back / static_cast<float>(q->count)) / 2;
 }
 
-SimilarNotes::Near SimilarNotes::nearest(size_t i) const {
+SimilarNotes::Neighbours SimilarNotes::nearest(size_t i) const {
   Near best;
   for (size_t j = 0; j < size(); ++j)
     if (j != i) keep(best, dot(row(i), row(j), dim_), static_cast<uint32_t>(j), kCandidates);
-  return best;
+  const float c = crowd(best);
+  return {std::move(best), c};
 }
 
-SimilarNotes::Scored SimilarNotes::rank(size_t i, size_t k, const std::function<const Near&(size_t)>& near) const {
+float SimilarNotes::crowd(const Near& near) {
+  std::vector<float> s;
+  for (const auto& [score, _] : near) s.push_back(score);
+  std::sort(s.begin(), s.end(), std::greater<>());
+  float sum = 0;  // notes that are missing count as not similar at all
+  for (size_t i = kCrowdFrom; i < std::min(s.size(), kCrowdTo); ++i) sum += s[i];
+  return std::max(0.f, sum / static_cast<float>(kCrowdTo - kCrowdFrom));
+}
+
+SimilarNotes::Scored SimilarNotes::rank(size_t i, size_t k, const std::function<const Neighbours&(size_t)>& near) const {
   std::set<uint32_t> candidates;
-  for (const auto& [_, j] : near(i)) {
+  for (const auto& [_, j] : near(i).near) {
     candidates.insert(j);
     candidates.insert(links_[j].begin(), links_[j].end());
   }
   for (uint32_t l : links_[i])
-    for (const auto& [_, j] : near(l)) candidates.insert(j);
+    for (const auto& [_, j] : near(l).near) candidates.insert(j);
   candidates.erase(static_cast<uint32_t>(i));
   for (uint32_t j : unlike_[i]) candidates.erase(j);
 
@@ -196,11 +207,12 @@ SimilarNotes::Scored SimilarNotes::rank(size_t i, size_t k, const std::function<
            kUnlikeShare * (closest_of(unlike_[i], j) + closest_of(unlike_[j], i)) / 2;
   };
   Near best;
-  const auto whole = [&](size_t a, size_t b) { return dot(row(a), row(b), dim_); };
+  const auto crowded = [&](size_t a, size_t b) { return space_.crowd_share > 0 ? space_.crowd_share * (near(a).crowd + near(b).crowd) / 2 : 0.f; };
+  const auto whole = [&](size_t a, size_t b) { return dot(row(a), row(b), dim_) - crowded(a, b); };
   for (uint32_t j : candidates) keep(best, candidates.size() > kCandidates ? adjusted(j, whole) : 0.f, j, kCandidates);
   Scored out;
   for (const auto& [_, j] : best) {
-    const float s = adjusted(j, [&](size_t a, size_t b) { return between(a, b); });
+    const float s = adjusted(j, [&](size_t a, size_t b) { return between(a, b) - crowded(a, b); });
     if (s >= threshold_) out.emplace_back(ids_[j], std::min(s, 1.f));
   }
   std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.second != b.second ? a.second > b.second : a.first < b.first; });
@@ -211,8 +223,8 @@ SimilarNotes::Scored SimilarNotes::rank(size_t i, size_t k, const std::function<
 SimilarNotes::Scored SimilarNotes::similar(Id note, size_t k) const {
   const auto it = index_.find(note);
   if (it == index_.end()) return {};
-  std::map<size_t, Near> near;
-  return rank(it->second, k, [&](size_t i) -> const Near& {
+  std::map<size_t, Neighbours> near;
+  return rank(it->second, k, [&](size_t i) -> const Neighbours& {
     const auto [n, added] = near.try_emplace(i);
     if (added) n->second = nearest(i);
     return n->second;
@@ -222,20 +234,21 @@ SimilarNotes::Scored SimilarNotes::similar(Id note, size_t k) const {
 bool SimilarNotes::all(size_t k, const std::function<void(Id, const Scored&)>& found, const std::function<bool()>& go_on) const {
   // Each pair once, in blocks that fit into the cache.
   constexpr size_t kBlock = 64;
-  std::vector<Near> near(size());
+  std::vector<Neighbours> near(size());
   for (size_t from = 0; from < size(); from += kBlock) {
     if (!go_on()) return false;
     const size_t to = std::min(size(), from + kBlock);
     for (size_t j = from + 1; j < size(); ++j)
       for (size_t i = from; i < std::min(to, j); ++i) {
         const float s = dot(row(i), row(j), dim_);
-        keep(near[i], s, static_cast<uint32_t>(j), kCandidates);
-        keep(near[j], s, static_cast<uint32_t>(i), kCandidates);
+        keep(near[i].near, s, static_cast<uint32_t>(j), kCandidates);
+        keep(near[j].near, s, static_cast<uint32_t>(i), kCandidates);
       }
   }
+  for (auto& n : near) n.crowd = crowd(n.near);
   for (size_t i = 0; i < size(); ++i) {
     if (i % 256 == 0 && !go_on()) return false;
-    found(ids_[i], rank(i, k, [&](size_t n) -> const Near& { return near[n]; }));
+    found(ids_[i], rank(i, k, [&](size_t n) -> const Neighbours& { return near[n]; }));
   }
   return true;
 }
