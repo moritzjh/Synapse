@@ -1,6 +1,6 @@
 import { usePhone } from '../useMedia'
 import { useBrain } from '../brain/api'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, cardApi, extractWikilinks, request, semanticApi, statusOf, thisWindow, titleOf, type Card, type Exam, type Neighbor, type Note, type NoteSummary, type Tree } from '../api'
 import RichEditor, { toDoc, type Doc } from '../editor/RichEditor'
 import { Icon } from './Icons'
@@ -103,6 +103,9 @@ export default function NotePage(props: Props) {
   const titleRef = useRef<HTMLInputElement>(null)
   const focusTitle = useRef<boolean | null>(false) // null once done, so reloads don't steal focus
 
+  const textTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(textTimer.current), [])
+
   const busy = () => !!pending.current || saving.current || Date.now() - lastEdit.current < 4000
 
   const load = useCallback(async (fetched?: Note, onlyIfIdle = false) => {
@@ -114,6 +117,7 @@ export default function NotePage(props: Props) {
     if (focusTitle.current === false) focusTitle.current = n.title ? null : true // new note: start typing the title
     setTitle(n.title)
     setDoc(d)
+    clearTimeout(textTimer.current)
     setText(docText(d))
     setVersion((v) => v + 1)
     api.backlinks(noteId).then(setBacklinks)
@@ -144,14 +148,20 @@ export default function NotePage(props: Props) {
   }, [load, noteId])
 
   // Reload when the note changed elsewhere (Obsidian, MCP) and we have no local edits.
+  // The list of notes tells when that may be so.
+  const listed = notes.find((n) => n.id === noteId)?.updated_at
   useEffect(() => {
-    const t = setInterval(async () => {
-      if (busy() || source !== null) return
+    const look = async () => {
+      if (listed === savedAt.current || busy() || source !== null || document.hidden) return
       const n = await api.getNote(noteId).catch((e) => (statusOf(e) === 404 && setDeleted(true), null))
       if (n && n.updated_at !== savedAt.current) load(n, true)
-    }, 3000)
-    return () => clearInterval(t)
-  }, [noteId, load, source])
+    }
+    const first = setTimeout(look, 300), t = setInterval(look, 3000)
+    return () => {
+      clearTimeout(first)
+      clearInterval(t)
+    }
+  }, [noteId, load, source, listed])
 
   /** Something else changed the note while it was being edited: `saved` has both, the editor only what was `sent`. */
   const showMerged = useCallback((saved: Note, sent: { title: string; markdown?: string }) => {
@@ -167,6 +177,7 @@ export default function NotePage(props: Props) {
     const d = toDoc(saved.content)
     if (!editorInstance.current || !updateEditor(editorInstance.current, d)) return void load(saved)
     latestDoc.current = d
+    clearTimeout(textTimer.current)
     setText(docText(d))
   }, [noteId, load])
 
@@ -278,6 +289,13 @@ export default function NotePage(props: Props) {
     setStatus('dirty')
     clearTimeout(timer.current)
     timer.current = setTimeout(flush, SAVE_DELAY_MS)
+  }
+
+  // What is shown around the text (links and so on) follows in a pause, so that no key has to wait for it.
+  const typed = (next: string) => {
+    clearTimeout(textTimer.current)
+    if (!next.trim() !== !text.trim()) setText(next)
+    else textTimer.current = setTimeout(() => setText(next), 300)
   }
 
   const toggleSource = async () => {
@@ -394,13 +412,13 @@ export default function NotePage(props: Props) {
       }
     : null
 
+  const templates = useMemo(() => templatesOf(props.tree).filter((n) => n.id !== noteId), [props.tree, noteId])
   if (!doc) return <div className="scroll" />
 
   const links = extractWikilinks(text)
   const self = notes.find((n) => n.id === noteId)
   const folder = (self?.path ?? '').split('/').slice(0, -1).join('/')
   const inTemplates = isTemplatePath(props.tree, self?.path ?? '')
-  const templates = templatesOf(props.tree).filter((n) => n.id !== noteId)
   const fromTemplate = async (id: number) => ((await renderTemplate(id, titleRef.current?.value.trim() ?? '')).content ?? []) as JSONContent[]
   // a new note: nothing in it but one empty line
   const blank = source === null && !text.trim() && ((latestDoc.current as JSONContent | null)?.content ?? []).every((n) => n.type === 'paragraph' && !n.content?.length)
@@ -616,7 +634,7 @@ export default function NotePage(props: Props) {
             ai={editorAi}
             onChange={(d) => {
               latestDoc.current = d
-              setText(docText(d))
+              typed(docText(d))
               schedule({ title, doc: d })
             }}
           /></div>

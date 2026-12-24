@@ -41,7 +41,8 @@ try {
   const timed = async (name, run) => {
     const a = performance.now(), t = (await metrics()).TaskDuration
     await run()
-    row(name, `${Math.round(performance.now() - a)} ms`, `main thread ${Math.round(((await metrics()).TaskDuration - t) * 1000)} ms`)
+    const ms = Math.round(performance.now() - a), busy = Math.round(((await metrics()).TaskDuration - t) * 1000)
+    row(name, `${ms} ms`, busy < 0 ? '' : `main thread ${busy} ms`) // starts anew with another page
   }
   const load = async (name) => {
     bytes = requests = 0

@@ -151,13 +151,16 @@ export default function App() {
     void refreshBrain()
   }, [])
 
+  const answered = useRef(false) // the last time
   const refresh = useCallback(async () => {
+    answered.current = false
     try {
       setTree(await api.tree())
       setLoaded(true)
       seen.current = true
       setError(null)
       refreshMeta()
+      answered.current = true
     } catch {
       if (connection().offline) {
         const kept = await localTree().catch(() => null)
@@ -170,10 +173,28 @@ export default function App() {
   }, [refreshMeta])
 
   useEffect(() => {
-    refresh()
-    // Picks up notes edited in Obsidian or created through MCP.
-    const t = setInterval(refresh, 5000)
-    return () => clearInterval(t)
+    let last: string | undefined, at = 0, busy = false
+    // Picks up notes edited in Obsidian or created through MCP. Nobody sees a hidden window, so it waits until it is shown.
+    const look = async () => {
+      if (document.hidden || busy) return
+      busy = true
+      // the first time there is no need to ask whether something has changed
+      const state = last === undefined ? '' : await api.state().catch(() => '')
+      // cards become due without any change
+      if (!state || state !== last || Date.now() - at > 60_000) {
+        at = Date.now()
+        await refresh()
+        last = answered.current ? state : ''
+      }
+      busy = false
+    }
+    void look()
+    const t = setInterval(look, 5000)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', look)
+    }
   }, [refresh])
 
   // PDFs added since last time: read their text, so questions find it. Not on a phone, it would have to load them all.

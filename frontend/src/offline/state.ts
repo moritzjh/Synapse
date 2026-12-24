@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { earlyTree } from '../early'
 
 /**
  * Whether Synapse can be reached, and what waits to be sent. Every answer to one of our requests tells the
@@ -89,7 +90,9 @@ export const canStartOffline = () => window.isSecureContext && 'serviceWorker' i
 
 // ---- watching our requests ----
 
-const plainFetch = window.fetch
+const wrapped = window.fetch
+const plainFetch: typeof fetch = async (input, init) =>
+  (input === '/api/tree' && (!init?.method || init.method === 'GET') && (await earlyTree(init?.signal))) || wrapped(input, init)
 // A proxy in front of Synapse answers for it when it is not running
 const GONE = [502, 503, 504]
 const PATIENCE_MS = 8000
@@ -100,7 +103,7 @@ window.fetch = async (input, init) => {
   if (url.origin !== location.origin || !url.pathname.startsWith('/api/')) return plainFetch(input, init)
   // Bad reception: the request that is repeated all the time must not hang for minutes
   let timer: ReturnType<typeof setTimeout> | undefined
-  if (url.pathname === '/api/tree' && !init?.signal) {
+  if (['/api/state', '/api/tree'].includes(url.pathname) && !init?.signal) {
     const stop = new AbortController()
     init = { ...init, signal: stop.signal }
     timer = setTimeout(() => {

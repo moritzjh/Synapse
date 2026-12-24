@@ -107,6 +107,8 @@ export const api = {
   moveNote: (id: number, folder: string) =>
     request<NoteSummary>(`/notes/${id}/move`, { method: 'PUT', body: JSON.stringify({ folder }) }),
   tree,
+  /** Another text than last time: something may have changed (notes, folders, cards, reviews …). */
+  state: async (): Promise<string> => (await request<{ state: string }>('/state')).state,
   createFolder: (path: string) => request<{ path: string }>('/folders', { method: 'POST', body: JSON.stringify({ path }) }),
   renameFolder: (from: string, to: string) =>
     request<{ path: string }>('/folders', { method: 'PUT', body: JSON.stringify({ from, to }) }),
