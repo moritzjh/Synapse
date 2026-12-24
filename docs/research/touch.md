@@ -28,6 +28,7 @@ Only pages that were opened are cited. The grip studies, WCAG 2.2, and the revie
 | End of a round | What was done, "Fertig", and the difficult cards again if there were any. No streaks and no reminders. |
 | Phone on its side | The card at the left, the buttons at the right. |
 | Writing | One bar above the keyboard: card, insert, undo. With a selection the format bar takes its place. |
+| Lists | Holding a row opens its menu from the bottom on a phone, also where the browser reports no long press. On tablets the open row shows "⋯". |
 | Tablet | A rail instead of the sidebar while studying. On its side, a PDF opens next to the note. |
 
 ## Needs a real iPhone, iPad and Android phone

@@ -283,12 +283,19 @@ export default function Viewer({ target, notes, onOpenNote, onSettings, onChange
       down = false
       later()
     }
-    document.addEventListener('selectionchange', later)
+    // The note beside it takes the selection back while it has the focus.
+    const selected = () => {
+      const now = document.activeElement
+      const node = window.getSelection()?.anchorNode
+      if (node && body.current?.contains(node) && now instanceof HTMLElement && now.closest('.main')) now.blur()
+      later()
+    }
+    document.addEventListener('selectionchange', selected)
     document.addEventListener('pointerdown', press)
     document.addEventListener('pointerup', release)
     return () => {
       clearTimeout(timer)
-      document.removeEventListener('selectionchange', later)
+      document.removeEventListener('selectionchange', selected)
       document.removeEventListener('pointerdown', press)
       document.removeEventListener('pointerup', release)
     }

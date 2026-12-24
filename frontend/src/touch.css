@@ -60,7 +60,7 @@
 .tablet .brand-toggle { opacity: 1; }
 .tablet .side-search { padding: 10px; }
 .tablet .side-kbd, .tablet .lang-switch { display: none; } /* both are in the settings or need a keyboard */
-.tablet .tree-row .tree-actions { display: none; }
+.touch .tree-row .tree-actions { display: none; } /* on a phone holding the row opens the menu */
 .tablet .tree-row.active .tree-actions { display: flex; width: auto; flex: none; }
 .tablet .tree-row .tree-actions > :not(:last-child) { display: none; } /* "⋯" has them, too */
 .tablet .sidebar.rail { width: 68px; padding: calc(10px + env(safe-area-inset-top)) 0 calc(10px + env(safe-area-inset-bottom)); gap: 4px; }
