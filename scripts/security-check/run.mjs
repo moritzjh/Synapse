@@ -606,7 +606,7 @@ try {
 
   // taking over the highlights of another program, a comment, a card written by the AI
   const askedByPdf = requests.length
-  await page.locator('.pdf-notice .btn', { hasText: 'Take over' }).click()
+  await page.locator('.pdf-notice .btn', { hasText: 'Import highlights' }).click()
   await page.locator('[aria-label="Contents and highlights"]').click()
   await page.locator('.pdf-tabs button', { hasText: 'Contents' }).click()
   check((await page.locator('.pdf-entry').count()) > 0, 'a looping table of contents is shown')
@@ -672,7 +672,7 @@ try {
   const wikiFrom = requests.length
   await page.locator('.nav-item', { hasText: 'AI wiki' }).click()
   await page.locator('.brain-name', { hasText: 'Hostile wiki' }).click()
-  await page.getByText('Build wiki …').click()
+  await page.getByText('Build wiki…').click()
   await page.getByText('Send and make proposals').click()
   await page.waitForSelector('.wiki-proposals li')
   for (const b of await page.locator('.wiki-proposals .brain-name').all()) await b.click()
