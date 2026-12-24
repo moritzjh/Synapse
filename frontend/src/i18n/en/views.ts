@@ -128,6 +128,8 @@ export default {
   '1 Karte gelernt': '1 card studied',
   '{n} Karten gelernt': '{n} cards studied',
   'Nach neuen Karten suchen': 'Check for new cards',
+  'Schwierige noch einmal': 'Difficult ones again',
+  'Letzte Bewertung zurücknehmen': 'Undo the last rating',
 
   // Graph view
   'Ohne Ordner': 'No folder',

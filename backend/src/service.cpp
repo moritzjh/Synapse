@@ -505,11 +505,11 @@ json intervals(const Card& c, int64_t now, const fsrs::Params& params) {
 
 json Service::note_cards(int64_t note_id) { return arr(store_.note_cards(note_id)); }
 
-json Service::review_queue(const CardScope& scope, int limit, bool refs) {
+json Service::review_queue(const CardScope& scope, int limit, bool refs, bool ahead) {
   int64_t now = now_ms();
   json a = json::array();
   fsrs::Params params = fsrs_params();
-  for (const auto& c : store_.review_queue(now, study_options().new_cards_per_day, limit, scope)) {
+  for (const auto& c : store_.review_queue(now, study_options().new_cards_per_day, limit, scope, ahead ? 20 * 60'000 : 0)) {
     json j = to_json(c);
     j["intervals"] = intervals(c, now, params);
     if (refs) j["ref"] = card_ref(c);

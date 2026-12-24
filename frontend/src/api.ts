@@ -244,10 +244,14 @@ export const cardApi = {
   /** `at` (unix ms) forecasts that day; `study` = minutes of studying per day assumed until then. */
   mastery: (at = 0, study = 0) => request<NoteMastery[]>(`/mastery${at ? `?at=${at}&study=${study}` : ''}`),
   noteCards: (id: number) => request<Card[]>(`/notes/${id}/cards`),
-  queue: (exam = 0, path = '') => request<Card[]>(`/review/queue${scopeQuery(exam, path)}`),
+  /** `ahead`: also the cards that would come back in a few minutes. */
+  queue: (exam = 0, path = '', ahead = false) => {
+    const query = scopeQuery(exam, path)
+    return request<Card[]>(`/review/queue${query}${ahead ? `${query ? '&' : '?'}ahead=1` : ''}`)
+  },
   stats: (exam = 0, path = '') => request<ReviewStats>(`/review/stats${scopeQuery(exam, path)}`),
   review: (id: number, rating: 1 | 2 | 3 | 4) =>
-    request<Card>(`/cards/${id}/review`, { method: 'POST', body: JSON.stringify({ rating }) }),
+    request<Card>(`/cards/${id}/review`, { method: 'POST', body: JSON.stringify({ rating }), keepalive: true }),
 }
 
 export interface ExplainOutline {

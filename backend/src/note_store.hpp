@@ -205,7 +205,8 @@ class NoteStore {
   // --- flashcards ---
   void set_template_folders(const std::vector<std::string>& folders);  // cards of notes in there are left out everywhere
   std::vector<Card> note_cards(int64_t note_id);
-  std::vector<Card> review_queue(int64_t now_ms, int new_per_day, int limit, const CardScope& scope = {});
+  // ahead_ms: also cards still being learned that come back within this time
+  std::vector<Card> review_queue(int64_t now_ms, int new_per_day, int limit, const CardScope& scope = {}, int64_t ahead_ms = 0);
   std::optional<Card> card(int64_t id);
   std::optional<Card> review_card(int64_t id, fsrs::Rating rating, int64_t now_ms, const fsrs::Params& params = {});
   // Progress from another app. Only for cards nobody has learned here yet: false for all others.

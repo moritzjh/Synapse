@@ -25,7 +25,8 @@ import { localQueue, localTree } from './offline/pack'
 import { current as connection, useOffline } from './offline/state'
 import OfflineSection from './offline/OfflineSection'
 import { canGoBack, onLeave, setPages, useBack } from './back'
-import { usePhone } from './useMedia'
+import { isTouch, usePhone, useTablet } from './useMedia'
+import { keepView, lastView } from './resume'
 import { t } from './i18n'
 import { later, preload } from './later'
 
@@ -67,12 +68,15 @@ export type View =
 /** Pages on which a phone shows the bar at the bottom. */
 const BROWSE: View['kind'][] = ['home', 'folder', 'exams', 'settings', 'graph', 'brain', 'wiki', 'trash']
 
+/** The page that was open before the phone ended the app, once. */
+const interrupted = isTouch() ? lastView() : undefined
+
 export default function App() {
   const [tree, setTree] = useState<Tree>({ folders: [], notes: [] })
   const [loaded, setLoaded] = useState(false) // before that, nobody knows whether there are notes
   const notes = tree.notes
   const [exams, setExams] = useState<Exam[]>([])
-  const [view, show] = useState<View>({ kind: 'home' })
+  const [view, show] = useState<View>(interrupted ?? { kind: 'home' })
   const [due, setDue] = useState(0)
   const [cards, setCards] = useState(0)
   const [status, setStatus] = useState<Status | null>(null)
@@ -80,10 +84,11 @@ export default function App() {
   const [importing, setImporting] = useState(false)
   // On a phone the sidebar is a drawer over the page, opened from the bar at the top.
   const phone = usePhone()
+  const tablet = useTablet() && !phone
   const [drawer, setDrawer] = useState(false)
   useEffect(() => setDrawer(false), [view, importing])
   // On a phone every page can be left with "back", with the arrow as well as with the button or gesture of the phone.
-  const trail = useRef<View[]>([])
+  const trail = useRef<View[]>(interrupted ? [{ kind: 'home' }] : [])
   const now = useRef({ view, phone, tree })
   now.current = { view, phone, tree }
   const setView = useCallback((next: View) => {
@@ -95,6 +100,16 @@ export default function App() {
     }
     show(next)
   }, [])
+  useEffect(() => {
+    if (now.current.phone) setPages(trail.current.length)
+  }, [])
+  useEffect(() => {
+    if (isTouch()) keepView(view)
+  }, [view])
+  useEffect(() => {
+    // deleted in the meantime
+    if (loaded && interrupted?.kind === 'note' && !now.current.tree.notes.some((n) => n.id === interrupted.id)) show((v) => (v === interrupted ? { kind: 'home' } : v))
+  }, [loaded])
   const back = useCallback(() => (canGoBack() ? history.back() : show({ kind: 'home' })), [])
   useBack(() => setDrawer(false), drawer)
   useEffect(() => onLeave(() => {
@@ -287,10 +302,11 @@ export default function App() {
   useEffect(() => void (document.title = heading === 'Synapse' ? heading : `${heading} – Synapse`), [heading])
 
   return (
-    <div className={`app ${phone ? 'phone' : ''} ${phone && drawer ? 'drawer-open' : ''}`}>
+    <div className={`app ${phone ? 'phone touch' : tablet ? 'tablet touch' : ''} ${phone && drawer ? 'drawer-open' : ''}`}>
       <Sidebar
         phone={phone}
         hidden={phone && !drawer}
+        slim={tablet && ['review', 'confuse', 'test'].includes(view.kind)}
         tree={tree}
         view={view}
         due={due}
@@ -423,7 +439,7 @@ export default function App() {
         ) : view.kind === 'graph' ? (
           <GraphView key={view.focus ?? 0} focus={view.focus} onOpen={openNote} onFocus={(focus) => setView({ kind: 'graph', focus })} onStudy={study} exams={exams} />
         ) : view.kind === 'review' ? (
-          <Review key={`${view.exam ?? 0}:${view.scope?.path ?? ''}`} exam={view.exam} scope={view.scope} exams={exams} onExam={(exam) => setView({ kind: 'review', exam })} onOpenNote={openNote} onChanged={refreshMeta} onConfuse={() => setView({ kind: 'confuse', exam: view.exam, scope: view.scope })} onCreateNote={() => createNote()} />
+          <Review key={`${view.exam ?? 0}:${view.scope?.path ?? ''}`} exam={view.exam} scope={view.scope} exams={exams} onExam={(exam) => setView({ kind: 'review', exam })} onOpenNote={openNote} onChanged={refreshMeta} onConfuse={() => setView({ kind: 'confuse', exam: view.exam, scope: view.scope })} onCreateNote={() => createNote()} onDone={phone ? back : () => setView({ kind: 'home' })} />
         ) : view.kind === 'folder' ? (
           <FolderPage
             path={view.path}

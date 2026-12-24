@@ -17,3 +17,10 @@ export function useMedia(query: string) {
 export const PHONE = '(max-width: 720px), (max-height: 500px) and (pointer: coarse)'
 export const isPhone = () => window.matchMedia(PHONE).matches
 export const usePhone = () => useMedia(PHONE)
+
+/** A tablet: the layout of a big screen, made for fingers. */
+export const useTablet = () => useMedia('(pointer: coarse) and (min-width: 721px) and (min-height: 501px)')
+/** Fingers, not a mouse: phones and tablets. */
+const TOUCH = '(pointer: coarse)'
+export const useTouch = () => useMedia(TOUCH)
+export const isTouch = () => window.matchMedia(TOUCH).matches

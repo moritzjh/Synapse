@@ -23,6 +23,8 @@ interface Props {
   phone?: boolean
   /** The drawer is closed. */
   hidden?: boolean
+  /** The page wants the room: only the icons, until they are opened. */
+  slim?: boolean
   tree: Tree
   view: View
   due: number
@@ -59,7 +61,7 @@ function loadExpanded(): Set<string> {
   }
 }
 
-export default function Sidebar({ phone, hidden, tree, view, due, status, onNavigate, onCreateNote, onDeleteNote, onCreateCanvas, onDeleteCanvas, onStudy, onImport, onToday, onSwitch, onChanged }: Props) {
+export default function Sidebar({ phone, hidden, slim, tree, view, due, status, onNavigate, onCreateNote, onDeleteNote, onCreateCanvas, onDeleteCanvas, onStudy, onImport, onToday, onSwitch, onChanged }: Props) {
   const brain = useBrain()
   const areas = useAreas()
   const has = (a: Area) => areas.includes(a) || view.kind === a
@@ -73,6 +75,8 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
   const [picker, setPicker] = useState<{ key: string; x: number; y: number } | null>(null)
   const [at, setAt] = useState<string | null>(null) // the entry the keyboard was on last
   const [collapsed, setCollapsed] = useState(loadCollapsed)
+  const [wide, setWide] = useState(false) // opened although the page wants the room
+  useEffect(() => setWide(false), [slim])
   const nodes = useMemo(() => buildTree(tree), [tree])
   const selected = view.kind === 'note' ? view.id : null
   const todayOpen = selected !== null && tree.notes.find((n) => n.id === selected)?.title === isoDay()
@@ -388,10 +392,11 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
     </button>
   )
 
-  const toggleLabel = collapsed ? t('Seitenleiste einblenden (Strg+\\)') : t('Seitenleiste ausblenden (Strg+\\)')
+  const rail = !phone && (collapsed || (!!slim && !wide))
+  const toggleLabel = rail ? t('Seitenleiste einblenden (Strg+\\)') : t('Seitenleiste ausblenden (Strg+\\)')
   const indexing = status?.semantic.enabled && status.semantic.pending > 0
 
-  if (collapsed && !phone) {
+  if (rail) {
     const railItem = (kind: 'graph' | 'review' | 'exams' | 'ask' | 'brain' | 'wiki' | 'settings', icon: 'graph' | 'cards' | 'calendar' | 'chat' | 'layers' | 'book' | 'gear', label: string, badge?: number) => (
       <button className={`rail-item ${view.kind === kind ? 'active' : ''}`} title={label} onClick={() => onNavigate({ kind } as View)}>
         <Icon name={icon} />
@@ -401,7 +406,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
     )
     return (
       <aside className="sidebar rail" aria-label={t('Seitenleiste')}>
-        <button className="rail-item" title={toggleLabel} onClick={() => setCollapsed(false)}>
+        <button className="rail-item" title={toggleLabel} onClick={() => (setCollapsed(false), setWide(true))}>
           <Icon name="sidebar" />
         </button>
         <button className="rail-item" title={`${t('Schnellsuche')} (${PALETTE_KEY})`} onClick={onSwitch}>

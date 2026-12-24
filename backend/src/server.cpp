@@ -1308,6 +1308,7 @@ bool SynapseServer::serve_once(bool& restart) {
   srv.Get("/api/graph", [&](Req, Res res) { send_json(res, svc.graph()); });
 
   // ---- flashcards ----
+  // ?ahead: with the cards that would come back in a few minutes.
   // ?exam=<id> and/or ?path=<folder or note file> narrow a review session
   auto scope_param = [](Req req) {
     std::string e = req.get_param_value("exam");
@@ -1325,7 +1326,7 @@ bool SynapseServer::serve_once(bool& restart) {
     send_json(res, svc.mastery(at.empty() ? 0 : std::stoll(at), study.empty() ? 0 : std::stoi(study)));
   });
   srv.Get("/api/review/stats", [&](Req req, Res res) { send_json(res, svc.review_stats(scope_param(req))); });
-  srv.Get("/api/review/queue", [&](Req req, Res res) { send_json(res, svc.review_queue(scope_param(req), 100, true)); });
+  srv.Get("/api/review/queue", [&](Req req, Res res) { send_json(res, svc.review_queue(scope_param(req), 100, true, req.has_param("ahead"))); });
   srv.Post(R"(/api/cards/(\d+)/review)", [&](Req req, Res res) {
     send_json(res, svc.review_card(path_id(req), parse_body(req).value("rating", 0)));
   });

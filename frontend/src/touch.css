@@ -1,0 +1,94 @@
+/* Phones and tablets only: .phone, .tablet, or .touch for both. The rest of the phone layout is in index.css. */
+.app:not(.touch) .touch-only { display: none; }
+.touch button { touch-action: manipulation; } /* two quick taps are two taps, not a zoom */
+
+/* a phone on its side: the camera is at the left or at the right */
+.app.phone { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+.phone .sidebar, .tab-bar { padding-left: calc(8px + env(safe-area-inset-left)); padding-right: calc(8px + env(safe-area-inset-right)); }
+
+/* ---------- studying ---------- */
+.touch .fc { --fc-max: max(200px, calc(100dvh - 350px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); touch-action: pan-y; }
+.touch .fc:not(.is-revealed) { cursor: pointer; }
+.touch :is(.study.going, .study.one-deck) .study-deck { display: none; }
+.touch .study-bar { height: 5px; }
+.touch .grade-label { font-size: 15px; }
+.touch .grade-ivl { font-size: 12.5px; }
+.study-undo { width: 54px; height: 54px; flex: none; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 12px; color: var(--text-2); }
+.study-undo svg.icon { width: 20px; height: 20px; }
+.touch .reveal-row { gap: 10px; }
+.touch .reveal-row .link-btn { min-width: 44px; margin: 0; }
+
+.fc.swiping { transition: none; user-select: none; }
+.fc.swiping::after { position: absolute; top: 14px; z-index: 3; padding: 6px 14px; border-radius: 999px; color: #fff; font-size: 15px; font-weight: 600; }
+.fc[data-swipe='right']::after { content: attr(data-right); left: 16px; background: var(--green); }
+.fc[data-swipe='left']::after { content: attr(data-left); right: 16px; background: var(--red); }
+
+/* the end: calm, and the button is where the thumb was all the time */
+.touch .study-summary { padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); }
+.touch .study-summary .reveal-btn { width: min(420px, 100%); min-height: 54px; justify-content: center; }
+.phone .study-summary h2 { margin-bottom: auto; }
+.phone .study-summary .summary-ring { margin-top: auto; }
+.phone .study-summary .summary-legend { order: 1; }
+.phone .study-summary h2 { order: 2; }
+.phone .study-summary .link-btn { order: 3; }
+.phone .study-summary .reveal-btn { order: 4; }
+
+/* ---------- tablet ---------- */
+.tablet .stage { justify-content: flex-start; padding: 24px 24px 0; min-height: 0; }
+.tablet .stage .deck { margin: auto 0; }
+.tablet .stage .study-actions { position: sticky; bottom: 0; z-index: 2; padding: 14px 0 calc(24px + env(safe-area-inset-bottom)); background: var(--bg); }
+.tablet .stage .reveal-btn { flex: 1; min-height: 58px; justify-content: center; font-size: 16px; }
+.tablet .stage .grade-btn { min-height: 66px; }
+.tablet .fc { min-height: min(460px, 50dvh); }
+.tablet .study-counts { display: none; } /* the bar next to it says it already */
+.tablet .study-mode, .tablet .study-deck { min-height: 44px; }
+.tablet .study-deck select { min-height: 42px; }
+
+.tablet .sidebar { width: 272px; font-size: 15px; padding-top: env(safe-area-inset-top); }
+.tablet .nav-item { min-height: 44px; padding-block: 0; }
+.tablet .tree-row { height: 44px; }
+.touch .tree .twisty { width: 36px; height: 44px; margin-left: -8px; }
+.touch .tree .twisty.leaf { width: 24px; }
+.tablet .brand-home { min-height: 44px; }
+.tablet .brand { padding-block: 6px 4px; }
+.tablet .brand-toggle { opacity: 1; }
+.tablet .side-search { padding: 10px; }
+.tablet .side-kbd, .tablet .lang-switch { display: none; } /* both are in the settings or need a keyboard */
+.tablet .tree-row .tree-actions { display: none; }
+.tablet .tree-row.active .tree-actions { display: flex; }
+.tablet .tree-row .tree-actions > :not(:last-child) { display: none; } /* "⋯" has them, too */
+.tablet .sidebar.rail { width: 68px; padding: calc(10px + env(safe-area-inset-top)) 0 calc(10px + env(safe-area-inset-bottom)); gap: 4px; }
+.tablet .rail-item { width: 48px; height: 48px; }
+.tablet .rail-item svg.icon { width: 21px; height: 21px; }
+.tablet .btn:not(.small) { min-height: 44px; }
+.tablet .home-notes button { min-height: 48px; }
+.tablet .note-top { height: 56px; padding-inline: 20px; }
+.tablet .study-chip { min-height: 42px; padding-inline: 14px; font-size: 14px; }
+.tablet .crumbs button { min-height: 44px; }
+.tablet .more-menu button, .tablet .context-menu button { min-height: 46px; font-size: 15px; padding-inline: 12px; }
+.tablet .folder-notes li button { min-height: 50px; }
+.tablet .conn-list button, .tablet .conn-toggle, .tablet .fc-note, .tablet .graph-actions .icon-btn { min-height: 44px; }
+.touch .graph .seg button { min-height: 38px; }
+
+/* ---------- a phone on its side: the card at the left, the buttons at the right under the thumb ---------- */
+@media (max-height: 500px) {
+  .phone .study-top { padding: 0 16px; max-width: none; }
+  .phone .study-deck select { min-height: 32px; }
+  .phone .stage { flex: 1 1 0; flex-direction: row; align-items: stretch; gap: 16px; padding: 8px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .phone .stage .deck { flex: 1; width: auto; min-width: 0; margin: 0; display: flex; }
+  .phone .stage .fc { flex: 1; min-width: 0; min-height: 0; padding: 10px 20px 14px; --fc-max: calc(100dvh - 170px); }
+  .phone .stage .flip-inner { min-height: 0; }
+  .phone .stage .deck.stacked::before, .phone .stage .deck.stacked::after { display: none; }
+  .phone .stage .study-actions { position: static; background: none; width: 190px; flex: none; margin: 0; padding: 0; display: flex; flex-direction: column; justify-content: flex-end; }
+  .phone .stage .grade { flex: 1; grid-template-columns: 1fr; gap: 6px; }
+  .phone .stage .grade-btn { min-height: 44px; padding: 4px 14px; flex-direction: row; justify-content: space-between; }
+  .phone .stage .reveal-row { flex-direction: column-reverse; align-items: stretch; }
+  .phone .stage .reveal-btn { flex: none; min-height: 72px; }
+  .phone .study-undo { width: auto; }
+  .phone .stage .fc-image img { max-height: calc(100dvh - 190px); }
+  .phone .study-summary { padding-block: 0 12px; gap: 8px; }
+  .phone .summary-ring { width: 110px; height: 110px; }
+  .phone .cf-stage { flex-direction: column; align-items: center; }
+  .phone .cf-stage .study-actions { width: min(520px, 100%); position: sticky; bottom: 0; }
+  .phone .cf-stage .cf-grade { grid-template-columns: 1fr 1fr; }
+}

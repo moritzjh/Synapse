@@ -2745,21 +2745,21 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
 .phone-bar-end > .muted { padding-right: 10px; white-space: nowrap; }
 
 /* sizes */
-.phone .btn.small { min-height: 40px; padding-inline: 12px; font-size: 14px; }
-.phone .icon-btn { width: 42px; height: 42px; flex: none; }
-.phone .icon-btn svg.icon { width: 19px; height: 19px; }
-.phone :is(.text-input:not(textarea), .field input, .field select) { min-height: 44px; }
-.phone :is(.check, .set-check, .pick-list label, .ask-pick, .gp-row.clickable, .brain-switch) { min-height: 44px; }
-.phone input[type='checkbox']:not(.switch) { width: 20px; height: 20px; flex: none; }
-.phone .switch { width: 44px; height: 26px; }
-.phone .switch::after { width: 20px; height: 20px; top: 3px; left: 3px; }
-.phone .switch:checked::after { transform: translateX(18px); }
-.phone .link-btn { padding: 11px 4px; margin: -11px -4px; }
-.phone .seg button { min-height: 40px; padding-inline: 14px; font-size: 14px; }
-.phone .chip-btn { min-height: 40px; padding-inline: 14px; font-size: 14px; }
-.phone details > summary { min-height: 44px; display: flex; align-items: center; gap: 6px; }
-.phone details > summary::after { content: '›'; margin-left: auto; padding: 0 6px; color: var(--muted); font-size: 18px; transition: transform .12s; }
-.phone details[open] > summary::after { transform: rotate(90deg); }
+.touch .btn.small { min-height: 40px; padding-inline: 12px; font-size: 14px; }
+.touch .icon-btn { width: 42px; height: 42px; flex: none; }
+.touch .icon-btn svg.icon { width: 19px; height: 19px; }
+.touch :is(.text-input:not(textarea), .field input, .field select) { min-height: 44px; }
+.touch :is(.check, .set-check, .pick-list label, .ask-pick, .gp-row.clickable, .brain-switch) { min-height: 44px; }
+.touch input[type='checkbox']:not(.switch) { width: 20px; height: 20px; flex: none; }
+.touch .switch { width: 44px; height: 26px; }
+.touch .switch::after { width: 20px; height: 20px; top: 3px; left: 3px; }
+.touch .switch:checked::after { transform: translateX(18px); }
+.touch .link-btn { padding: 11px 4px; margin: -11px -4px; }
+.touch .seg button { min-height: 40px; padding-inline: 14px; font-size: 14px; }
+.touch .chip-btn { min-height: 40px; padding-inline: 14px; font-size: 14px; }
+.touch details > summary { min-height: 44px; display: flex; align-items: center; gap: 6px; }
+.touch details > summary::after { content: '›'; margin-left: auto; padding: 0 6px; color: var(--muted); font-size: 18px; transition: transform .12s; }
+.touch details[open] > summary::after { transform: rotate(90deg); }
 
 /* dialogs come from the bottom, above the keyboard */
 .phone .more-scrim { display: block; position: fixed; inset: 0; z-index: 59; }

@@ -1,5 +1,6 @@
 import { t } from './i18n'
 import { afterLogout, beforeLogout } from './offline'
+import { forgetResume } from './resume'
 
 /** Whether this browser may use Synapse, see backend/src/access.hpp. */
 export interface Session {
@@ -71,6 +72,7 @@ export async function logout() {
   if (!(await beforeLogout())) return
   await accessRequest('/auth/logout', 'POST')
   await afterLogout()
+  forgetResume()
   location.reload()
 }
 

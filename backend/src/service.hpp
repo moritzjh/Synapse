@@ -104,7 +104,7 @@ class Service {
 
   // flashcards
   nlohmann::json note_cards(int64_t note_id);
-  nlohmann::json review_queue(const CardScope& scope, int limit = 100, bool refs = false);  // refs: see card_ref
+  nlohmann::json review_queue(const CardScope& scope, int limit = 100, bool refs = false, bool ahead = false);  // refs: see card_ref
   // Everything that is due until then, for a device that will be without a connection. `days` of new cards.
   nlohmann::json cards_ahead(int64_t until, int days, int limit);
   nlohmann::json review_stats(const CardScope& scope);

@@ -440,6 +440,12 @@ void test_vault_scopes() {
     CHECK(total("O'Brien") == 1);        // quoted safely
     // a scoped session introduces all of its new cards, regardless of the daily limit
     CHECK(svc.review_queue({0, "Uni"}).size() == 2);
+    // a forgotten card is not due yet, but there for somebody who asks for it
+    svc.review_card(svc.review_queue({0, "Uni"})[0]["id"], 1);
+    CHECK(svc.review_queue({0, "Uni"}).size() == 1);
+    CHECK(svc.review_queue({0, "Uni"}, 100, false, true).size() == 2);
+    svc.review_card(svc.review_queue({0, "Unikram"})[0]["id"], 4);  // learned: not before its day
+    CHECK(svc.review_queue({0, "Unikram"}, 100, false, true).empty());
 
     svc.set_folder_meta("Uni/Bio", "green", "🧬");
     svc.rename_folder("Uni", "Studium");

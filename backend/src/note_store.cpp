@@ -778,14 +778,14 @@ int NoteStore::new_limit(int64_t now, int new_per_day, const CardScope& scope) {
   return std::max(base, boost);
 }
 
-std::vector<Card> NoteStore::review_queue(int64_t now, int new_per_day, int limit, const CardScope& scope) {
+std::vector<Card> NoteStore::review_queue(int64_t now, int new_per_day, int limit, const CardScope& scope, int64_t ahead) {
   std::lock_guard lock(mu_);
   std::vector<Card> out;
   {
     // Cards of the nearest exam first, then by due date.
-    Stmt s(db_, card_select("c.state != 0 AND c.due <= ?" + in_scope(scope) +
-                            " ORDER BY exam_date IS NULL, exam_date, c.due LIMIT ?").c_str());
-    s.bind(1, now).bind(2, static_cast<int64_t>(limit));
+    Stmt s(db_, card_select("c.state != 0 AND c.due <= CASE c.state WHEN 2 THEN ?1 ELSE ?3 END" + in_scope(scope) +
+                            " ORDER BY exam_date IS NULL, exam_date, c.due LIMIT ?2").c_str());
+    s.bind(1, now).bind(2, static_cast<int64_t>(limit)).bind(3, now + ahead);
     out = query_cards(s);
   }
   int room = std::min<int>(new_limit(now, new_per_day, scope), limit - static_cast<int>(out.size()));
