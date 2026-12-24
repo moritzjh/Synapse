@@ -1154,6 +1154,29 @@ signature 727976014412ae29486708852aca5ba35f526019df3b2c704d9a998ae39cf77c3ca8fb
   for (const auto& k : update_signature::trusted_keys()) CHECK(k.size() == 64 && k.find_first_not_of("0123456789abcdef") == std::string::npos);
 }
 
+// The old Synapse is still closing while the new one starts
+static void test_busy_database() {
+  const auto file = std::filesystem::temp_directory_path() / ("synapse-busy-" + std::to_string(std::random_device{}()) + ".db");
+  {
+    Db first(file.string());
+    first.exec("CREATE TABLE t (x); BEGIN EXCLUSIVE; INSERT INTO t VALUES (1);");
+    std::thread closing([&] {
+      std::this_thread::sleep_for(std::chrono::milliseconds(300));
+      first.exec("COMMIT");
+    });
+    bool ok = true;
+    try {
+      Db second(file.string());
+      second.exec("INSERT INTO t VALUES (2);");
+    } catch (const DbError&) {
+      ok = false;
+    }
+    closing.join();
+    CHECK(ok);
+  }
+  for (const char* end : {"", "-wal", "-shm"}) std::filesystem::remove(file.string() + end);
+}
+
 static void test_backups() {
   namespace fs = std::filesystem;
   // which ones stay
@@ -2763,6 +2786,7 @@ int main(int argc, char** argv) {
   test_headers();
   test_offline();
   test_update_signature();
+  test_busy_database();
   test_backups();
   test_ai_key_stays_with_its_address();
   test_ids_are_not_given_twice();

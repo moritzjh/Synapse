@@ -6,6 +6,8 @@ Db::Db(const std::string& path) {
     sqlite3_close(db_);
     throw DbError("cannot open db: " + msg);
   }
+  // After an update the old Synapse may still be closing while the new one starts.
+  sqlite3_busy_timeout(db_, 5000);
   try {
     exec("PRAGMA journal_mode=WAL;");
     exec("PRAGMA synchronous=NORMAL;");
