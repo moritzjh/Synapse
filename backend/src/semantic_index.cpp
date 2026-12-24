@@ -407,6 +407,7 @@ void SemanticIndex::relink_all() {
   const auto now = notes(true);
   if (!e || !now) return;
   std::vector<NoteStore::SemanticLink> links;
+  std::vector<float> crowds;
   const bool done = now->all(
       kLinksPerNote,
       [&](int64_t id, const Scored& best) {
@@ -415,8 +416,14 @@ void SemanticIndex::relink_all() {
       [&] {
         std::lock_guard lock(queue_mu_);
         return !stop_ && !relink_;  // shutting down, or already outdated
-      });
+      },
+      &crowds);
   if (!done || e != current()) return;
+  {
+    std::lock_guard changing(notes_mu_);
+    std::lock_guard lock(index_mu_);
+    if (notes_ && notes_->size() == crowds.size()) notes_->set_crowds(std::move(crowds));
+  }
   store_.replace_semantic_links(links);
   linked_notes_ = now->size();
 }

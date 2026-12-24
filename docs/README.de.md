@@ -253,8 +253,9 @@ das Frontend selbst aus.
 alle Texte einander ähnlich sehen: Notizen werden dann ohne diesen gemeinsamen Anteil verglichen, ab diesem Wert).
 
 **Genaueres Modell:** Unter Einstellungen → „Notizen verknüpfen“ lässt sich
-[paraphrase-multilingual-mpnet-base-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-mpnet-base-v2)
-(296 MB, int8) herunterladen. Es trennt Themen deutlich besser, auch bei Notizen mit viel Code. Der Download ist auf eine feste
+[bekko-embedding-v1-a25m](https://huggingface.co/hotchpotch/bekko-embedding-v1-a25m) (MIT, 234 MB) herunterladen. Es findet in
+unserem Test rund 40 % mehr zusammengehörige Notizen, ohne dass der Anteil der falschen steigt. Wer das frühere Modell
+paraphrase-multilingual-mpnet-base-v2 geladen hat, kann es weiter benutzen. Der Download ist auf eine feste
 Revision festgelegt und wird per SHA-256 geprüft; er landet im Einstellungsordner unter `models/`. Der Vergleich der Modelle
 liegt in `scripts/model-eval` (GitHub Action „Model eval“).
 

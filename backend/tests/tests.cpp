@@ -378,8 +378,12 @@ void test_similar_notes() {
   c.set_unlike({{3, 4}, {8, 9}});
   size_t seen = 0;
   bool equal = true;
-  CHECK(c.all(5, [&](int64_t id, const SimilarNotes::Scored& s) { ++seen, equal = equal && s == c.similar(id, 5); }, always));
-  CHECK(seen == 300 && equal);
+  std::vector<float> crowds;
+  CHECK(c.all(5, [&](int64_t id, const SimilarNotes::Scored& s) { ++seen, equal = equal && s == c.similar(id, 5); }, always, &crowds));
+  CHECK(seen == 300 && equal && crowds.size() == 300);
+  SimilarNotes known_crowds = c;
+  known_crowds.set_crowds(crowds);
+  CHECK(known_crowds.similar(8, 5) == c.similar(8, 5) && known_crowds.similar(77, 5) == c.similar(77, 5));
   CHECK(!c.all(5, [](int64_t, const SimilarNotes::Scored&) {}, [] { return false; }));
 
   // what is shipped for a model has the size of its vectors

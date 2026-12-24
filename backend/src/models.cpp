@@ -12,8 +12,8 @@ namespace fs = std::filesystem;
 using json = nlohmann::json;
 
 const std::vector<ModelManager::Model>& ModelManager::catalog() {
-  // Chosen with scripts/model-eval/pairs.py: of the notes written for checking it finds a third more that belong together
-  // than the shipped e5-small, with fewer wrong ones. MIT licence.
+  // Chosen with scripts/model-eval/pairs.py: of the notes written for checking it finds about 40 % more that belong together
+  // than the shipped e5-small, with no larger share of wrong ones. MIT licence.
   static const std::vector<Model> models = {
       {"bekko-embedding-v1-a25m",
        "bekko-embedding-v1-a25m",

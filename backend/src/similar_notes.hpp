@@ -45,7 +45,9 @@ class SimilarNotes {
   // Best first, not below the threshold, without those that do not fit. Empty if the note is not known.
   Scored similar(Id note, size_t k) const;
   // similar() of every note, but faster. Stops early and returns false if `go_on` says so.
-  bool all(size_t k, const std::function<void(Id, const Scored&)>& found, const std::function<bool()>& go_on) const;
+  // `crowds`: for set_crowds(), which makes similar() as fast as it is without them.
+  bool all(size_t k, const std::function<void(Id, const Scored&)>& found, const std::function<bool()>& go_on, std::vector<float>* crowds = nullptr) const;
+  void set_crowds(std::vector<float> crowds);
 
   size_t size() const { return ids_.size(); }
   // The two passages (their numbers) that are closest.
@@ -58,17 +60,13 @@ class SimilarNotes {
     std::vector<float> scale;  // makes the product of two rows a cosine
   };
   using Near = std::vector<std::pair<float, uint32_t>>;
-  struct Neighbours {
-    Near near;
-    float crowd = 0;
-  };
 
   void add(Passages& p, const std::vector<float>& placed) const;
   const float* row(size_t i) const { return whole_.data() + i * dim_; }
   float between(size_t a, size_t b) const;
-  Neighbours nearest(size_t i) const;
+  Near nearest(size_t i) const;
   static float crowd(const Near& near);
-  Scored rank(size_t i, size_t k, const std::function<const Neighbours&(size_t)>& near) const;
+  Scored rank(size_t i, size_t k, const std::function<const Near&(size_t)>& near, const std::function<float(size_t)>& crowd_of) const;
   std::vector<std::vector<uint32_t>> neighbours(const Pairs& pairs) const;
 
   Space space_;
@@ -78,5 +76,6 @@ class SimilarNotes {
   std::unordered_map<Id, uint32_t> index_;
   std::vector<float> whole_;         // size() × dim
   std::vector<Passages> passages_;   // empty for notes that are compared by their own vector
+  std::vector<float> crowds_;        // of the first notes, below 0: not known
   std::vector<std::vector<uint32_t>> links_, unlike_;
 };

@@ -109,6 +109,7 @@ void SimilarNotes::put(Id note, const std::vector<float>& vector) {
   }
   std::copy(v.begin(), v.end(), whole_.begin() + static_cast<std::ptrdiff_t>(it->second * dim_));
   passages_[it->second] = {};
+  if (it->second < crowds_.size()) crowds_[it->second] = -1;
 }
 
 void SimilarNotes::set_passages(Id note, const std::vector<std::vector<int8_t>>& passages) {
@@ -166,12 +167,11 @@ float SimilarNotes::between(size_t a, size_t b) const {
   return (sum / static_cast<float>(p->count) + back / static_cast<float>(q->count)) / 2;
 }
 
-SimilarNotes::Neighbours SimilarNotes::nearest(size_t i) const {
+SimilarNotes::Near SimilarNotes::nearest(size_t i) const {
   Near best;
   for (size_t j = 0; j < size(); ++j)
     if (j != i) keep(best, dot(row(i), row(j), dim_), static_cast<uint32_t>(j), kCandidates);
-  const float c = crowd(best);
-  return {std::move(best), c};
+  return best;
 }
 
 float SimilarNotes::crowd(const Near& near) {
@@ -183,14 +183,15 @@ float SimilarNotes::crowd(const Near& near) {
   return std::max(0.f, sum / static_cast<float>(kCrowdTo - kCrowdFrom));
 }
 
-SimilarNotes::Scored SimilarNotes::rank(size_t i, size_t k, const std::function<const Neighbours&(size_t)>& near) const {
+SimilarNotes::Scored SimilarNotes::rank(size_t i, size_t k, const std::function<const Near&(size_t)>& near,
+                                        const std::function<float(size_t)>& crowd_of) const {
   std::set<uint32_t> candidates;
-  for (const auto& [_, j] : near(i).near) {
+  for (const auto& [_, j] : near(i)) {
     candidates.insert(j);
     candidates.insert(links_[j].begin(), links_[j].end());
   }
   for (uint32_t l : links_[i])
-    for (const auto& [_, j] : near(l).near) candidates.insert(j);
+    for (const auto& [_, j] : near(l)) candidates.insert(j);
   candidates.erase(static_cast<uint32_t>(i));
   for (uint32_t j : unlike_[i]) candidates.erase(j);
 
@@ -207,7 +208,7 @@ SimilarNotes::Scored SimilarNotes::rank(size_t i, size_t k, const std::function<
            kUnlikeShare * (closest_of(unlike_[i], j) + closest_of(unlike_[j], i)) / 2;
   };
   Near best;
-  const auto crowded = [&](size_t a, size_t b) { return space_.crowd_share > 0 ? space_.crowd_share * (near(a).crowd + near(b).crowd) / 2 : 0.f; };
+  const auto crowded = [&](size_t a, size_t b) { return space_.crowd_share > 0 ? space_.crowd_share * (crowd_of(a) + crowd_of(b)) / 2 : 0.f; };
   const auto whole = [&](size_t a, size_t b) { return dot(row(a), row(b), dim_) - crowded(a, b); };
   for (uint32_t j : candidates) keep(best, candidates.size() > kCandidates ? adjusted(j, whole) : 0.f, j, kCandidates);
   Scored out;
@@ -223,33 +224,38 @@ SimilarNotes::Scored SimilarNotes::rank(size_t i, size_t k, const std::function<
 SimilarNotes::Scored SimilarNotes::similar(Id note, size_t k) const {
   const auto it = index_.find(note);
   if (it == index_.end()) return {};
-  std::map<size_t, Neighbours> near;
-  return rank(it->second, k, [&](size_t i) -> const Neighbours& {
-    const auto [n, added] = near.try_emplace(i);
+  std::map<size_t, Near> known;
+  const auto near = [&](size_t i) -> const Near& {
+    const auto [n, added] = known.try_emplace(i);
     if (added) n->second = nearest(i);
     return n->second;
-  });
+  };
+  return rank(it->second, k, near, [&](size_t i) { return i < crowds_.size() && crowds_[i] >= 0 ? crowds_[i] : crowd(near(i)); });
 }
 
-bool SimilarNotes::all(size_t k, const std::function<void(Id, const Scored&)>& found, const std::function<bool()>& go_on) const {
+void SimilarNotes::set_crowds(std::vector<float> crowds) { crowds_ = std::move(crowds); }
+
+bool SimilarNotes::all(size_t k, const std::function<void(Id, const Scored&)>& found, const std::function<bool()>& go_on, std::vector<float>* crowds) const {
   // Each pair once, in blocks that fit into the cache.
   constexpr size_t kBlock = 64;
-  std::vector<Neighbours> near(size());
+  std::vector<Near> near(size());
   for (size_t from = 0; from < size(); from += kBlock) {
     if (!go_on()) return false;
     const size_t to = std::min(size(), from + kBlock);
     for (size_t j = from + 1; j < size(); ++j)
       for (size_t i = from; i < std::min(to, j); ++i) {
         const float s = dot(row(i), row(j), dim_);
-        keep(near[i].near, s, static_cast<uint32_t>(j), kCandidates);
-        keep(near[j].near, s, static_cast<uint32_t>(i), kCandidates);
+        keep(near[i], s, static_cast<uint32_t>(j), kCandidates);
+        keep(near[j], s, static_cast<uint32_t>(i), kCandidates);
       }
   }
-  for (auto& n : near) n.crowd = crowd(n.near);
+  std::vector<float> crowd_of;
+  for (const auto& n : near) crowd_of.push_back(crowd(n));
   for (size_t i = 0; i < size(); ++i) {
     if (i % 256 == 0 && !go_on()) return false;
-    found(ids_[i], rank(i, k, [&](size_t n) -> const Neighbours& { return near[n]; }));
+    found(ids_[i], rank(i, k, [&](size_t n) -> const Near& { return near[n]; }, [&](size_t n) { return crowd_of[n]; }));
   }
+  if (crowds) *crowds = std::move(crowd_of);
   return true;
 }
 
