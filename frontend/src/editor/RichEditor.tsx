@@ -123,6 +123,14 @@ export default function RichEditor(props: Props) {
     content: props.initial,
     editable: !props.readOnly,
     editorProps: {
+      attributes: { 'aria-label': t('Text der Notiz'), 'aria-multiline': 'true', role: 'textbox' },
+      handleKeyDown: (view, event) => {
+        // Alt+F10 goes to the toolbar of what is selected, as in other editors; Escape comes back.
+        if (event.key !== 'F10' || !event.altKey) return false
+        const first = view.dom.parentElement?.querySelector<HTMLElement>('.bubble button') ?? document.querySelector<HTMLElement>('.bubble button')
+        first?.focus()
+        return !!first
+      },
       handlePaste: (_view, event) => {
         const files = [...(event.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'))
         if (!files.length || !editorRef.current) return false
@@ -238,7 +246,7 @@ function FormatMenu({ editor, ai }: { editor: Editor; ai: EditorAi | null }) {
         !e.isActive('mermaid')
       }
     >
-      <div className="bubble">
+      <Toolbar editor={editor} label={t('Text formatieren')}>
         <Btn on={s.bold} title={t('Fett (Strg+B)')} run={() => c().toggleBold().run()}><b>B</b></Btn>
         <Btn on={s.italic} title={t('Kursiv (Strg+I)')} run={() => c().toggleItalic().run()}><i>I</i></Btn>
         <Btn on={s.underline} title={t('Unterstrichen (Strg+U)')} run={() => c().toggleUnderline().run()}><u>U</u></Btn>
@@ -281,6 +289,7 @@ function FormatMenu({ editor, ai }: { editor: Editor; ai: EditorAi | null }) {
             <input
               autoFocus
               value={instruction}
+              aria-label={t('Was soll die KI ändern? z. B. kürzer, als Liste')}
               placeholder={t('Was soll die KI ändern? z. B. kürzer, als Liste')}
               onChange={(e) => setInstruction(e.target.value)}
               onKeyDown={(e) => {
@@ -296,7 +305,7 @@ function FormatMenu({ editor, ai }: { editor: Editor; ai: EditorAi | null }) {
             ))}
           </div>
         )}
-      </div>
+      </Toolbar>
     </BubbleMenu>
   )
 }
@@ -310,7 +319,7 @@ function TableMenu({ editor }: { editor: Editor }) {
       options={{ placement: 'top-start' }}
       shouldShow={({ editor: e, from, to }) => e.isActive('table') && from === to}
     >
-      <div className="bubble">
+      <Toolbar editor={editor} label={t('Tabelle')}>
         <Btn title={t('Zeile darunter')} run={() => c().addRowAfter().run()}>{t('+ Zeile')}</Btn>
         <Btn title={t('Spalte rechts')} run={() => c().addColumnAfter().run()}>{t('+ Spalte')}</Btn>
         <span className="sep" />
@@ -318,8 +327,28 @@ function TableMenu({ editor }: { editor: Editor }) {
         <Btn title={t('Spalte löschen')} run={() => c().deleteColumn().run()}>{t('− Spalte')}</Btn>
         <span className="sep" />
         <Btn title={t('Tabelle löschen')} run={() => c().deleteTable().run()}>{t('Löschen')}</Btn>
-      </div>
+      </Toolbar>
     </BubbleMenu>
+  )
+}
+
+/** Left and right move between the buttons, Escape goes back to the text. */
+function Toolbar({ editor, label, children }: { editor: Editor; label: string; children: React.ReactNode }) {
+  return (
+    <div
+      className="bubble" role="toolbar" aria-label={label}
+      onKeyDown={(e) => {
+        const all = [...e.currentTarget.querySelectorAll('button')]
+        const at = all.indexOf(e.target as HTMLButtonElement)
+        const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+        if (step && at >= 0) all[(at + step + all.length) % all.length].focus()
+        else if (e.key === 'Escape') editor.commands.focus()
+        else return
+        e.preventDefault()
+      }}
+    >
+      {children}
+    </div>
   )
 }
 
@@ -327,11 +356,15 @@ function Btn(p: { on?: boolean; title: string; run: () => void; children: React.
   return (
     <button
       className={p.on ? 'on' : ''}
+      type="button"
       title={p.title}
+      aria-pressed={p.on}
+      // on pressing, so the text keeps the focus and what is selected
       onMouseDown={(e) => {
         e.preventDefault()
         p.run()
       }}
+      onClick={(e) => e.detail === 0 && p.run()} // Enter and space
     >
       {p.children}
     </button>

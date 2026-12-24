@@ -19,6 +19,7 @@ import PageView, { type PageHandle, type Target } from './PageView'
 import { dismissed, dismiss, placeIn, rememberPlace } from './places'
 import SidePanel, { outlineOf, type OutlineEntry } from './SidePanel'
 import { boxesOf, findAll, findQuote, parseSelection, searchable, selectedRange, textBetween, type Range4, type Searchable } from './text'
+import { useDialog } from '../components/useDialog'
 
 interface Props {
   target: PdfTarget
@@ -438,6 +439,7 @@ export default function Viewer({ target, notes, onOpenNote, onSettings, onChange
     goTo(to)
   }
 
+  const dialogBox = useDialog()
   // ---- keyboard ----
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
   keys.current = (e) => {
@@ -487,7 +489,7 @@ export default function Viewer({ target, notes, onOpenNote, onSettings, onChange
   return (
     <>
       <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-        <div className="modal pdf-viewer" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="modal pdf-viewer" ref={dialogBox} role="dialog" aria-modal="true" aria-label={title}>
           <header>
             {phone && <button className="icon-btn" aria-label={t('Zurück')} title={t('Zurück')} onClick={() => (panel ? setPanel(false) : onClose())}><Icon name="back" /></button>}
             {!phone && <button className={`icon-btn ${panel ? 'on' : ''}`} aria-label={t('Inhalt und Markierungen')} title={t('Inhalt und Markierungen')} aria-expanded={panel} onClick={() => setPanel(!panel)}><Icon name="sidebar" /></button>}

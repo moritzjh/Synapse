@@ -9,6 +9,7 @@ import { pdfApi } from './api'
 import { cardRequest, clozeMarkdown, hasCloze, parseCard, questionMarkdown, type CardKind } from './cards'
 import NotePicker from './NotePicker'
 import type { Quote } from './Viewer'
+import { useDialog } from '../components/useDialog'
 
 interface Props {
   pdf: string
@@ -40,6 +41,7 @@ export default function CardDialog({ pdf, title, quote, notes, onSaved, onClose 
     return () => window.removeEventListener('keydown', esc, true)
   }, [onClose, picking])
 
+  const dialogBox = useDialog()
   useBack(onClose)
 
   const suggest = async () => {
@@ -89,7 +91,7 @@ export default function CardDialog({ pdf, title, quote, notes, onSaved, onClose 
   const note = notes.find((n) => n.id === where)
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal ask-cards" role="dialog" aria-modal="true" aria-label={t('Karteikarte machen')}>
+      <div className="modal ask-cards" ref={dialogBox} role="dialog" aria-modal="true" aria-label={t('Karteikarte machen')}>
         <header>
           <h2>{t('Karteikarte machen')}</h2>
           <button className="icon-btn" onClick={onClose} aria-label={t('Schließen')}><Icon name="x" /></button>

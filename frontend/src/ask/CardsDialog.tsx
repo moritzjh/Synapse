@@ -9,6 +9,7 @@ import { toDoc } from '../editor/doc'
 import { t } from '../i18n'
 import { cardLines, cardsMarkdown, cardsRequest } from './answer'
 import type { Passage } from './api'
+import { useDialog } from '../components/useDialog'
 
 interface Props {
   question: string
@@ -47,6 +48,7 @@ export default function CardsDialog({ question, answer, passages, cited, tree, o
       .finally(() => setBusy(false))
   }, [question, answer, passages, cited])
 
+  const dialogBox = useDialog()
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', esc)
@@ -81,7 +83,7 @@ export default function CardsDialog({ question, answer, passages, cited, tree, o
   const count = lines.split('\n').filter((l) => l.trim()).length
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal ask-cards" role="dialog" aria-modal="true" aria-label={t('Karten daraus machen')}>
+      <div className="modal ask-cards" ref={dialogBox} role="dialog" aria-modal="true" aria-label={t('Karten daraus machen')}>
         <header>
           <h2>{t('Karten daraus machen')}</h2>
           <button className="icon-btn" onClick={onClose} aria-label={t('Schließen')}><Icon name="x" /></button>

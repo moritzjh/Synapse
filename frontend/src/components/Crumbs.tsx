@@ -21,7 +21,7 @@ export default function Crumbs({ folder, tree, onFolder, onNote, currentIsLast }
   const parts = folder ? folder.split('/') : []
   const byPath = new Map<string, NoteSummary>(tree.notes.map((n) => [n.path, n]))
   return (
-    <nav className="crumbs">
+    <nav className="crumbs" aria-label={t('Ordner')}>
       <button onClick={() => onFolder('')}>{t('Notizen')}</button>
       {parts.map((name, i) => {
         const path = parts.slice(0, i + 1).join('/')
@@ -29,9 +29,9 @@ export default function Crumbs({ folder, tree, onFolder, onNote, currentIsLast }
         const last = currentIsLast && i === parts.length - 1
         return (
           <span key={path} className="crumb">
-            <span className="crumb-sep">›</span>
+            <span className="crumb-sep" aria-hidden="true">›</span>
             {last ? (
-              <span className="crumb-current">{name}</span>
+              <span className="crumb-current" aria-current="page">{name}</span>
             ) : (
               <button onClick={() => (owner ? onNote(owner.id) : onFolder(path))}>
                 {!owner && tree.folder_meta?.[path]?.icon && <FolderGlyph meta={tree.folder_meta[path]} />}

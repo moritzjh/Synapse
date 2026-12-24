@@ -4,6 +4,7 @@ import { titleOf, type NoteSummary } from '../api'
 import { Icon } from '../components/Icons'
 import { recentNotes } from '../components/search'
 import { t } from '../i18n'
+import { useDialog } from '../components/useDialog'
 
 interface Props {
   notes: NoteSummary[]
@@ -23,6 +24,7 @@ export default function NotePicker({ notes, heading, onPick, onClose }: Props) {
     return () => window.removeEventListener('keydown', esc, true)
   }, [onClose])
 
+  const dialogBox = useDialog()
   useBack(onClose)
 
   const found = useMemo(() => {
@@ -47,7 +49,7 @@ export default function NotePicker({ notes, heading, onPick, onClose }: Props) {
   }
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal ask-picker" role="dialog" aria-modal="true" aria-label={heading}>
+      <div className="modal ask-picker" ref={dialogBox} role="dialog" aria-modal="true" aria-label={heading}>
         <header>
           <h2>{heading}</h2>
           <button className="icon-btn" onClick={onClose} aria-label={t('Schließen')}><Icon name="x" /></button>

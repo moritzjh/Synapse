@@ -7,6 +7,7 @@ import { readNewPdfs } from '../ask/pdfText'
 import { locale, t } from '../i18n'
 import { APPS, lastImport, listPlan, makePlans, rememberImport, runPlans, undoImport, type LastImport, type PickedFile, type Plan, type Result } from './plan'
 import { parseCards, type Separator } from './table'
+import { useDialog } from '../components/useDialog'
 
 /** Where to find the file in the other app. */
 const HOW: [string, string][] = [
@@ -73,6 +74,7 @@ export default function ImportHub({ onClose, onDone }: Props) {
   const phone = usePhone()
   useBack(() => !busy && (phase.step === 'paste' || phase.step === 'check' || phase.step === 'error' ? setPhase({ step: 'pick' }) : onClose()))
 
+  const dialogBox = useDialog()
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose()
     window.addEventListener('keydown', esc)
@@ -126,7 +128,7 @@ export default function ImportHub({ onClose, onDone }: Props) {
   const title = phase.step === 'paste' ? t('Karten einfügen') : phase.step === 'check' ? t('Das hat Synapse gefunden') : t('Importieren')
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && phase.step !== 'paste' && onClose()}>
-      <div className="modal import-modal" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="modal import-modal" ref={dialogBox} role="dialog" aria-modal="true" aria-label={title}>
         <header>
           <h2>
             {(phase.step === 'paste' || phase.step === 'check') && <button className="icon-btn" onClick={() => setPhase({ step: 'pick' })} title={t('Zurück')}><Icon name="back" /></button>}
@@ -168,7 +170,7 @@ export default function ImportHub({ onClose, onDone }: Props) {
               </label>}
               <button className="btn" onClick={() => setPhase({ step: 'paste' })}><Icon name="cards" /> {t('Karten einfügen')}</button>
             </div>
-            <details className="import-how-all" open={!phone}>
+            <details className="import-how-all">
             <summary className="import-how-title">{t('So bekommst du die Datei')}</summary>
             <div className="import-how">
               {HOW.map(([name, text]) => (

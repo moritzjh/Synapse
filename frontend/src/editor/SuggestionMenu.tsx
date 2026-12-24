@@ -1,5 +1,6 @@
 import { Fragment, forwardRef, useEffect, useImperativeHandle, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { t } from '../i18n'
 import type { SuggestionKeyDownProps, SuggestionOptions, SuggestionProps } from '@tiptap/suggestion'
 
 export interface MenuItem {
@@ -46,13 +47,26 @@ const Menu = forwardRef<MenuHandle, MenuProps>(({ items, command, empty }, ref) 
     },
   }))
 
+  // The cursor stays in the text; a screen reader is told there which entry is chosen.
+  useEffect(() => {
+    const text = document.activeElement
+    if (!text?.classList.contains('ProseMirror')) return
+    text.setAttribute('aria-controls', 'suggest-menu')
+    if (items.length) text.setAttribute('aria-activedescendant', `suggest-${index}`)
+    return () => ['aria-controls', 'aria-activedescendant'].forEach((a) => text.removeAttribute(a))
+  }, [index, items])
+
   return (
-    <div className="suggest-menu">
+    <div className="suggest-menu" id="suggest-menu" {...(items.length ? { role: 'listbox', 'aria-label': t('Vorschläge') } : { role: 'status' })}>
       {items.length === 0 && <div className="suggest-empty">{empty}</div>}
       {items.map((item, i) => (
         <Fragment key={item.title + i}>
-          {item.group && item.group !== items[i - 1]?.group && <div className="suggest-group">{item.group}</div>}
+          {item.group && item.group !== items[i - 1]?.group && <div className="suggest-group" role="presentation">{item.group}</div>}
           <button
+            id={`suggest-${i}`}
+            role="option"
+            aria-selected={i === index}
+            tabIndex={-1}
             className={i === index ? 'active' : ''}
             ref={i === index ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
             onMouseEnter={() => setIndex(i)}

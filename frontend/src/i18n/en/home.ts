@@ -13,7 +13,6 @@ export default {
   'Noch keine Karteikarten': 'No flashcards yet',
   'Schreibe in einer Notiz': 'Write',
   ', schon kannst du sie lernen.': ' in a note, and you can study it.',
-  'Karten entstehen direkt beim Schreiben in deinen Notizen:': 'Cards are made while you write your notes:',
   '1 Karte wartet': '1 card is waiting',
   '{n} Karten warten': '{n} cards are waiting',
   '{due} zum Wiederholen, {new} neu': '{due} to review, {new} new',

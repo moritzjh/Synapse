@@ -80,17 +80,19 @@ export default function FolderPage({ path, tree, onFolder, onNote, onCanvas, onC
       .filter(Boolean)
       .join(' · ')
   }
+  const isEmpty = !subfolders.length && !notes.length && !canvases.length
+  const more = (
+    <MoreMenu items={[
+      { icon: 'canvas', label: t('Neue Leinwand'), run: () => onCreateCanvas(path) },
+      { icon: 'folder', label: t('Neuer Unterordner'), run: newFolder },
+      !!path && { icon: 'edit', label: t('Farbe und Symbol ändern'), run: () => setPicking(true) },
+    ]} />
+  )
   const toStudy = stats ? stats.due + stats.new : 0
 
   return (
     <div className="scroll">
-      <BarEnd>
-        <MoreMenu items={[
-          { icon: 'canvas', label: t('Neue Leinwand'), run: () => onCreateCanvas(path) },
-          { icon: 'folder', label: t('Neuer Unterordner'), run: newFolder },
-          !!path && { icon: 'edit', label: t('Farbe und Symbol ändern'), run: () => setPicking(true) },
-        ]} />
-      </BarEnd>
+      {phone && <BarEnd>{more}</BarEnd>}
       <div className="note-top">
         <Crumbs folder={path} tree={tree} onFolder={onFolder} onNote={onNote} currentIsLast />
       </div>
@@ -125,15 +127,10 @@ export default function FolderPage({ path, tree, onFolder, onNote, onCanvas, onC
             {stats && stats.total > 0 && ` · ${cardCount(stats.total)}`}
           </span>
           <span className="folder-actions">
-            {!phone && <><button className="btn ghost" onClick={() => onCreateNote({ folder: path || undefined })}>
-              <Icon name="plus" /> {t('Notiz')}
-            </button>
-            <button className="btn ghost" onClick={() => onCreateCanvas(path)}>
-              <Icon name="canvas" /> {t('Leinwand')}
-            </button>
-            <button className="btn ghost" onClick={newFolder}>
-              <Icon name="folder" /> {t('Unterordner')}
-            </button></>}
+            {!phone && more}
+            {!phone && !isEmpty && <button className="btn" onClick={() => onCreateNote({ folder: path || undefined })}>
+              <Icon name="plus" /> {t('Neue Notiz')}
+            </button>}
             {stats && stats.total > 0 && (
               <button className="btn study-btn" onClick={() => onStudy(path, name)}>
                 <Icon name="cards" /> {t('Lernen')}
@@ -184,10 +181,10 @@ export default function FolderPage({ path, tree, onFolder, onNote, onCanvas, onC
           </ul>
         )}
 
-        {!subfolders.length && !notes.length && !canvases.length && (
+        {isEmpty && (
           <div className="folder-empty">
             <p>{t('Dieser Ordner ist leer.')}</p>
-            <button className="btn" onClick={() => onCreateNote({ folder: path || undefined })}>{t('Erste Notiz anlegen')}</button>
+            <button className="btn primary" onClick={() => onCreateNote({ folder: path || undefined })}>{t('Erste Notiz anlegen')}</button>
           </div>
         )}
       </div>

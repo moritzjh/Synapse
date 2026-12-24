@@ -93,9 +93,10 @@ interface Props {
   onOpenNote: (id: number) => void
   onChanged: () => void
   onConfuse: () => void
+  onCreateNote: () => void
 }
 
-export default function Review({ exam, scope, exams, onExam, onOpenNote, onChanged, onConfuse }: Props) {
+export default function Review({ exam, scope, exams, onExam, onOpenNote, onChanged, onConfuse, onCreateNote }: Props) {
   const path = scope?.path
   const [queue, setQueue] = useState<Card[] | null>(null)
   const [stats, setStats] = useState<ReviewStats | null>(null)
@@ -201,13 +202,14 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
     )
   const current = exams.find((e) => e.id === exam)
   const total = done + queue.length
+  const noCards = !scope && !exam && stats.total === 0
 
   return (
     <div className="scroll study">
-      <div className="study-top">
+      {!noCards && <div className="study-top">
         <label className="study-deck">
           <Icon name="cards" />
-          <select value={scope ? -1 : exam ?? 0} onChange={(e) => onExam(Number(e.target.value) || undefined)}>
+          <select aria-label={t('Welche Karten')} value={scope ? -1 : exam ?? 0} onChange={(e) => onExam(Number(e.target.value) || undefined)}>
             {scope && <option value={-1}>{scope.name}</option>}
             <option value={0}>{t('Alle Karten')}</option>
             {!offline && exams.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
@@ -224,10 +226,10 @@ export default function Review({ exam, scope, exams, onExam, onOpenNote, onChang
           <span title={t('neue Karten heute')}><i className="dot-new" />{stats.new}</span>
           <span title={t('fällige Wiederholungen')}><i className="dot-due" />{stats.due}</span>
         </div>
-      </div>
+      </div>}
 
       {!card ? (
-        <Summary ratings={ratings} noCards={!scope && !exam && stats.total === 0} examName={scope?.name ?? current?.name} onAgain={load} onConfuse={offline || !stats.total ? undefined : onConfuse} />
+        <Summary ratings={ratings} noCards={noCards} onCreateNote={onCreateNote} examName={scope?.name ?? current?.name} onAgain={load} onConfuse={offline || !stats.total ? undefined : onConfuse} />
       ) : (
         <div className="stage">
           <div className={`deck ${queue.length > 1 ? 'stacked' : ''}`}>
@@ -362,7 +364,7 @@ function CardBody({ card, revealed, allRevealed, reveal }: { card: Card; reveale
   )
 }
 
-function Summary({ ratings, noCards, examName, onAgain, onConfuse }: { ratings: Rating[]; noCards: boolean; examName?: string; onAgain: () => void; onConfuse?: () => void }) {
+function Summary({ ratings, noCards, examName, onAgain, onConfuse, onCreateNote }: { ratings: Rating[]; noCards: boolean; onCreateNote: () => void; examName?: string; onAgain: () => void; onConfuse?: () => void }) {
   const confuse = onConfuse && <button className="link-btn" onClick={onConfuse}>{t('Ähnliche Karten üben')}</button>
   const n = ratings.length
   if (!n) {
@@ -370,10 +372,10 @@ function Summary({ ratings, noCards, examName, onAgain, onConfuse }: { ratings: 
       <div className="study-empty">
         <div className="study-empty-mark"><Icon name="cards" /></div>
         <h2>{noCards ? t('Noch keine Karteikarten') : examName ? t('Alles gelernt für {name}', { name: examName }) : t('Alles gelernt')}</h2>
-        <p>
-          {noCards ? t('Karten entstehen direkt beim Schreiben in deinen Notizen:') : t('Neue Karten entstehen direkt beim Schreiben:')} <code>{t('Frage >> Antwort')}</code>, <code>{t('Begriff :: Definition')}</code>,{' '}
-          <code>{'{{' + t('Lückenwort') + '}}'}</code>, {t('eine Liste unter')} <code>{t('Frage >>')}</code> {t('oder ein abgedecktes Bild.')}
-        </p>
+        {noCards && <>
+          <p>{t('Schreibe in einer Notiz')} <code>{t('Frage >> Antwort')}</code>{t(', schon kannst du sie lernen.')}</p>
+          <button className="btn primary big" onClick={onCreateNote}>{t('Neue Notiz')}</button>
+        </>}
         {confuse}
       </div>
     )

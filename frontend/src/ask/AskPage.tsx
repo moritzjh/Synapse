@@ -281,9 +281,9 @@ export default function AskPage({ tree, onOpenSource, onOpenNote, onSettings, on
         <button className="btn ghost" aria-expanded={!!chats} onClick={() => (chats ? setChats(null) : askApi.chats().then(setChats).catch((e) => setError(e.message)))}>
           <Icon name="clock" /> {t('Verlauf')}
         </button>
-        <button className="btn ghost" onClick={fresh} disabled={empty && !review}>
+        {!(empty && !review) && <button className="btn ghost" onClick={fresh}>
           <Icon name="plus" /> {t('Neu')}
-        </button>
+        </button>}
       </div>
 
       {chats && (

@@ -3,6 +3,7 @@ import app from './app'
 import backups from './backups'
 import brain from './brain'
 import database from './database'
+import desk from './desk'
 import editor from './editor'
 import features from './features'
 import home from './home'
@@ -18,4 +19,4 @@ import study from './study'
 import sync from './sync'
 import views from './views'
 
-export const EN: Record<string, string> = { ...app, ...views, ...editor, ...database, ...features, ...access, ...history, ...imports, ...home, ...study, ...sources, ...security, ...pdf, ...brain, ...publish, ...sync, ...offline, ...backups, ...short }
+export const EN: Record<string, string> = { ...app, ...views, ...editor, ...database, ...desk, ...features, ...access, ...history, ...imports, ...home, ...study, ...sources, ...security, ...pdf, ...brain, ...publish, ...sync, ...offline, ...backups, ...short }

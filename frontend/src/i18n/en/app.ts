@@ -77,7 +77,6 @@ export default {
   sicher: 'mastered',
   fällig: 'due',
   'Keine Notizen ausgewählt': 'No notes selected',
-  'Noch keine Prüfungen.': 'No exams yet.',
   Name: 'Name',
   'z. B. Biologie-Klausur': 'e.g. Biology exam',
   Datum: 'Date',

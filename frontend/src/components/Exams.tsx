@@ -26,6 +26,8 @@ export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Prop
   const phone = usePhone()
   useBack(() => setEditing(null), !!editing)
 
+  const next = exams.filter((e) => e.date > Date.now() - DAY).sort((a, b) => a.date - b.date)[0]
+
   const save = async (input: ExamInput) => {
     if (editing === 'new') await examApi.create(input)
     else if (editing) await examApi.update(editing.id, input)
@@ -35,7 +37,7 @@ export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Prop
 
   return (
     <div className="scroll">
-      <div className="page wide exam-page">
+      <div className="page exam-page">
         <h1 className="page-title">{phone && editing ? (editing === 'new' ? t('Prüfung anlegen') : t('Prüfung ändern')) : t('Prüfungen')}</h1>
         {!(phone && editing) && <p className="page-sub">{t('Synapse verteilt die Karten so, dass du rechtzeitig fertig bist.')}</p>}
 
@@ -48,7 +50,7 @@ export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Prop
             onCancel={() => setEditing(null)}
           />
         ) : (
-          <button className="btn" style={{ marginBottom: 18 }} onClick={() => setEditing('new')}>
+          <button className={exams.length ? 'btn' : 'btn primary'} style={{ marginBottom: 18 }} onClick={() => setEditing('new')}>
             <Icon name="plus" /> {t('Prüfung anlegen')}
           </button>
         )}
@@ -60,14 +62,14 @@ export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Prop
             const learned = p.cards - p.new - p.mastered
             return (
               <div className="exam" key={e.id}>
-                <h3>{e.name}</h3>
+                <h2>{e.name}</h2>
                 <div className={`when ${days < 0 ? 'past' : ''}`}>
                   {new Date(e.date).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}
                   {' · '}
                   <b>{days < 0 ? t('vorbei') : days === 0 ? t('heute') : days === 1 ? t('morgen') : t('in {n} Tagen', { n: days })}</b>
                 </div>
                 <div className="exam-actions">
-                  <button className="btn primary" onClick={() => onStudy(e.id)} disabled={!p.cards}>{t('Lernen')}</button>
+                  <button className={e === next ? 'btn primary' : 'btn'} onClick={() => onStudy(e.id)} disabled={!p.cards}>{t('Lernen')}</button>
                   <button className="btn" onClick={() => onTest(e.id)} title={t('Test auf Zeit über alle Notizen dieser Prüfung')}>{t('Probeprüfung')}</button>
                   <MoreMenu items={[
                     { icon: 'edit', label: t('Bearbeiten'), run: () => setEditing(e) },
@@ -93,7 +95,6 @@ export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Prop
               </div>
             )
           })}
-          {exams.length === 0 && !editing && <p className="muted">{t('Noch keine Prüfungen.')}</p>}
         </div>}
       </div>
     </div>
@@ -144,7 +145,7 @@ function ExamForm({ exam, notes, onSave, onCancel }: {
       </div>
       <div className="field">
         {t('Notizen ({n})', { n: picked.size })}
-        {notes.length > 8 && <input type="search" placeholder={t('Filtern')} value={filter} onChange={(e) => setFilter(e.target.value)} />}
+        {notes.length > 8 && <input type="search" aria-label={t('Filtern')} placeholder={t('Filtern')} value={filter} onChange={(e) => setFilter(e.target.value)} />}
         <div className="pick-list">
           {visible.map((n) => (
             <label key={n.id}>

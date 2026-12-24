@@ -521,6 +521,13 @@ export default function NotePage(props: Props) {
             }
           }}
           className="title-input"
+          aria-label={t('Titel')}
+          onKeyDown={(e) => {
+            // on into the text, as everywhere else
+            if ((e.key !== 'Enter' && e.key !== 'ArrowDown') || e.nativeEvent.isComposing || !editorObj || source !== null) return
+            e.preventDefault()
+            editorObj.commands.focus('start')
+          }}
           value={title}
           placeholder={t('Ohne Titel')}
           onChange={(e) => {
@@ -572,6 +579,7 @@ export default function NotePage(props: Props) {
         {source !== null ? (
           <textarea
             className="source-editor"
+            aria-label={t('Markdown-Quelltext')}
             value={source}
             spellCheck={false}
             onChange={(e) => {
@@ -682,13 +690,13 @@ function ConnSection({ id, title, count, closedByDefault, children }: { id: stri
   }
   return (
     <section className={open ? 'open' : ''}>
-      <h4>
+      <h2>
         <button className="conn-toggle" aria-expanded={open} onClick={toggle}>
           <Icon name="chevron" />
           {title}
           <span className="conn-count">{count}</span>
         </button>
-      </h4>
+      </h2>
       {open && children}
     </section>
   )

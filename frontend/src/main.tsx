@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import 'katex/dist/katex.min.css'
 import './index.css'
 import './keyboard'
+import './dialogs'
 import Gate from './components/Gate'
 
 // Desktop app: links to websites open in the normal browser, not inside the app window.

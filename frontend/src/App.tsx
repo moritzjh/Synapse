@@ -284,6 +284,7 @@ export default function App() {
     : view.kind === 'settings' ? t(TABS.find(([id]) => id === view.tab)?.[1] ?? 'Einstellungen')
     : view.kind === 'trash' ? t('Papierkorb')
     : 'Synapse'
+  useEffect(() => void (document.title = heading === 'Synapse' ? heading : `${heading} – Synapse`), [heading])
 
   return (
     <div className={`app ${phone ? 'phone' : ''} ${phone && drawer ? 'drawer-open' : ''}`}>
@@ -321,6 +322,8 @@ export default function App() {
         <Palette notes={notes} canvases={tree.canvases ?? []} current={openId} commands={commands} onOpenNote={openNote} onOpenCanvas={openCanvas} onCreate={createNote} onClose={() => setSwitching(false)} />
       )}
       <main className="main">
+        {/* pages whose name is not on the screen; a phone has it in the bar */}
+        {!phone && (view.kind === 'note' || view.kind === 'review' || view.kind === 'graph' || view.kind === 'canvas') && <h1 className="visually-hidden">{heading}</h1>}
         {phone && !((view.kind === 'note' || view.kind === 'canvas') && !local) && (
           <header className="phone-bar">
             {view.kind === 'home' ? (
@@ -340,7 +343,7 @@ export default function App() {
         <OfflineLine />
         <UpdateBanner />
         <RecoveredNotice />
-        {error && <div className="error-bar">{error}</div>}
+        {error && <div className="error-bar" role="alert">{error}</div>}
         <Suspense fallback={<div className="scroll" />}>
         {local && view.kind === 'note' ? (
           <OfflineNote key={view.id} id={view.id} tree={tree} onOpenNote={openNote} />
@@ -412,10 +415,15 @@ export default function App() {
             onOpenNote={openNote}
             onChanged={refreshMeta}
           />
+        ) : view.kind === 'graph' && loaded && !notes.length ? (
+          <div className="scroll"><div className="empty-state">
+            <p>{t('Hier siehst du später, wie deine Notizen zusammenhängen.')}</p>
+            <button className="btn primary" onClick={() => createNote()}>{t('Erste Notiz schreiben')}</button>
+          </div></div>
         ) : view.kind === 'graph' ? (
           <GraphView key={view.focus ?? 0} focus={view.focus} onOpen={openNote} onFocus={(focus) => setView({ kind: 'graph', focus })} onStudy={study} exams={exams} />
         ) : view.kind === 'review' ? (
-          <Review key={`${view.exam ?? 0}:${view.scope?.path ?? ''}`} exam={view.exam} scope={view.scope} exams={exams} onExam={(exam) => setView({ kind: 'review', exam })} onOpenNote={openNote} onChanged={refreshMeta} onConfuse={() => setView({ kind: 'confuse', exam: view.exam, scope: view.scope })} />
+          <Review key={`${view.exam ?? 0}:${view.scope?.path ?? ''}`} exam={view.exam} scope={view.scope} exams={exams} onExam={(exam) => setView({ kind: 'review', exam })} onOpenNote={openNote} onChanged={refreshMeta} onConfuse={() => setView({ kind: 'confuse', exam: view.exam, scope: view.scope })} onCreateNote={() => createNote()} />
         ) : view.kind === 'folder' ? (
           <FolderPage
             path={view.path}

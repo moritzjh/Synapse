@@ -4,6 +4,7 @@ import { titleOf, type Tree } from '../api'
 import { Icon } from '../components/Icons'
 import { t } from '../i18n'
 import { type PdfSource, type Scope } from './api'
+import { useDialog } from '../components/useDialog'
 
 interface Props {
   tree: Tree
@@ -44,6 +45,7 @@ export default function SourcePicker({ tree, pdfs, scope, reading, onChange, onA
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
+  const dialogBox = useDialog()
   useBack(onClose)
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -82,7 +84,7 @@ export default function SourcePicker({ tree, pdfs, scope, reading, onChange, onA
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal ask-picker" role="dialog" aria-modal="true" aria-label={heading}>
+      <div className="modal ask-picker" ref={dialogBox} role="dialog" aria-modal="true" aria-label={heading}>
         <header>
           <h2>{heading}</h2>
           <button className="icon-btn" onClick={onClose} aria-label={t('Schließen')}><Icon name="x" /></button>

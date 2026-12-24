@@ -4,6 +4,7 @@ import { Extension, type Editor } from '@tiptap/core'
 import { NodeSelection, Plugin, PluginKey, Selection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
+import { useMenu } from '../components/menu'
 import { t } from '../i18n'
 
 /**
@@ -157,7 +158,8 @@ function remove(editor: Editor, b: Block) {
   editor.commands.focus()
 }
 
-function move(editor: Editor, b: Block, dir: -1 | 1) {
+/** `cursor`: how far into the block the cursor is, to keep it there. */
+function move(editor: Editor, b: Block, dir: -1 | 1, cursor = 1) {
   const { state } = editor
   const end = blockEnd(state, b)
   const content = state.doc.slice(b.pos, end).content
@@ -181,7 +183,7 @@ function move(editor: Editor, b: Block, dir: -1 | 1) {
     }
   }
   tr.insert(at, content)
-  tr.setSelection(Selection.near(tr.doc.resolve(at + 1), 1))
+  tr.setSelection(Selection.near(tr.doc.resolve(at + cursor), 1))
   editor.view.dispatch(tr.scrollIntoView())
 }
 
@@ -211,15 +213,11 @@ function BlockMenu({ editor, block, x, y, close }: MenuProps) {
   const textual = textPosIn(block) !== null && !['database', 'mermaid', 'image', 'pageLink', 'table'].includes(block.node.type.name)
   const $pos = editor.state.doc.resolve(block.pos)
 
+  useMenu(ref, close)
   useEffect(() => {
     const out = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && close()
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && close()
     window.addEventListener('mousedown', out)
-    window.addEventListener('keydown', esc)
-    return () => {
-      window.removeEventListener('mousedown', out)
-      window.removeEventListener('keydown', esc)
-    }
+    return () => window.removeEventListener('mousedown', out)
   }, [close])
 
   const run = (fn: () => void) => () => {
@@ -229,34 +227,34 @@ function BlockMenu({ editor, block, x, y, close }: MenuProps) {
   const top = Math.min(y, window.innerHeight - 470)
 
   return (
-    <div className="block-menu" ref={ref} style={{ left: x, top: Math.max(8, top) }}>
+    <div className="block-menu" role="menu" aria-label={t('Block')} ref={ref} style={{ left: x, top: Math.max(8, top) }}>
       {textual && (
         <>
           <div className="block-menu-label">{t('Umwandeln in')}</div>
           {TARGETS.map((x) => (
-            <button key={x.id} className={current === x.id ? 'on' : ''} onClick={run(() => turnInto(editor, block, x.id))}>
+            <button key={x.id} role="menuitemradio" aria-checked={current === x.id} className={current === x.id ? 'on' : ''} onClick={run(() => turnInto(editor, block, x.id))}>
               <span className="bm-icon">{x.icon}</span>
               {x.label}
               {x.key && <kbd>{x.key}</kbd>}
             </button>
           ))}
           <hr />
-          <button onClick={run(() => makeCard(editor, block))}>
+          <button role="menuitem" onClick={run(() => makeCard(editor, block))}>
             <span className="bm-icon">→</span>{t('Als Karteikarte')}<kbd>&gt;&gt;</kbd>
           </button>
         </>
       )}
-      <button onClick={run(() => duplicate(editor, block))}>
+      <button role="menuitem" onClick={run(() => duplicate(editor, block))}>
         <span className="bm-icon">⧉</span>{t('Duplizieren')}
       </button>
-      <button disabled={$pos.index() === 0} onClick={run(() => move(editor, block, -1))}>
-        <span className="bm-icon">↑</span>{t('Nach oben')}
+      <button role="menuitem" disabled={$pos.index() === 0} onClick={run(() => move(editor, block, -1))}>
+        <span className="bm-icon">↑</span>{t('Nach oben')}<kbd>Alt+⇧+↑</kbd>
       </button>
-      <button disabled={$pos.index() >= $pos.parent.childCount - 1} onClick={run(() => move(editor, block, 1))}>
-        <span className="bm-icon">↓</span>{t('Nach unten')}
+      <button role="menuitem" disabled={$pos.index() >= $pos.parent.childCount - 1} onClick={run(() => move(editor, block, 1))}>
+        <span className="bm-icon">↓</span>{t('Nach unten')}<kbd>Alt+⇧+↓</kbd>
       </button>
       <hr />
-      <button className="danger" onClick={run(() => remove(editor, block))}>
+      <button role="menuitem" className="danger" onClick={run(() => remove(editor, block))}>
         <span className="bm-icon">✕</span>{t('Löschen')}
       </button>
     </div>
@@ -400,6 +398,14 @@ class HandleView {
     view.dragging = { slice, move: true, node: range } as unknown as typeof view.dragging
   }
 
+  /** Without the mouse: the menu of the block with the cursor. */
+  openAtCursor() {
+    this.block = blockAt(this.view, this.view.state.selection.from)
+    this.place()
+    this.openMenu()
+    return !!this.menuHost
+  }
+
   private openMenu() {
     const b = this.block
     if (!b) return
@@ -424,6 +430,7 @@ class HandleView {
     setTimeout(() => {
       root?.unmount()
       host?.remove()
+      if (root && document.activeElement === document.body) this.view.focus()
     })
     this.hide()
   }
@@ -454,12 +461,28 @@ class HandleView {
 
 export const BlockHandle = Extension.create({
   name: 'blockHandle',
+  addKeyboardShortcuts() {
+    const shift = (dir: -1 | 1) => () => {
+      const block = blockAt(this.editor.view, this.editor.state.selection.from)
+      if (!block || !this.editor.isEditable) return false
+      const $pos = this.editor.state.doc.resolve(block.pos)
+      if (dir < 0 ? $pos.index() > 0 : $pos.index() < $pos.parent.childCount - 1) move(this.editor, block, dir, this.editor.state.selection.from - block.pos)
+      return true
+    }
+    return {
+      'Alt-Shift-ArrowUp': shift(-1),
+      'Alt-Shift-ArrowDown': shift(1),
+      'Mod-/': () => this.editor.isEditable && !!(this.storage as { view?: HandleView }).view?.openAtCursor(),
+    }
+  },
+  addStorage: () => ({ view: undefined as HandleView | undefined }),
   addProseMirrorPlugins() {
     const editor = this.editor
+    const storage = this.storage as { view?: HandleView }
     return [
       new Plugin({
         key: new PluginKey('blockHandle'),
-        view: (view) => new HandleView(view, editor),
+        view: (view) => (storage.view = new HandleView(view, editor)),
       }),
     ]
   },

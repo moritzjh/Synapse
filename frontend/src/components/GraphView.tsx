@@ -684,7 +684,7 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
       <div className="graph-bar">
         <label className="graph-search">
           <Icon name="search" />
-          <input placeholder={t('Im Graph suchen')} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input aria-label={t('Im Graph suchen')} placeholder={t('Im Graph suchen')} value={query} onChange={(e) => setQuery(e.target.value)} />
           {matches && <span className="graph-count">{matches.size}</span>}
         </label>
         <span className="graph-view" role="tablist" aria-label={t('Farben zeigen')}>
@@ -701,7 +701,7 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
         {focusTitle && (
           <span className="graph-focus">
             <Icon name="target" /> {focusTitle}
-            <select value={settings.depth} onChange={(e) => set('depth', Number(e.target.value))} title={t('Tiefe')}>
+            <select aria-label={t('Tiefe')} value={settings.depth} onChange={(e) => set('depth', Number(e.target.value))} title={t('Tiefe')}>
               {[1, 2, 3, 4].map((d) => <option key={d} value={d}>{d === 1 ? t('1 Schritt') : t('{n} Schritte', { n: d })}</option>)}
             </select>
             <button className="icon-btn" title={t('Ganzen Graph zeigen')} onClick={() => onFocus(undefined)}><Icon name="x" /></button>
