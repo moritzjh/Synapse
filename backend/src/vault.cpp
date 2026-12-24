@@ -216,6 +216,14 @@ Vault::~Vault() {
 
 bool Vault::stays_inside(const fs::path& root, const fs::path& file) {
   std::error_code e1, e2;
+  // Without any link on the way there is nothing to resolve, which some drives on Windows cannot do.
+  fs::path at = root;
+  bool plain = !file.lexically_relative(root).empty() && !leads_out(file.lexically_relative(root).generic_string());
+  for (const auto& part : file.lexically_relative(root)) {
+    const auto type = fs::symlink_status(at /= part, e1).type();
+    if (type != fs::file_type::directory && type != fs::file_type::regular && type != fs::file_type::not_found) plain = false;
+  }
+  if (plain) return true;
   const fs::path base = fs::canonical(root, e1), full = fs::weakly_canonical(file, e2);
   if (e1 || e2) return false;
   return std::mismatch(base.begin(), base.end(), full.begin(), full.end()).first == base.end();
