@@ -68,7 +68,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
   const canvasHits = useCanvasSearch(query)
   const [expanded, setExpanded] = useState<Set<string>>(loadExpanded)
   const [renaming, setRenaming] = useState<string | null>(null)
-  const [menu, setMenu] = useState<{ node: TreeNode; x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ node: TreeNode; x: number; y: number; moving?: boolean } | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const [picker, setPicker] = useState<{ key: string; x: number; y: number } | null>(null)
   const [at, setAt] = useState<string | null>(null) // the entry the keyboard was on last
@@ -172,13 +172,15 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
     onChanged()
   }
 
+  type Item = { kind: 'note'; id: number } | { kind: 'canvas'; path: string } | { kind: 'folder'; key: string }
   // Drop a dragged note/folder onto a folder, onto a note (→ subpage) or the root.
-  const drop = async (e: React.DragEvent, targetFolder: string) => {
+  const drop = (e: React.DragEvent, targetFolder: string) => {
     e.preventDefault()
     setDropTarget(null)
     const data = e.dataTransfer.getData('application/x-synapse')
-    if (!data) return
-    const item = JSON.parse(data) as { kind: 'note'; id: number } | { kind: 'canvas'; path: string } | { kind: 'folder'; key: string }
+    if (data) void move(JSON.parse(data) as Item, targetFolder)
+  }
+  const move = async (item: Item, targetFolder: string) => {
     if (item.kind === 'note') {
       await api.moveNote(item.id, targetFolder)
     } else if (item.kind === 'canvas') {
@@ -206,13 +208,22 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
     },
   })
 
+  /** Every folder it can go to, for those who do not drag. */
+  const placesFor = (node: TreeNode): ContextItem[] => {
+    const { key } = node
+    const item: Item = node.kind === 'note' ? { kind: 'note', id: node.note!.id } : node.kind === 'canvas' ? { kind: 'canvas', path: key } : { kind: 'folder', key }
+    return ['', ...tree.folders]
+      .filter((f) => f !== parentOf(key) && f !== key && !f.startsWith(key + '/'))
+      .map((f) => ({ label: f.split('/').join(' › ') || t('Oberste Ebene'), run: () => void move(item, f) }))
+  }
+
   const menuOf = (node: TreeNode, x: number, y: number): (ContextItem | false)[] => {
     const { key, name } = node
-    const inside = !!parentOf(key)
+    const toFolder = placesFor(node).length > 0 && { label: t('Verschieben…'), run: () => setMenu({ node, x, y, moving: true }) }
     if (node.kind === 'canvas')
       return [
         { label: t('Umbenennen'), run: () => setRenaming(key) },
-        inside && { label: t('Nach oben verschieben'), run: () => void moveCanvas(key, '', name) },
+        toFolder,
         { label: t('Löschen'), danger: true, run: () => onDeleteCanvas(key) },
       ]
     if (node.kind === 'folder')
@@ -221,6 +232,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
         { label: t('Neue Leinwand'), run: () => onCreateCanvas(key) },
         { label: t('Neuer Unterordner'), run: () => void newFolder(key) },
         { label: t('Umbenennen'), run: () => setRenaming(key) },
+        toFolder,
         { label: t('Farbe & Symbol'), run: () => setPicker({ key, x, y }) },
         { label: t('Karten lernen'), run: () => onStudy(key, name) },
         { label: t('Löschen'), danger: true, run: () => void deleteFolder(key) },
@@ -232,7 +244,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
       { label: t('Lokaler Graph'), run: () => onNavigate({ kind: 'graph', focus: id }) },
       { label: t('Verlauf'), run: () => onNavigate({ kind: 'note', id, history: true }) },
       { label: t('Karten lernen'), run: () => onStudy(path, name) },
-      inside && { label: t('Nach oben verschieben'), run: () => void api.moveNote(id, '').then(onChanged) },
+      toFolder,
       { label: t('Löschen'), danger: true, run: () => deleteNote(id, name) },
     ]
   }
@@ -258,7 +270,11 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
     else if (e.key === 'ArrowRight' && node.children.length) all[i + 1]?.focus()
     else if (e.key === 'ArrowLeft') e.currentTarget.closest('ul')?.parentElement?.querySelector<HTMLElement>(':scope > .tree-row')?.focus()
     else if (e.key === 'F2' && node.kind !== 'note') setRenaming(node.key)
-    else return
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // a letter goes to the next name that starts with it
+      const from = [...all.slice(i + 1), ...all.slice(0, i)]
+      from.find((row) => row.innerText.trim().toLowerCase().startsWith(e.key.toLowerCase()))?.focus()
+    } else return
     e.preventDefault()
   }
 
@@ -491,7 +507,7 @@ export default function Sidebar({ phone, hidden, tree, view, due, status, onNavi
         </ul>
       )}
 
-      {menu && <ContextMenu x={menu.x} y={menu.y} label={menu.node.name} items={menuOf(menu.node, menu.x, menu.y)} onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu key={String(menu.moving)} x={menu.x} y={menu.y} label={menu.moving ? t('Verschieben…') : menu.node.name} items={menu.moving ? placesFor(menu.node) : menuOf(menu.node, menu.x, menu.y)} onClose={() => setMenu(null)} />}
 
       {picker && (
         <div className="picker-anchor" style={{ left: Math.min(picker.x, 250), top: Math.min(picker.y, window.innerHeight - 330) }}>
