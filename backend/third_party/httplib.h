@@ -16004,10 +16004,16 @@ inline bool Server::dispatch_request(Request &req, Response &res,
       }
 
       // The route matched and the request was approved; read the body now.
+      // Synapse: it has to arrive at 8 KB/s, or a few slow clients keep all workers busy.
+      const auto length = req.has_header("Transfer-Encoding")
+                              ? payload_max_length_
+                              : static_cast<size_t>(req.get_header_value_u64("Content-Length"));
+      strm.set_max_timeout(static_cast<time_t>(read_timeout_sec_ * 1000 + (std::min)(length, payload_max_length_) / 8));
       if (detail::expect_content(req) && !read_content(strm, req, res)) {
         output_error_log(Error::Read, &req);
         return false;
       }
+      strm.set_max_timeout(0);
 
       handler(req, res);
       return true;

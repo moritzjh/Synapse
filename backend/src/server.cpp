@@ -168,13 +168,11 @@ struct Routes {
 };
 
 constexpr const char* kCookie = "synapse_session";
+constexpr const char* kKnownCookie = "synapse_known";  // see Access::login
 
-// The token of a request: "Authorization: Bearer …" (programs) or the session cookie (browsers).
-std::string token_of(const httplib::Request& req) {
-  const std::string auth = req.get_header_value("Authorization");
-  if (auth.rfind("Bearer ", 0) == 0) return auth.substr(7);
+std::string cookie(const httplib::Request& req, const char* name) {
   std::stringstream ss(req.get_header_value("Cookie"));
-  const std::string prefix = std::string(kCookie) + "=";
+  const std::string prefix = std::string(name) + "=";
   for (std::string part; std::getline(ss, part, ';');) {
     part.erase(0, part.find_first_not_of(' '));
     if (part.rfind(prefix, 0) == 0) return part.substr(prefix.size());
@@ -182,11 +180,20 @@ std::string token_of(const httplib::Request& req) {
   return "";
 }
 
-void set_session(const httplib::Request& req, httplib::Response& res, const std::string& token) {
-  std::string c = std::string(kCookie) + "=" + token + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + (token.empty() ? "0" : "31536000");
+// The token of a request: "Authorization: Bearer …" (programs) or the session cookie (browsers).
+std::string token_of(const httplib::Request& req) {
+  const std::string auth = req.get_header_value("Authorization");
+  if (auth.rfind("Bearer ", 0) == 0) return auth.substr(7);
+  return cookie(req, kCookie);
+}
+
+void set_cookie(const httplib::Request& req, httplib::Response& res, const char* name, const std::string& value, const char* path) {
+  std::string c = std::string(name) + "=" + value + "; Path=" + path + "; HttpOnly; SameSite=Strict; Max-Age=" + (value.empty() ? "0" : "31536000");
   if (came_through_https(req)) c += "; Secure";
   res.set_header("Set-Cookie", c);
 }
+
+void set_session(const httplib::Request& req, httplib::Response& res, const std::string& token) { set_cookie(req, res, kCookie, token, "/"); }
 
 // What the login page needs before anyone is logged in. A list of what is public, not of what is
 // protected: anything unexpected stays closed.
@@ -446,6 +453,8 @@ bool SynapseServer::serve_once(bool& restart) {
   };
 
   httplib::Server main_srv, lan_srv;
+  // One worker per open request. Most of them only wait for somebody slow, so there may be many.
+  for (auto* s : {&main_srv, &lan_srv}) s->new_task_queue = [] { return new httplib::ThreadPool(8, 128); };
   Routes srv{main_srv, lan_srv};
   // No SO_REUSEPORT (the default of the library): two running copies must not share this port.
   lan_srv.set_socket_options([](socket_t sock) {
@@ -784,14 +793,15 @@ bool SynapseServer::serve_once(bool& restart) {
   srv.Post("/api/auth/pair", [&](Req req, Res res) {
     if (!is_remote(req) && !login_required) throw ServiceError(409, "no login needed here");
     json body = parse_body(req);
-    set_session(req, res, access.pair(str(body, "code"), str(body, "name"), req.remote_addr, is_remote(req)));
+    set_session(req, res, access.pair(str(body, "code"), str(body, "name"), caller_address(req), is_remote(req)));
     send_json(res, {{"ok", true}});
   });
   srv.Post("/api/auth/login", [&](Req req, Res res) {
     // the password is for people who run a server, paired devices never need it
     if (is_remote(req) || !login_required) throw ServiceError(409, "no password login here");
     json body = parse_body(req);
-    set_session(req, res, access.login(str(body, "password"), str(body, "name")));
+    set_session(req, res, access.login(str(body, "password"), str(body, "name"), caller_address(req), cookie(req, kKnownCookie)));
+    set_cookie(req, res, kKnownCookie, access.new_known(), "/api/auth/login");
     send_json(res, {{"ok", true}});
   });
   srv.Post("/api/auth/logout", [&](Req req, Res res) {
@@ -818,10 +828,11 @@ bool SynapseServer::serve_once(bool& restart) {
       if (!body["password"].is_null() && !body["password"].is_string()) throw ServiceError(400, "password must be a string");
       const std::string password = str(body, "password");
       if (body["password"].is_string() && password.empty()) throw ServiceError(400, "password too short");
+      if (access.has_password()) access.confirm_password(str(body, "current"), caller_address(req));
       access.set_password(password, current_device(req));
       login_required = !password.empty();
       // whoever sets the password stays logged in
-      if (login_required && current_device(req).empty()) set_session(req, res, access.login(password, str(body, "name")));
+      if (login_required && current_device(req).empty()) set_session(req, res, access.login(password, str(body, "name"), caller_address(req)));
     }
     send_json(res, access_view(req));
   });

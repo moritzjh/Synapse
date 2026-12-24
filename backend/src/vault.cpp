@@ -9,6 +9,7 @@
 
 #include "content.hpp"
 #include "markdown.hpp"
+#include "service.hpp"
 #include "settings.hpp"
 
 namespace fs = std::filesystem;
@@ -37,6 +38,8 @@ int64_t mtime_of(const fs::path& p) {
 }
 
 std::optional<std::string> read_file(const fs::path& p) {
+  std::error_code ec;
+  if (fs::is_symlink(p, ec)) return std::nullopt;  // see scan()
   std::ifstream in(p, std::ios::binary);
   if (!in) return std::nullopt;
   std::ostringstream ss;
@@ -49,6 +52,8 @@ void write_atomic(const fs::path& p, const std::string& text) {
   fs::create_directories(p.parent_path());
   fs::path tmp = p;
   tmp += ".synapse-tmp";
+  std::error_code ignored;
+  fs::remove(tmp, ignored);  // a link of this name, brought along by a vault from elsewhere, would be written through
   {
     std::ofstream out(tmp, std::ios::binary);
     out << text;
@@ -180,6 +185,12 @@ bool skip_dir(const fs::path& p) {
   return n.empty() || n[0] == '.' || n == "attachments" || n == "node_modules";
 }
 
+// Older versions followed links out of the vault and knew their files as "../../x.md".
+bool leads_out(const std::string& path) {
+  const fs::path p = fs::path(path);
+  return p.has_root_path() || std::find(p.begin(), p.end(), "..") != p.end();
+}
+
 // "lost+found" on a drive of its own, for example: one closed folder must not stop everything else.
 bool can_open(const fs::path& dir) {
   std::error_code ec;
@@ -203,7 +214,21 @@ Vault::~Vault() {
   if (thread_.joinable()) thread_.join();
 }
 
+bool Vault::stays_inside(const fs::path& root, const fs::path& file) {
+  std::error_code e1, e2;
+  const fs::path base = fs::canonical(root, e1), full = fs::weakly_canonical(file, e2);
+  if (e1 || e2) return false;
+  return std::mismatch(base.begin(), base.end(), full.begin(), full.end()).first == base.end();
+}
+
+void Vault::check_inside(const fs::path& rel) const {
+  if (!stays_inside(root_, root_ / rel)) throw ServiceError(400, "this folder is a link that leads out of the vault");
+}
+
 void Vault::start() {
+  // Their notes get files of their own in the vault below; what the links point at stays as it is.
+  for (const auto& e : store_.vault_entries())
+    if (leads_out(e.path)) store_.remove_vault_entry(e.note_id);
   try {
     scan();  // pick up edits made while we were not running
   } catch (const std::exception& e) {
@@ -295,6 +320,7 @@ void Vault::move_prefix(const std::string& from, const std::string& to) {
 void Vault::export_locked(const Note& note, const std::optional<VaultEntry>& entry,
                           const std::optional<std::string>& folder, std::vector<std::string> front) {
   fs::path dir = folder ? fs::path(*folder) : entry ? fs::path(entry->path).parent_path() : fs::path();
+  check_inside(dir);
   std::string rel = unique_path((dir / (file_stem(note.title) + ".md")).generic_string(), note.id);
 
   // Keep front matter written by other tools (tags, aliases, …).
@@ -334,13 +360,13 @@ std::vector<std::string> Vault::folders() {
   std::vector<std::string> out;
   if (!fs::is_directory(root_)) return out;
   for (auto it = fs::recursive_directory_iterator(root_); it != fs::recursive_directory_iterator(); ++it) {
-    if (!it->is_directory()) continue;
+    if (!it->is_directory() || it->is_symlink()) continue;  // links are not followed, notes in there would not be found again
     if (skip_dir(it->path())) {
       it.disable_recursion_pending();
       continue;
     }
     if (!can_open(it->path())) it.disable_recursion_pending();
-    out.push_back(fs::relative(it->path(), root_).generic_string());
+    out.push_back(it->path().lexically_relative(root_).generic_string());
   }
   std::sort(out.begin(), out.end());
   return out;
@@ -350,6 +376,7 @@ std::string Vault::create_folder(const std::string& rel) {
   std::string clean = clean_folder(rel);
   if (clean.empty()) throw std::runtime_error("invalid folder name");
   std::lock_guard lock(mu_);
+  check_inside(clean);
   fs::create_directories(root_ / clean);
   return clean;
 }
@@ -361,6 +388,7 @@ void Vault::rename_folder(const std::string& from, const std::string& to) {
   std::lock_guard lock(mu_);
   if (!fs::is_directory(root_ / a)) throw std::runtime_error("folder not found");
   if (fs::exists(root_ / b)) throw std::runtime_error("target exists");
+  check_inside(b);
   fs::create_directories((root_ / b).parent_path());
   fs::rename(root_ / a, root_ / b);
   move_prefix(a, b);
@@ -408,6 +436,7 @@ void Vault::export_note(int64_t id, std::optional<std::string> folder) {
   const std::optional<VaultEntry> entry = store_.vault_entry(id);
   if (folder) {
     *folder = clean_folder(*folder);
+    check_inside(*folder);
     if (!folder->empty()) fs::create_directories(root_ / *folder);
   }
   export_locked(*note, entry, folder);
@@ -525,12 +554,18 @@ void Vault::scan() {
         it.disable_recursion_pending();
       } else if (!can_open(it->path())) {
         it.disable_recursion_pending();
-        closed.push_back(fs::relative(it->path(), root_).generic_string() + "/");
+        closed.push_back(it->path().lexically_relative(root_).generic_string() + "/");
       }
       continue;
     }
     if (it->path().extension() != ".md") continue;
-    std::string rel = fs::relative(it->path(), root_).generic_string();
+    // A link could point at any file on the computer, which would be shown, passed on and written to. Others, like pipes, never end.
+    if (it->is_symlink() || !it->is_regular_file()) {
+      if (failed_.insert(paths::str(it->path())).second) std::cerr << "vault: " << it->path() << " is left out: a link or not a file\n";
+      seen.insert(it->path().lexically_relative(root_).generic_string());  // a note that had this name is not deleted for it
+      continue;
+    }
+    std::string rel = it->path().lexically_relative(root_).generic_string();
     seen.insert(rel);
     int64_t mtime = mtime_of(it->path());
 

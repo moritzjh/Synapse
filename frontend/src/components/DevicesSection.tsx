@@ -89,7 +89,7 @@ export default function DevicesSection() {
           <Hint short={t('Nur im selben WLAN, und nur in einem, dem du vertraust.')} full={t('Beide Geräte müssen im selben WLAN sein. Fragt Windows nach der Firewall, erlaube den Zugriff für private Netzwerke. Die Verbindung im WLAN ist nicht verschlüsselt, nutze sie also nur in Netzwerken, denen du vertraust.')} />
         </>
       )}
-      {password.available && <PasswordBox set={password.set} fixed={password.fixed} busy={busy} save={(p) => run(() => accessRequest<AccessData>('/access', 'PUT', { password: p, name: deviceName() }))} />}
+      {password.available && <PasswordBox set={password.set} fixed={password.fixed} busy={busy} save={(p, current) => run(() => accessRequest<AccessData>('/access', 'PUT', { password: p, current, name: deviceName() }))} />}
 
       {reachable && !connecting && (
         <div className="set-row">
@@ -218,9 +218,15 @@ function ConnectCard({ data, onData, onClose }: { data: AccessData; onData: (d: 
   )
 }
 
-function PasswordBox({ set, fixed, busy, save }: { set: boolean; fixed: boolean; busy: boolean; save: (p: string | null) => Promise<boolean> }) {
-  const [open, setOpen] = useState(false)
+function PasswordBox({ set, fixed, busy, save }: { set: boolean; fixed: boolean; busy: boolean; save: (p: string | null, current: string) => Promise<boolean> }) {
+  const [open, setOpen] = useState<'change' | 'remove' | null>(null)
+  const [current, setCurrent] = useState('')
   const [value, setValue] = useState('')
+  const close = () => {
+    setOpen(null)
+    setValue('')
+    setCurrent('')
+  }
   if (fixed) return <p className="muted small">{t('Das Passwort ist über SYNAPSE_PASSWORD festgelegt. Zum Ändern dort anpassen und Synapse neu starten.')}</p>
   return (
     <div className="dev-password">
@@ -234,29 +240,21 @@ function PasswordBox({ set, fixed, busy, save }: { set: boolean; fixed: boolean;
           className="set-row"
           onSubmit={(e) => {
             e.preventDefault()
-            save(value).then((ok) => {
-              if (!ok) return
-              setOpen(false)
-              setValue('')
-            })
+            save(open === 'remove' ? null : value, current).then((ok) => ok && close())
           }}
         >
-          <input className="text-input grow" type="password" autoFocus autoComplete="new-password" minLength={8} value={value} placeholder={t('Neues Passwort (mindestens 8 Zeichen)')} aria-label={t('Neues Passwort')} onChange={(e) => setValue(e.target.value)} />
-          <button className="btn primary" disabled={busy || value.length < 8}>{t('Speichern')}</button>
-          <button type="button" className="btn ghost" onClick={() => setOpen(false)}>{t('Abbrechen')}</button>
-          {set && <span className="muted small dev-wide">{t('Alle anderen Geräte müssen sich danach neu anmelden.')}</span>}
+          {open === 'remove' && <span className="small dev-wide">{t('Ohne Passwort kann jeder, der diese Adresse öffnen kann, deine Notizen lesen und ändern.')}</span>}
+          {set && <input className="text-input grow" type="password" autoFocus autoComplete="current-password" value={current} placeholder={t('Jetziges Passwort')} aria-label={t('Jetziges Passwort')} onChange={(e) => setCurrent(e.target.value)} />}
+          {open === 'change' && <input className="text-input grow" type="password" autoFocus={!set} autoComplete="new-password" minLength={8} value={value} placeholder={t('Neues Passwort (mindestens 8 Zeichen)')} aria-label={t('Neues Passwort')} onChange={(e) => setValue(e.target.value)} />}
+          <button className={`btn ${open === 'remove' ? 'danger' : 'primary'}`} disabled={busy || (set && !current) || (open === 'change' && value.length < 8)}>{open === 'remove' ? t('Passwort entfernen') : t('Speichern')}</button>
+          <button type="button" className="btn ghost" onClick={close}>{t('Abbrechen')}</button>
+          {set && open === 'change' && <span className="muted small dev-wide">{t('Alle anderen Geräte müssen sich danach neu anmelden.')}</span>}
         </form>
       ) : (
         <div className="set-row">
-          <button className="btn" onClick={() => setOpen(true)}>{set ? t('Passwort ändern') : t('Passwort festlegen')}</button>
+          <button className="btn" onClick={() => setOpen('change')}>{set ? t('Passwort ändern') : t('Passwort festlegen')}</button>
           {set && (
-            <button
-              className="btn ghost danger"
-              disabled={busy}
-              onClick={() => confirm(t('Passwort entfernen? Dann kann jeder, der diese Adresse öffnen kann, deine Notizen lesen und ändern.')) && save(null)}
-            >
-              {t('Passwort entfernen')}
-            </button>
+            <button className="btn ghost danger" onClick={() => setOpen('remove')}>{t('Passwort entfernen')}</button>
           )}
         </div>
       )}

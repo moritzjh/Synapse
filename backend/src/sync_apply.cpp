@@ -941,6 +941,7 @@ void SyncApply::store_file(const std::string& name, const std::string& data) {
   if (fs::exists(p, ec)) return;  // never over something else
   fs::path tmp = p;
   tmp += ".synapse-tmp";
+  fs::remove(tmp, ec);  // see write_atomic in vault.cpp
   {
     std::ofstream out(tmp, std::ios::binary);
     out.write(data.data(), static_cast<std::streamsize>(data.size()));

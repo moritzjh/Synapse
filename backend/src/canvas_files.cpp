@@ -67,6 +67,7 @@ void write_file(const fs::path& p, const std::string& text) {
   fs::path tmp = p;
   tmp += ".synapse-tmp";
   bool ok;
+  fs::remove(tmp, ec);  // see write_atomic in vault.cpp
   {
     std::ofstream out(tmp, std::ios::binary);
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
@@ -177,14 +178,6 @@ bool plain_path(const std::string& path) {
   return length == path.size() + 1;  // no "/" at the end
 }
 
-// Nothing on the way is a link that leads out of `root`.
-bool stays_inside(const fs::path& root, const fs::path& file) {
-  std::error_code e1, e2;
-  const fs::path base = fs::canonical(root, e1), full = fs::canonical(file, e2);
-  if (e1 || e2) return false;
-  return std::mismatch(base.begin(), base.end(), full.begin(), full.end()).first == base.end();
-}
-
 }  // namespace
 
 std::vector<CanvasFiles::File> CanvasFiles::scan(const fs::path& dir, bool trash) {
@@ -214,7 +207,7 @@ json CanvasFiles::info(const std::string& path) {
 fs::path CanvasFiles::existing(const std::string& path) {
   const fs::path file = root_ / paths::from(path);
   std::error_code ec;
-  if (!plain_path(path) || !ends_with(path, kExt) || !fs::is_regular_file(file, ec) || !stays_inside(root_, file)) throw ServiceError(404, "canvas not found");
+  if (!plain_path(path) || !ends_with(path, kExt) || !fs::is_regular_file(file, ec) || !Vault::stays_inside(root_, file)) throw ServiceError(404, "canvas not found");
   return file;
 }
 
@@ -224,6 +217,7 @@ std::string CanvasFiles::free_path(const std::string& folder, const std::string&
   name = title.find_first_not_of(" .") == std::string::npos ? "" : Vault::clean_folder(name);
   name = name.empty() ? "Canvas" : Vault::no_device(name);
   const std::string clean = Vault::clean_folder(folder), base = (clean.empty() ? "" : clean + "/") + name;
+  if (!Vault::stays_inside(root_, root_ / paths::from(clean))) throw ServiceError(400, "this folder is a link that leads out of the vault");
   std::string path = base + kExt;
   std::error_code ec;
   for (int n = 2; fs::exists(root_ / paths::from(path), ec); ++n) path = base + " " + std::to_string(n) + kExt;
@@ -436,7 +430,7 @@ bool CanvasFiles::replace(const std::string& path, const std::optional<std::stri
     if (!after) return true;
     std::error_code ec;
     fs::create_directories(file.parent_path(), ec);
-    if (!stays_inside(root_, file.parent_path())) throw ServiceError(400, "invalid path");  // a link to somewhere else
+    if (!Vault::stays_inside(root_, file.parent_path())) throw ServiceError(400, "invalid path");  // a link to somewhere else
     write_file(file, *after);
     return true;
   }
@@ -514,7 +508,7 @@ fs::path CanvasFiles::media(const std::string& path, std::string& type) {
   const size_t dot = path.rfind('.');
   const auto t = types.find(dot == std::string::npos ? "" : fold_case(path.substr(dot)));
   std::error_code ec;
-  if (!plain_path(path) || t == types.end() || !fs::is_regular_file(file, ec) || !stays_inside(root_, file)) throw ServiceError(404, "file not found");
+  if (!plain_path(path) || t == types.end() || !fs::is_regular_file(file, ec) || !Vault::stays_inside(root_, file)) throw ServiceError(404, "file not found");
   type = t->second;
   return file;
 }

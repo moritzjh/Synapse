@@ -205,7 +205,7 @@ if(SYNAPSE_SANITIZE)
 endif()
 
 enable_testing()
-add_executable(synapse_tests tests/tests.cpp tests/test_sync.cpp)
+add_executable(synapse_tests tests/tests.cpp tests/test_sync.cpp tests/test_security.cpp)
 target_link_libraries(synapse_tests PRIVATE synapse_core)
 set_target_properties(synapse_tests PROPERTIES BUILD_RPATH ${ORT_DIR}/lib)
 add_test(NAME synapse_tests COMMAND synapse_tests)

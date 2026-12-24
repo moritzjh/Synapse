@@ -254,6 +254,7 @@ class NoteStore {
   std::optional<VaultEntry> vault_entry(int64_t note_id);
   int64_t vault_owner(const std::string& path);  // the note whose file this is, 0 = none
   void set_vault_entry(const VaultEntry& e);
+  void remove_vault_entry(int64_t note_id);  // the note stays and gets a new file
 
   // --- embeddings / semantic links ---
   std::vector<int64_t> stale_embeddings(const std::string& model);

@@ -44,6 +44,7 @@
 #include "similar_notes.hpp"
 #include "wiki.hpp"
 #include "wikilinks.hpp"
+#include "test_security.hpp"
 #include "test_sync.hpp"
 
 namespace {
@@ -950,7 +951,7 @@ static void test_access() {
     const std::string own = local_token(dir / "server", false);
     CHECK(c.Post("/mcp", {{"Authorization", "Bearer " + own}}, R"({"jsonrpc":"2.0","id":1,"method":"ping"})", J)->status == 200);
     // a new password signs the other browsers out
-    CHECK(c.Put("/api/access", me, R"({"password":"another one"})", J)->status == 200);
+    CHECK(c.Put("/api/access", me, R"({"password":"another one","current":"correct horse"})", J)->status == 200);
     CHECK(c.Get("/api/notes", me)->status == 200);
     CHECK(c.Get("/api/notes", laptop)->status == 401);
     int limited = 0;
@@ -2780,6 +2781,12 @@ int main(int argc, char** argv) {
     std::cout << (failures ? "sync tests failed\n" : "sync tests passed\n");
     return failures ? 1 : 0;
   }
+  if (argc > 1 && std::string(argv[1]) == "--security") {
+    failures = test_security();
+    std::cout << (failures ? "security tests failed\n" : "security tests passed\n");
+    return failures ? 1 : 0;
+  }
+  failures += test_security();
   test_pdf();
   test_canvas();
   test_shares();

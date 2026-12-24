@@ -48,7 +48,12 @@ class Access {
   // These return the token of the new device, or throw Denied. `limited`: a device in the same
   // network, which never gets the rights of somebody who signed in to the server.
   std::string pair(const std::string& code, const std::string& name, const std::string& address, bool limited);
-  std::string login(const std::string& password, const std::string& name);
+  // `from`: who is asking. `known`: what a browser got at its last login; it is counted by itself, so that nobody
+  // can keep the owner out by trying wrong passwords. It opens nothing.
+  std::string login(const std::string& password, const std::string& name, const std::string& from, const std::string& known = "");
+  std::string new_known();
+  // Before the password is changed or removed: whoever only found an open browser must not be able to.
+  void confirm_password(const std::string& password, const std::string& from);
   std::string add_key(const std::string& name);  // for programs (MCP)
 
   struct Device {
@@ -66,8 +71,12 @@ class Access {
 
  private:
   std::string add(const std::string& name, const char* kind);
-  void throttle();  // throws while too many wrong attempts were made
-  void failed();
+  struct Tries {
+    int failures = 0;
+    std::chrono::steady_clock::time_point last{}, blocked_until{};
+  };
+  void check_password(const std::string& password, const std::string& who, bool known);  // throws; the caller holds mu_
+  std::string known_mac(const std::string& id);
 
   Settings store_;
   std::string fixed_;
@@ -75,8 +84,11 @@ class Access {
   std::string code_;
   std::chrono::steady_clock::time_point code_until_{};
   std::map<std::string, int> code_tries_;  // by address, so one device cannot use up the code for others
-  int failures_ = 0;
-  std::chrono::steady_clock::time_point blocked_until_{};
+  std::map<std::string, Tries> tries_;
+  // wrong passwords from all strangers together, against somebody with many addresses
+  double left_ = kTogether;
+  std::chrono::steady_clock::time_point left_at_ = std::chrono::steady_clock::now();
+  static constexpr double kTogether = 60, kSecondsEach = 20;
 };
 
 // Lets `synapse mcp` on the same machine in without a login: derived from secret.key, which only

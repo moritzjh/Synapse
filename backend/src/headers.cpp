@@ -4,6 +4,16 @@
 
 #include "public_page.hpp"
 
+#if defined(_WIN32)
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#endif
+#include <array>
+#include <cstdint>
+#include <optional>
+
 namespace {
 
 bool starts_with(const std::string& s, const char* prefix) { return s.rfind(prefix, 0) == 0; }
@@ -92,4 +102,46 @@ void ResponseHeaders::apply(const httplib::Request& req, httplib::Response& res)
 bool came_through_https(const httplib::Request& req) {
   const std::string proto = req.get_header_value("X-Forwarded-Proto");
   return proto.substr(0, proto.find(',')) == "https";  // several proxies: "https, http"
+}
+
+namespace {
+
+// 16 bytes; IPv4 as ::ffff:a.b.c.d
+std::optional<std::array<uint8_t, 16>> parse_address(const std::string& text) {
+  std::array<uint8_t, 16> a{};
+  if (inet_pton(AF_INET6, text.c_str(), a.data()) == 1) return a;
+  a[10] = a[11] = 0xff;
+  if (inet_pton(AF_INET, text.c_str(), a.data() + 12) == 1) return a;
+  return std::nullopt;
+}
+
+bool is_v4(const std::array<uint8_t, 16>& a) {
+  for (size_t i = 0; i < 10; i++)
+    if (a[i]) return false;
+  return a[10] == 0xff && a[11] == 0xff;
+}
+
+// where a reverse proxy lives: the same computer, the same network, the network between containers
+bool is_private(const std::array<uint8_t, 16>& a) {
+  if (is_v4(a)) return a[12] == 127 || a[12] == 10 || (a[12] == 172 && (a[13] & 0xf0) == 16) || (a[12] == 192 && a[13] == 168) || (a[12] == 100 && (a[13] & 0xc0) == 64);
+  std::array<uint8_t, 16> loopback{};
+  loopback[15] = 1;
+  return a == loopback || (a[0] & 0xfe) == 0xfc || (a[0] == 0xfe && (a[1] & 0xc0) == 0x80);
+}
+
+}  // namespace
+
+std::string caller_address(const httplib::Request& req) {
+  auto a = parse_address(req.remote_addr);
+  if (!a) return req.remote_addr;
+  // the last of several lines, as proxies may add one of their own
+  if (const size_t lines = req.get_header_value_count("X-Forwarded-For"); lines && is_private(*a)) {
+    std::string last = req.get_header_value("X-Forwarded-For", "", lines - 1);
+    last.erase(0, last.find_last_of(", \t") + 1);
+    if (const auto told = parse_address(last)) a = told;
+  }
+  std::string out;
+  static const char* d = "0123456789abcdef";
+  for (size_t i = 0; i < (is_v4(*a) ? 16u : 8u); i++) out += {d[(*a)[i] >> 4], d[(*a)[i] & 15]};
+  return out;
 }

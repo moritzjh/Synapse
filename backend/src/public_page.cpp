@@ -4,12 +4,13 @@
 
 #include <algorithm>
 
+#include "headers.hpp"
 #include "shares.hpp"
 
 namespace {
 
-// Per address and for everybody together. Behind a reverse proxy all visitors have the same address,
-// so a class opening a link at the same moment has to fit into one bucket.
+// Per address and for everybody together. A class in the same school, or behind a proxy that does not say who is
+// calling, has one address, so all of them opening a link at the same moment have to fit into one bucket.
 constexpr double kPerVisitor = 3, kVisitorBurst = 200, kTogether = 20, kTogetherBurst = 600;
 constexpr size_t kMaxForm = 4096;
 
@@ -73,7 +74,7 @@ bool PublicPages::answer(const httplib::Request& req, httplib::Response& res) {
   const std::string token = req.path.size() > 3 ? req.path.substr(3) : "";
   const bool read = req.method == "GET" || req.method == "HEAD";
   if (!read) res.set_header("Connection", "close");  // the body was not read
-  if (too_fast(req.remote_addr)) {
+  if (too_fast(caller_address(req))) {
     res.set_header("Retry-After", "10");
     send(res, 429, message(req, "Einen Moment", "One moment", "Zu viele Aufrufe. Bitte gleich noch einmal versuchen.", "Too many requests. Please try again shortly.", false), kFormPolicy);
     return true;

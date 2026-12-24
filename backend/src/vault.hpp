@@ -73,6 +73,8 @@ class Vault {
   // Windows keeps CON, NUL, COM1 … for devices, also with an ending: "Nul" becomes "Nul-". For the names of new files on
   // every system, as a vault may move to another computer.
   static std::string no_device(const std::string& name);
+  // Nothing on the way to `file` (which need not exist yet) is a link that leads out of `root`.
+  static bool stays_inside(const std::filesystem::path& root, const std::filesystem::path& file);
 
   const std::filesystem::path& root() const { return root_; }
   std::filesystem::path attachments() const { return root_ / "attachments"; }
@@ -85,6 +87,7 @@ class Vault {
                      const std::optional<std::string>& folder = std::nullopt, std::vector<std::string> front = {});
   void move_prefix(const std::string& from, const std::string& to);
   void import_file(const std::string& rel, const std::string& text, int64_t mtime, std::optional<int64_t> note_id);
+  void check_inside(const std::filesystem::path& rel) const;
   std::string unique_path(const std::string& wanted, int64_t note_id);
   void watch();
 

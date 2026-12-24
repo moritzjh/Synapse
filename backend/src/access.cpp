@@ -126,13 +126,34 @@ std::string Access::new_code() {
   return code;
 }
 
-void Access::throttle() {
-  if (Clock::now() < blocked_until_) throw Denied(429, "too many attempts, wait a moment");
+void Access::check_password(const std::string& password, const std::string& who, bool known) {
+  const std::string stored = store_.get().value("password", "");
+  if (damaged()) throw Denied(500, "access.json is damaged, see the log of the server");
+  if (stored.empty()) throw Denied(403, "no password is set");
+  const auto now = Clock::now();
+  if (tries_.size() > 10000) tries_.clear();  // strangers must not fill the memory
+  Tries& t = tries_[who];
+  if (now - t.last > std::chrono::hours(1)) t = {};
+  left_ = std::min(kTogether, left_ + std::chrono::duration<double>(now - left_at_).count() / kSecondsEach);
+  left_at_ = now;
+  if (now < t.blocked_until || (!known && left_ < 1)) throw Denied(429, "too many attempts, wait a moment");
+  if (password.size() > 1000 || !password_ok(stored, password)) {
+    if (!known) left_ -= 1;
+    t.last = Clock::now();
+    // five free attempts, then 2, 4, 8 … up to 64 seconds between them
+    if (++t.failures >= 5) t.blocked_until = t.last + std::chrono::seconds(1 << std::min(6, t.failures - 4));
+    throw Denied(403, "wrong password");
+  }
+  tries_.erase(who);
 }
 
-void Access::failed() {
-  // five free attempts, then 2, 4, 8 … up to 64 seconds between them
-  if (++failures_ >= 5) blocked_until_ = Clock::now() + std::chrono::seconds(1 << std::min(6, failures_ - 4));
+std::string Access::known_mac(const std::string& id) {
+  return hex(secrets::derive("synapse-known-browser:" + id, store_.file().parent_path(), true)).substr(0, 32);
+}
+
+std::string Access::new_known() {
+  const std::string id = hex(secrets::random_bytes(16));
+  return id + known_mac(id);
 }
 
 std::string Access::pair(const std::string& raw, const std::string& name, const std::string& address, bool limited) {
@@ -144,25 +165,23 @@ std::string Access::pair(const std::string& raw, const std::string& name, const 
   if (code_.empty() || Clock::now() > code_until_ || tries >= 10) throw Denied(403, "code expired");
   if (!secrets::equal(code, code_)) {
     tries++;
-    if (code_tries_.size() > 50) code_.clear();  // nobody has that many devices
+    if (code_tries_.size() > 500) code_.clear();  // of 850 billion codes
     throw Denied(403, "wrong code");
   }
   code_.clear();
   return add(name, limited ? "device" : "browser");
 }
 
-std::string Access::login(const std::string& password, const std::string& name) {
+std::string Access::login(const std::string& password, const std::string& name, const std::string& from, const std::string& known) {
+  const bool ours = known.size() == 64 && secrets::equal(known.substr(32), known_mac(known.substr(0, 32)));
   std::lock_guard lock(mu_);  // one check at a time: hashing is slow on purpose
-  const std::string stored = store_.get().value("password", "");
-  if (damaged()) throw Denied(500, "access.json is damaged, see the log of the server");
-  if (stored.empty()) throw Denied(403, "no password is set");
-  throttle();
-  if (password.size() > 1000 || !password_ok(stored, password)) {
-    failed();
-    throw Denied(403, "wrong password");
-  }
-  failures_ = 0;
+  check_password(password, ours ? "known " + known : from, ours);
   return add(name, "browser");
+}
+
+void Access::confirm_password(const std::string& password, const std::string& from) {
+  std::lock_guard lock(mu_);
+  check_password(password, "change " + from, true);
 }
 
 std::string Access::add_key(const std::string& name) { return add(name, "key"); }
@@ -179,6 +198,7 @@ std::optional<Access::Device> Access::check(const std::string& token) {
   const json all = store_.get().value("devices", json::object());
   for (const auto& [id, d] : all.items())
     if (secrets::equal(d.value("hash", ""), hash)) {
+      if (d.value("last_seen", int64_t{0}) < now_ms() - kForgetAfter) return std::nullopt;
       if (d.value("last_seen", int64_t{0}) < now_ms() - kHour) store_.update_existing("/devices/" + id, {{"last_seen", now_ms()}});
       return Device{id, d.value("kind", "") == "browser"};
     }

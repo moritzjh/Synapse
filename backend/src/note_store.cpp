@@ -1112,6 +1112,11 @@ void NoteStore::set_vault_entry(const VaultEntry& e) {
   tx.commit();
 }
 
+void NoteStore::remove_vault_entry(int64_t note_id) {
+  std::lock_guard lock(mu_);
+  Stmt(db_, "DELETE FROM vault_files WHERE note_id = ?").bind(1, note_id).run();
+}
+
 // ---- embeddings ---------------------------------------------------------------
 
 std::vector<int64_t> NoteStore::stale_embeddings(const std::string& model) {
