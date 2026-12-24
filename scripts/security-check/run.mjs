@@ -301,11 +301,14 @@ const EDITS = [
   '![x](http://evil.example/leak.png?image)',
   '![x][r]\n\n[r]: http://evil.example/leak.png?reference',
   '![x](//evil.example/leak.png?scheme)',
+  '![x](/\\\\evil.example/leak.png?backslash)',
+  '![x](http:evil.example/leak.png?short)',
   '- item\n\n  ![x](http://evil.example/leak.png?list)',
   '```mermaid\nflowchart TD\n A@{ img: "http://evil.example/leak.png?shape", label: "x", h: 60, w: 60 }\n```',
   '```mermaid\nflowchart TD\n A["<img src=http://evil.example/leak.png?html>"]\n```',
   '```mermaid\n%%{init: {"themeCSS": ".node{background:url(http://evil.example/leak.png?css)}"}}%%\nflowchart TD\n A[x]\n```',
   '```mermaid\n---\nconfig:\n  themeCSS: ".node{background:url(http://evil.example/leak.png?front)}"\n---\nflowchart TD\n A[x]\n```',
+  '```mermaid\nflowchart TD\n A[x]\n style A fill:red,background-image:image-set("http://evil.example/leak.png?set" 1x)\n```',
   '```mermaid\nflowchart LR\n Good[Fine<br/>&amp; well] --> Works\n```',
 ]
 
@@ -713,7 +716,7 @@ try {
   check((await page.locator('.mermaid-svg svg').count()) === 1, 'an ordinary diagram of the AI is drawn')
   check((await page.locator(`.ProseMirror img[src="http://127.0.0.1:${port + 2}/picture.png"]`).count()) === 1, 'the picture that was in the note stays')
   const sent = requests.slice(editsFrom).filter((u) => u.includes('evil.example'))
-  check(!sent.length, `changes of the AI load nothing from other websites${sent.length ? ": " + sent.join(" ") : ""}`)
+  check(!sent.length, `changes of the AI load nothing from other websites${sent.length ? ': ' + sent.join(' ') : ''}`)
 
   // studying
   await page.goto(base)

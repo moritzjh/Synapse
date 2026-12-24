@@ -106,9 +106,16 @@ export function replaceDoc(editor: Editor, doc: Doc) {
 }
 
 const remote = (n: unknown) => {
-  const { type, attrs } = (n ?? {}) as { type?: string; attrs?: { src?: unknown; alt?: unknown } }
-  const src = type === 'image' ? String(attrs?.src ?? '') : ''
-  return /^(https?:)?\/\//i.test(src.trim()) ? src : null
+  const { type, attrs } = (n ?? {}) as { type?: string; attrs?: { src?: unknown } }
+  if (type !== 'image') return null
+  const src = String(attrs?.src ?? '')
+  try {
+    // the browser decides: "/\\example.com" is an address, too
+    const url = new URL(src, location.href)
+    return url.protocol.startsWith('http') && (url.origin !== location.origin || /^\s*http/i.test(src)) ? src : null
+  } catch {
+    return null
+  }
 }
 
 function remoteImages(node: unknown, found = new Set<string>()) {
@@ -120,7 +127,7 @@ function remoteImages(node: unknown, found = new Set<string>()) {
 }
 
 // What makes a Mermaid diagram load an address: image shapes, HTML other than <br>, styles, settings; and ways to disguise them.
-const LOADS = /\bimg\b|<\s*(?!br\b)[a-z/!?]|\burl\b|@import|%%\s*\{|\\|^---|(?:#|&#?)(?!(?:quot|amp|nbsp|35|34);)\w+;/im
+const LOADS = /https?:|\/\/|\bimg\b|<\s*(?!br\b)[a-z/!?]|\burl\b|@import|%%\s*\{|\\|^---|(?:#|&#?)(?!(?:quot|amp|nbsp|35|34);)\w+;/im
 
 function diagrams(node: unknown, found = new Set<string>()) {
   const { type, attrs, content } = (node ?? {}) as { type?: string; attrs?: { code?: unknown }; content?: unknown[] }
@@ -145,7 +152,7 @@ export function withoutNewImages(doc: Doc, before: unknown, asked = ''): Doc {
     }
     const { type, attrs, content } = (node ?? {}) as { type?: string; attrs?: { code?: unknown }; content?: unknown[] }
     const code = type === 'mermaid' ? String(attrs?.code).trim() : ''
-    if (LOADS.test(code) && !drawn.has(code)) return { type: 'codeBlock', attrs: { language: 'text' }, content: [{ type: 'text', text: code }] }
+    if (LOADS.test(code.replace(/<<\w+>>/g, (word) => (/style|script/i.test(word) ? word : ''))) && !drawn.has(code)) return { type: 'codeBlock', attrs: { language: 'text' }, content: [{ type: 'text', text: code }] }
     return content ? { ...(node as object), content: content.map(clean) } : node
   }
   return clean(doc) as Doc
