@@ -74,10 +74,14 @@
 .tablet .more-menu button, .tablet .context-menu button { min-height: 46px; font-size: 15px; padding-inline: 12px; }
 .tablet .folder-notes li button { min-height: 50px; }
 .tablet .conn-list button, .tablet .conn-toggle, .tablet .fc-note, .tablet .graph-actions .icon-btn { min-height: 44px; }
-.touch .graph .seg button { min-height: 38px; }
+.touch .graph .graph-view button { min-height: 38px; }
+.touch .graph .graph-chip { min-height: 36px; }
+.touch .ask-scope { min-height: 44px; }
 
 /* ---------- a phone on its side: the card at the left, the buttons at the right under the thumb ---------- */
 @media (max-height: 500px) {
+  .phone .ask-empty { padding-top: 0; }
+  .phone .ask-empty h2 { display: none; }
   .phone .study-top { padding: 0 16px; max-width: none; }
   .phone .study-deck select { min-height: 32px; }
   .phone .stage { flex: 1 1 0; flex-direction: row; align-items: stretch; gap: 16px; padding: 8px 16px calc(12px + env(safe-area-inset-bottom)); }
