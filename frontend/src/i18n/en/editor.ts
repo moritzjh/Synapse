@@ -8,14 +8,12 @@ export default {
   'Nummerierte Liste': 'Numbered list',
   'To-do-Liste': 'To-do list',
   'Zitat': 'Quote',
-  'Tabelle': 'Table',
   'Bild': 'Image',
   'Diagramm': 'Diagram',
   'Unterseite': 'Subpage',
   'neue Seite darin': 'new page inside',
   'Titel der Unterseite': 'Subpage title',
   'Neue Seite': 'New page',
-  'Datenbank': 'Database',
   'Tabelle mit Eigenschaften': 'Table with properties',
   'Task-Tracker': 'Task tracker',
   'Status, Board, Diagramm': 'Status, board, chart',
@@ -23,12 +21,10 @@ export default {
   'Aufklappbar': 'Toggle',
   'Trennlinie': 'Divider',
   'Karteikarte': 'Flashcard',
-  'Frage >> Antwort': 'Question >> Answer',
   'Listen-Karte': 'List card',
   'Punkte einzeln aufdecken': 'reveal items one by one',
   'Frage >>': 'Question >>',
   'Punkt {n}': 'Item {n}',
-  'Formel': 'Formula',
   '$E = mc^2$ im Text': '$E = mc^2$ inline',
   'Formelblock': 'Formula block',
   '$$ … $$ als eigene Zeile': '$$ … $$ on its own line',
@@ -43,7 +39,6 @@ export default {
 
   // RichEditor.tsx
   'Überschrift {level}': 'Heading {level}',
-  'Titel': 'Title',
   'Liste': 'List',
   'Schreibe, oder tippe / für Blöcke': 'Write, or type / for blocks',
   'Link-Adresse': 'Link address',
@@ -55,7 +50,7 @@ export default {
   'Block umwandeln': 'Turn block into',
   'Als Lücke abdecken {{ }}': 'Hide as cloze {{ }}',
   'Lücke': 'Cloze',
-  'Zeile zur Karteikarte machen: Auswahl wird zur Antwort': 'Turn line into a flashcard: selection becomes the answer',
+  'Zeile zur Karteikarte machen: Auswahl wird zur Antwort': 'Turn line into a flashcard: the selection becomes the answer',
   'Karte': 'Card',
   'Einfügen': 'Insert',
   'Schreiben': 'Writing',
@@ -63,12 +58,10 @@ export default {
   '+ Zeile': '+ Row',
   'Spalte rechts': 'Column to the right',
   '+ Spalte': '+ Column',
-  'Zeile löschen': 'Delete row',
   '− Zeile': '− Row',
   'Spalte löschen': 'Delete column',
   '− Spalte': '− Column',
   'Tabelle löschen': 'Delete table',
-  'Löschen': 'Delete',
 
   // BlockHandle.tsx
   'Umwandeln in': 'Turn into',
@@ -86,18 +79,16 @@ export default {
   'Leere Notiz': 'Empty note',
 
   // Math.ts
-  'Strg+Enter übernehmen · Esc abbrechen': 'Ctrl+Enter apply · Esc cancel',
-  'Enter übernehmen · Esc abbrechen': 'Enter apply · Esc cancel',
+  'Strg+Enter übernehmen · Esc abbrechen': 'Ctrl+Enter to apply · Esc to cancel',
+  'Enter übernehmen · Esc abbrechen': 'Enter to apply · Esc to cancel',
 
   // CodeBlock.tsx
-  'Sprache': 'Language',
   'Code kopieren': 'Copy code',
   'Kopiert': 'Copied',
   'Kopieren': 'Copy',
 
   // blocks.tsx
   'Gelöschte Seite': 'Deleted page',
-  'Notiz': 'Note',
   'Tipp': 'Tip',
   'Achtung': 'Warning',
   'Wichtig': 'Important',
@@ -111,7 +102,6 @@ export default {
   'Kante im Graph': 'Edge in graph',
   'ignorieren': 'ignore',
   'Fertig': 'Done',
-  'Bearbeiten': 'Edit',
   'Mermaid-Syntax, z. B. flowchart LR; A --> B': 'Mermaid syntax, e.g. flowchart LR; A --> B',
 
   // OcclusionImage.tsx

@@ -13,8 +13,6 @@ export default {
   'Diese Fassung konnte nicht geladen werden.': 'This version could not be loaded.',
   'Das Wiederherstellen hat nicht geklappt. An der Notiz wurde nichts geändert.': 'Restoring did not work. The note was not changed.',
   'Noch keine früheren Fassungen.': 'No earlier versions yet.',
-  'Synapse merkt sich beim Schreiben alle paar Minuten, wie die Notiz vorher aussah, und immer bevor viel Text verschwindet.':
-    'While you write, Synapse remembers every few minutes what the note looked like, and always before a lot of text disappears.',
   'Frühere Fassungen': 'Earlier versions',
   'Unterschiede': 'Differences',
   'Vorschau': 'Preview',
@@ -43,9 +41,9 @@ export default {
   '„{title}“ ist wieder da.': '“{title}” is back.',
   '{n} Notizen sind wieder da.': '{n} notes are back.',
   'Diese Notiz konnte nicht geladen werden.': 'This note could not be loaded.',
-  'Endgültig löschen': 'Delete for good',
-  '„{title}“ endgültig löschen? Das lässt sich nicht rückgängig machen.': 'Delete “{title}” for good? This cannot be undone.',
-  'Alles im Papierkorb endgültig löschen? Das lässt sich nicht rückgängig machen.': 'Delete everything in the trash for good? This cannot be undone.',
+  'Endgültig löschen': 'Delete permanently',
+  '„{title}“ endgültig löschen? Das lässt sich nicht rückgängig machen.': 'Permanently delete “{title}”? This cannot be undone.',
+  'Alles im Papierkorb endgültig löschen? Das lässt sich nicht rückgängig machen.': 'Permanently delete everything in the trash? This cannot be undone.',
   'Alle wiederherstellen': 'Restore all',
 
   'Kalender': 'Calendar',

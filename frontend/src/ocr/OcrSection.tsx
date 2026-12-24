@@ -54,7 +54,7 @@ export default function OcrSection() {
   return (
     <section className="set-section">
       <h2>{t('Text in Scans und Bildern')}</h2>
-      <Hint short={t('Macht eingescannte PDFs und Bilder durchsuchbar.')} full={[t('Erkennt den Text in eingescannten PDFs und in Bildern deiner Notizen, damit du ihn suchen, markieren und danach fragen kannst. Das passiert auf deinem Rechner, nichts wird gesendet.'), t('Gelesen wird, solange Synapse offen ist, eine Seite nach der anderen. Der Download kommt vom Python-Paketverzeichnis (PyPI) und wird per Prüfsumme kontrolliert.')]} />
+      <Hint short={t('Macht eingescannte PDFs und Bilder durchsuchbar.')} full={[t('Erkennt den Text in eingescannten PDFs und in Bildern deiner Notizen, damit du ihn suchen, markieren und danach fragen kannst. Das passiert auf deinem Computer, nichts wird gesendet.'), t('Gelesen wird, solange Synapse offen ist, eine Seite nach der anderen. Der Download kommt vom Python-Paketverzeichnis (PyPI) und wird per Prüfsumme kontrolliert.')]} />
       <div className="model-list">
         <div className={`model-row ${installed ? 'on' : ''}`}>
           <div className="model-text">

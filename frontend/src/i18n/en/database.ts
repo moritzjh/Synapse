@@ -5,7 +5,6 @@ export default {
   'Board': 'Board',
   'Grafik': 'Chart',
   'Datenbank': 'Database',
-  'Ohne Titel': 'Untitled',
   'Filter': 'Filter',
   'Sortieren': 'Sort',
   'Neu': 'New',
@@ -16,7 +15,6 @@ export default {
   'Ansicht entfernen': 'Remove view',
   'Datenbank löschen': 'Delete database',
   'Datenbank löschen?': 'Delete database?',
-  'Löschen': 'Delete',
 
   // table
   'Eigenschaft': 'Property',
@@ -85,13 +83,11 @@ export default {
   'Auswahl': 'Select',
   'Mehrfachauswahl': 'Multi-select',
   'Status': 'Status',
-  'Datum': 'Date',
   'Checkbox': 'Checkbox',
   'Link': 'URL',
   'Formel': 'Formula',
 
   // defaults for new databases / task tracker
-  'Name': 'Name',
   'Offen': 'Not started',
   'In Arbeit': 'In progress',
   'Erledigt': 'Done',

@@ -41,7 +41,7 @@ export default function SharesSection({ notes }: { notes: NoteSummary[] }) {
   return (
     <section className="set-section">
       <h2>{t('Geteilte Seiten')}</h2>
-      <Hint short={t('Notizen, die andere über einen Link lesen können.')} full={t('Einzelne Notizen, die andere über einen Link lesen können, ohne sich anzumelden. Du teilst eine Notiz mit dem Knopf „Veröffentlichen“ über der Notiz.')} />
+      <Hint short={t('Notizen, die andere über einen Link lesen können.')} full={t('Einzelne Notizen, die andere über einen Link lesen können, ohne sich anzumelden. Du teilst eine Notiz über ⋯ → „Veröffentlichen“.')} />
       {data?.missing === 'password' && <p className="muted small">{t('Dafür braucht Synapse zuerst ein Passwort.')}</p>}
       {data && !data.missing && (
         <>

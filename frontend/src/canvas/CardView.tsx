@@ -186,6 +186,6 @@ function ImageBody({ file }: { file: string }) {
 
 function PdfBody({ file }: { file: string }) {
   const { value, failed } = useLoaded(() => pdfPreview(vaultFile(file)), file)
-  if (failed) return <div className="cv-missing">{t('Diese PDF kann nicht angezeigt werden.')}</div>
+  if (failed) return <div className="cv-missing">{t('Dieses PDF kann nicht angezeigt werden.')}</div>
   return <div className="cv-pdf">{value && <img src={value} alt="" draggable={false} />}</div>
 }

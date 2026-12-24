@@ -64,8 +64,6 @@ export default {
   'Eigenes Emoji einfügen…': 'Paste your own emoji…',
 
   // Exams
-  'Gib an, wann du welche Notizen können musst. Neue Karten werden so verteilt, dass du rechtzeitig fertig bist, und alles Wackelige kommt kurz vor dem Termin noch einmal dran.':
-    'Say when you need to know which notes. New cards are spread out so you finish in time, and anything shaky comes up once more shortly before the date.',
   'Prüfung anlegen': 'Add exam',
   vorbei: 'past',
   heute: 'today',
@@ -76,7 +74,6 @@ export default {
   '{mastered} sicher, {learned} angefangen, {new} neu': '{mastered} mastered, {learned} in progress, {new} new',
   'erwartete Erinnerung am Prüfungstag': 'expected recall on exam day',
   sicher: 'mastered',
-  fällig: 'due',
   'Keine Notizen ausgewählt': 'No notes selected',
   Name: 'Name',
   'z. B. Biologie-Klausur': 'e.g. Biology exam',
@@ -91,11 +88,6 @@ export default {
     'No Anki collection found in the file (expected .apkg or .colpkg).',
   'Lese Anki-Datei…': 'Reading Anki file…',
   Schließen: 'Close',
-  'Basis-Karten werden zu {basic}, „mit Rückrichtung" zu {reverse}, Lückentexte zu {cloze}.':
-    'Basic cards become {basic}, “and reversed” cards {reverse}, cloze deletions {cloze}.',
   'Frage >> Antwort': 'Question >> Answer',
-  'Bilder und MathJax-Formeln werden übernommen, Audio nicht. Alle Karten starten als neu.':
-    'Images and MathJax formulas are kept, audio is not. All cards start as new.',
-  'Ordner öffnen': 'Open folder',
   'Andere Datei wählen': 'Choose another file',
 } as Record<string, string>

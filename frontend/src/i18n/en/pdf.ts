@@ -26,10 +26,8 @@ export default {
   'Markierung löschen': 'Delete highlight',
   'Markierung entfernt.': 'Highlight removed.',
   'Markierung entfernt. Die Karten dazu bleiben in der Notiz.': 'Highlight removed. Its cards stay in the note.',
-  'Rückgängig': 'Undo',
   'Kommentar': 'Comment',
   'Kommentar (optional)': 'Comment (optional)',
-  'Karte': 'Card',
   'In Notiz': 'To note',
   'In Notiz einfügen': 'Insert into note',
   'In welche Notiz?': 'Into which note?',
@@ -41,9 +39,9 @@ export default {
   'Nicht gespeichert: {message}': 'Not saved: {message}',
   'In diesem PDF steckt 1 Markierung aus einem anderen Programm.': 'This PDF contains 1 highlight from another program.',
   'In diesem PDF stecken {n} Markierungen aus einem anderen Programm.': 'This PDF contains {n} highlights from another program.',
-  'Markierungen übernehmen': 'Take over',
+  'Markierungen übernehmen': 'Import highlights',
   'Nicht mehr fragen': 'Do not ask again',
-  '{n} Markierungen übernommen.': '{n} highlights taken over.',
+  '{n} Markierungen übernommen.': '{n} highlights imported.',
   // cards
   'Karteikarte machen': 'Make a flashcard',
   'Art der Karte': 'Kind of card',
@@ -59,9 +57,9 @@ export default {
   'Karte speichern': 'Save card',
   'Karte gespeichert.': 'Card saved.',
   // text recognition
-  'Text in Scans und Bildern': 'Text in scans and pictures',
-  'Erkennt den Text in eingescannten PDFs und in Bildern deiner Notizen, damit du ihn suchen, markieren und danach fragen kannst. Das passiert auf deinem Rechner, nichts wird gesendet.':
-    'Recognizes the text in scanned PDFs and in the pictures of your notes, so you can search it, highlight it and ask about it. This happens on your computer, nothing is sent.',
+  'Text in Scans und Bildern': 'Text in scans and images',
+  'Erkennt den Text in eingescannten PDFs und in Bildern deiner Notizen, damit du ihn suchen, markieren und danach fragen kannst. Das passiert auf deinem Computer, nichts wird gesendet.':
+    'Recognizes the text in scanned PDFs and in the images of your notes, so you can search it, highlight it and ask about it. This happens on your computer, nothing is sent.',
   'Texterkennung': 'Text recognition',
   'Gelesen wird, solange Synapse offen ist, eine Seite nach der anderen. Der Download kommt vom Python-Paketverzeichnis (PyPI) und wird per Prüfsumme kontrolliert.':
     'Pages are read one after the other while Synapse is open. The download comes from the Python package index (PyPI) and is verified by checksum.',

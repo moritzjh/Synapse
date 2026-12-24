@@ -5,7 +5,6 @@ export default {
   '„{name}“ ist zu groß (höchstens 25 MB).': '“{name}” is too large (25 MB at most).',
   'Vorige Seite': 'Previous page',
   'Nächste Seite': 'Next page',
-  '{n} von {total}': '{n} of {total}',
   'In neuem Tab': 'New tab',
   'Das PDF lässt sich nicht öffnen.': 'The PDF cannot be opened.',
   'Lädt…': 'Loading…',
@@ -20,7 +19,7 @@ export default {
   'Worin soll gesucht werden?': 'Where should I look?',
   'Ordner, PDF oder Notiz suchen': 'Find a folder, PDF or note',
   'Ganze Ordner': 'Whole folders',
-  'Einzelne Notizen': 'Single notes',
+  'Einzelne Notizen': 'Individual notes',
   'Nächste Frage…': 'Next question…',
   'PDF hinzufügen': 'Add PDF',
   '{n} weitere – tippe, um sie zu finden': '{n} more – type to find them',
@@ -28,13 +27,10 @@ export default {
   'Die Unterhaltung wurde nicht gespeichert: {message}': 'The conversation was not saved: {message}',
   'Die KI hat nichts geantwortet.': 'The AI did not answer.',
   'Diese Notiz gibt es nicht mehr.': 'This note no longer exists.',
-  'Verlauf': 'History',
   'Unterhaltung „{title}“ löschen?': 'Delete the conversation “{title}”?',
   'Frag deine Notizen und PDFs': 'Ask your notes and PDFs',
   'Die Antwort stützt sich nur auf deine Unterlagen und nennt zu jeder Aussage die Stelle, an der sie steht.':
     'The answer uses only your own material and names the passage behind every statement.',
-  'Synapse zeigt dir die Stellen, an denen die Antwort am ehesten steht. Das passiert nur auf deinem Computer.':
-    'Synapse shows you the passages most likely to hold the answer. This happens only on your computer.',
   'Deine KI läuft lokal ({host}): Fragen und Textstellen gehen an kein anderes Unternehmen.':
     'Your AI runs locally ({host}): questions and passages do not go to any company.',
   'An {provider} gehen nur deine Frage, diese Unterhaltung und die paar Textstellen, die dazu gefunden wurden – nicht deine ganzen Notizen. Vor der ersten Frage siehst du sie.':

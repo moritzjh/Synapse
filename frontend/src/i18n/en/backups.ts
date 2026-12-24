@@ -6,10 +6,9 @@ export default {
     'Go back to {when}? What you have learned, exams and chats will be as they were then. Your notes stay as they are now. The current state is backed up first.',
   'Zurückholen': 'Restore',
   'Noch keine Sicherung. Die erste entsteht kurz nach dem Start.': 'No backup yet. The first one is made shortly after the start.',
-  'Einen Moment…': 'One moment…',
   'Jetzt sichern': 'Back up now',
   'Die Kopien liegen auf diesem Computer. Gegen eine kaputte Festplatte hilft nur eine Kopie an einem anderen Ort.':
-    'The copies are on this computer. Only a copy in another place helps if its disk breaks.',
+    'The copies are on this computer. If its disk breaks, only a copy in another place helps.',
   'Die Datenbank war beschädigt. Synapse hat die Sicherung von {when} zurückgeholt. Deine Notizen sind vollständig, Lernfortschritt seitdem fehlt.':
-    'The database was damaged. Synapse put back the backup of {when}. Your notes are complete, what you learned since then is missing.',
+    'The database was damaged. Synapse put back the backup of {when}. Your notes are complete, but what you learned since then is missing.',
 }

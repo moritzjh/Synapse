@@ -78,7 +78,7 @@ export default function ModelSection() {
   return (
     <section className="set-section">
       <h2>{t('Notizen verknüpfen')}</h2>
-      <Hint short={t('Findet Notizen, die zusammengehören. Nichts verlässt deinen Computer.')} full={[t('Ein lokales KI-Modell erkennt, welche Notizen zusammengehören („Ähnlich“ und die Verbindungen im Graphen). Es läuft auf deinem Rechner, nichts wird gesendet.'), t('Nach einem Wechsel werden alle Notizen im Hintergrund neu verknüpft. Das genauere Modell kommt von Hugging Face und wird per Prüfsumme kontrolliert.')]} />
+      <Hint short={t('Findet Notizen, die zusammengehören. Nichts verlässt deinen Computer.')} full={[t('Ein lokales KI-Modell erkennt, welche Notizen zusammengehören („Ähnlich“ und die Verbindungen im Graphen). Es läuft auf deinem Computer, nichts wird gesendet.'), t('Nach einem Wechsel werden alle Notizen im Hintergrund neu verknüpft. Das genauere Modell kommt von Hugging Face und wird per Prüfsumme kontrolliert.')]} />
       <div className="model-list">
         {data.models.map((m) => {
           const dl = data.download?.id === m.id ? data.download : null

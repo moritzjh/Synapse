@@ -152,7 +152,7 @@ export default function Settings({ tab: first, phone, onTab, tree, onChanged, on
         <ModelSection />
         <OcrSection />
         <section className="set-section">
-          <h2>{t('Für KI-Apps (MCP)')}</h2>
+          <h2>{t('Für KI-Programme (MCP)')}</h2>
           <p className="muted">{t('Mit dieser Adresse können Claude & Co. deine Notizen lesen:')}</p>
           <code className="set-code">{`${location.origin}/mcp`}</code>
         </section>
@@ -220,7 +220,7 @@ function VaultSection({ data }: { data: SettingsData }) {
         <div className="vault-picker">
           <FolderBrowser start={data.vault.path} value={path} onChange={setPath} />
           <div className="set-row">
-            <input className="text-input grow" value={path} onChange={(e) => setPath(e.target.value)} spellCheck={false} aria-label={t('Ordner')} />
+            <input className="text-input grow" value={path} onChange={(e) => setPath(e.target.value)} spellCheck={false} aria-label={t('Pfad des Ordners')} />
             <button className="btn primary" disabled={busy || !path.trim()} onClick={() => apply(path)}>{busy ? t('Wechselt…') : t('Diesen Ordner öffnen')}</button>
             <button className="btn ghost" onClick={() => { setEditing(false); setPath(data.vault.path) }}>{t('Abbrechen')}</button>
           </div>
