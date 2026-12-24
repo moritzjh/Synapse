@@ -30,24 +30,29 @@ export default function MockRun({ test, onDone, onCancel }: Props) {
   const unsaved = useRef(new Map<number, Answer>())
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const over = useRef(false)
+  const sending = useRef(Promise.resolve())
 
-  const save = useCallback(async () => {
-    clearTimeout(timer.current)
-    const batch = [...unsaved.current]
-    unsaved.current.clear()
-    const results = await Promise.allSettled(batch.map(([position, answer]) => mockApi.answer(test.id, position, answer)))
-    const failed = batch.filter((_, i) => results[i].status === 'rejected')
-    // finished meanwhile, for example on another device: nothing can be saved any more
-    if (failed.length && !over.current) {
-      const now = await mockApi.get(test.id).catch(() => null)
-      if (now?.finished_at) {
-        over.current = true
-        return onDone(now)
+  // one after the other: an older answer must not arrive last, nor any after the test was handed in
+  const save = useCallback(() => {
+    const send = async () => {
+      clearTimeout(timer.current)
+      const batch = [...unsaved.current]
+      unsaved.current.clear()
+      const results = await Promise.allSettled(batch.map(([position, answer]) => mockApi.answer(test.id, position, answer)))
+      const failed = batch.filter((_, i) => results[i].status === 'rejected')
+      // finished meanwhile, for example on another device: nothing can be saved any more
+      if (failed.length && !over.current) {
+        const now = await mockApi.get(test.id).catch(() => null)
+        if (now?.finished_at) {
+          over.current = true
+          return onDone(now)
+        }
+        for (const [position, answer] of failed) if (!unsaved.current.has(position)) unsaved.current.set(position, answer)
+        timer.current = setTimeout(() => void save(), 3000)
       }
-      for (const [position, answer] of failed) if (!unsaved.current.has(position)) unsaved.current.set(position, answer)
-      timer.current = setTimeout(() => void save(), 3000)
+      setError(failed.length ? t('Nicht gespeichert – neuer Versuch…') : null)
     }
-    setError(failed.length ? t('Nicht gespeichert – neuer Versuch…') : null)
+    return (sending.current = sending.current.then(send, send))
   }, [test.id, onDone])
 
   const finish = useCallback(async () => {
