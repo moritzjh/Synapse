@@ -125,3 +125,15 @@ html:not([data-kb]) .phone .type-bar { height: calc(48px + env(safe-area-inset-b
 .suggest-popup.docked { inset: auto 0 var(--kb, 0px); }
 .docked .suggest-menu { width: auto; max-height: min(230px, calc((100dvh - var(--kb, 0px)) * 0.45)); border-width: 1px 0 0; border-radius: 0; padding-bottom: 4px; }
 .docked .suggest-menu button { min-height: 46px; font-size: 16px; }
+
+/* ---------- a tablet on its side: the PDF next to the note ---------- */
+.modal-backdrop.beside { inset: 0 0 0 50%; padding: 0; background: none; align-items: stretch; animation: none; }
+.beside > .pdf-viewer { width: 100%; max-width: none; height: calc(100dvh - var(--kb, 0px)); border: 0; border-left: 1px solid var(--border); border-radius: 0; box-shadow: none; padding-top: calc(8px + env(safe-area-inset-top)); }
+.beside .pdf-panel { position: absolute; inset: 0; z-index: 4; width: 100%; border: 0; }
+.tablet:has(.beside) .main { flex: 0 0 50%; min-width: 0; }
+.tablet:has(.beside) .sidebar { display: none; }
+.tablet:has(.beside) .type-bar { right: 50%; }
+.tablet:has(.beside) .page { padding-inline: 40px; }
+.tablet .pdf-viewer header .icon-btn { width: 44px; height: 44px; }
+.tablet .pdf-tool { min-height: 44px; }
+.tablet .pdf-color { width: 36px; height: 36px; }

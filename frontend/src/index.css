@@ -1450,7 +1450,7 @@ button.folder-big:hover { background: var(--bg-active); }
 .cf-grade { grid-template-columns: 1fr 1fr; }
 .cf-mixed { list-style: none; padding: 0; margin: 4px 0 20px; text-align: left; display: inline-flex; flex-direction: column; gap: 6px; font-size: 14.5px; }
 .cf-mixed span { color: var(--muted); margin: 0 6px; }
-@media (max-width: 720px), (max-height: 500px) and (pointer: coarse) { .cf-pair { grid-template-columns: 1fr; } .fc.cf-card { min-height: 0; } }
+@media (max-width: 720px), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) { .cf-pair { grid-template-columns: 1fr; } .fc.cf-card { min-height: 0; } }
 
 /* ---------- settings ---------- */
 .settings-page h1 { font-size: 30px; margin: 0 0 8px; letter-spacing: -0.01em; }
@@ -1641,7 +1641,7 @@ button.folder-big:hover { background: var(--bg-active); }
 .add-card-form textarea { width: 100%; resize: vertical; font-size: 14.5px; }
 .add-card-form .check, .add-card-form p { margin: 0; padding: 0; }
 .add-card-foot { display: flex; align-items: center; gap: 10px; font-size: 13px; }
-@media (max-width: 720px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 720px), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) {
   .add-card > .study-chip .long { display: none; }
   .add-card > .study-chip .short { display: inline; }
   .add-card-form { position: fixed; top: auto; left: 0; right: 0; bottom: 0; width: auto; padding-bottom: calc(14px + env(safe-area-inset-bottom)); border-radius: 14px 14px 0 0; }
@@ -1879,7 +1879,7 @@ button.folder-big:hover { background: var(--bg-active); }
 .trash-folder > div { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14.5px; }
 .trash-folder > div .btn { margin-left: auto; }
 .trash-folder li { border-bottom: 0; border-top: 1px solid var(--border); }
-@media (max-width: 720px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 720px), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) {
   .modal-backdrop:has(> .hist) { padding: 0; }
   .modal.hist { height: 100%; border: 0; border-radius: 0; padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom)); }
   .hist-list { width: auto; flex: 1; }
@@ -2392,7 +2392,7 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
 .distill-view p { overflow-wrap: anywhere; }
 .distill-empty { color: var(--text-2); }
 .distill-hidden { display: none; }
-@media (max-width: 720px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 720px), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) {
   .brain-projects li { flex-wrap: wrap; }
   .brain-project { flex-basis: calc(100% - 40px); }
   .brain-list .btn, .brain-projects .btn.small, .brain-title .btn { min-height: 34px; }
@@ -2455,7 +2455,7 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
 .wiki-tools p { margin: 0; }
 .wiki-hint { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px !important; }
 .wiki-hint .btn { flex: none; background: var(--bg); }
-@media (max-width: 720px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 720px), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) {
   .wiki-proposal { flex-wrap: wrap; gap: 0 10px; padding-bottom: 8px; }
   .wiki-proposal .brain-name { flex-basis: 100%; min-height: 42px; }
   .wiki-proposal > span { margin-left: 21px; }
@@ -2493,7 +2493,7 @@ button.cite:hover, .ask-cited button:hover .cite { background: var(--accent); co
 .pub-list .dev-name { flex-direction: column; align-items: flex-start; gap: 0; padding: 6px 0; }
 .pub-list a { color: inherit; }
 .pub-side a.btn { text-decoration: none; }
-@media (max-width: 720px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 720px), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) {
   .pub-body { flex-direction: column; overflow-y: auto; gap: 16px; }
   .pub-side { width: auto; overflow: visible; }
   .pub-preview { flex: none; height: 60vh; }

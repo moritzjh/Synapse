@@ -25,7 +25,7 @@ import { localQueue, localTree } from './offline/pack'
 import { current as connection, useOffline } from './offline/state'
 import OfflineSection from './offline/OfflineSection'
 import { canGoBack, onLeave, setPages, useBack } from './back'
-import { isTouch, usePhone, useTablet } from './useMedia'
+import { isTouch, usePhone, useTouch } from './useMedia'
 import { keepView, lastView } from './resume'
 import { t } from './i18n'
 import { later, preload } from './later'
@@ -84,7 +84,7 @@ export default function App() {
   const [importing, setImporting] = useState(false)
   // On a phone the sidebar is a drawer over the page, opened from the bar at the top.
   const phone = usePhone()
-  const tablet = useTablet() && !phone
+  const tablet = useTouch() && !phone
   const [drawer, setDrawer] = useState(false)
   useEffect(() => setDrawer(false), [view, importing])
   // On a phone every page can be left with "back", with the arrow as well as with the button or gesture of the phone.

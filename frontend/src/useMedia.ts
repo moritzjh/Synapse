@@ -13,14 +13,12 @@ export function useMedia(query: string) {
   return on
 }
 
-/** A phone, also one that is held sideways. */
-export const PHONE = '(max-width: 720px), (max-height: 500px) and (pointer: coarse)'
+/** A phone, also one that is held sideways. Not a tablet that is low because of its keyboard. */
+export const PHONE = '(max-width: 720px), (max-height: 500px) and (max-width: 1000px) and (pointer: coarse)'
 export const isPhone = () => window.matchMedia(PHONE).matches
 export const usePhone = () => useMedia(PHONE)
 
-/** A tablet: the layout of a big screen, made for fingers. */
-export const useTablet = () => useMedia('(pointer: coarse) and (min-width: 721px) and (min-height: 501px)')
-/** Fingers, not a mouse: phones and tablets. */
+/** Fingers, not a mouse: phones and tablets. A tablet has the layout of a big screen, see touch.css. */
 const TOUCH = '(pointer: coarse)'
 export const useTouch = () => useMedia(TOUCH)
 export const isTouch = () => window.matchMedia(TOUCH).matches

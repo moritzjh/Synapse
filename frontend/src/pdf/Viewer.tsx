@@ -6,7 +6,7 @@ import { Icon } from '../components/Icons'
 import { t } from '../i18n'
 import { ocrApi, type OcrStatus } from '../ocr/api'
 import { readPageNow, useOcrProgress } from '../ocr/runner'
-import { usePhone } from '../useMedia'
+import { useMedia, usePhone } from '../useMedia'
 import { useBack } from '../back'
 import MoreMenu from '../components/MoreMenu'
 import { COLORS, colorName, pdfApi, samePlace, toColor, type Color, type Highlight, type Highlights, type Place } from './api'
@@ -46,6 +46,9 @@ type Hit = { page: number; range: Range4 }
 export default function Viewer({ target, notes, onOpenNote, onSettings, onChanged, onClose }: Props) {
   const pdf = useMemo(() => decodeURIComponent(target.url.split('#')[0].split('/').pop()!), [target.url])
   const phone = usePhone()
+  // A tablet on its side has room for the note at the left, to read and write at the same time.
+  const beside = useMedia('(pointer: coarse) and (min-width: 1000px)') && !phone
+  const narrow = phone || beside
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<{ text: string; action?: string; run?: () => void } | null>(null)
@@ -435,21 +438,27 @@ export default function Viewer({ target, notes, onOpenNote, onSettings, onChange
   useBack(() => setSearching(false), searching)
   useBack(() => setPanel(false), panel)
   const fromPanel = (to: Target) => {
-    if (phone) setPanel(false)
+    if (narrow) setPanel(false)
     goTo(to)
   }
 
   const dialogBox = useDialog()
+  const toNote = (id: number) => {
+    if (!beside) onClose()
+    onOpenNote(id)
+  }
+
   // ---- keyboard ----
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
   keys.current = (e) => {
     if (dialog) return // has its own
+    if (beside && e.target instanceof Element && e.target.closest('.main, .modal:not(.pdf-viewer)')) return // written in the note
     const typing = e.target instanceof Element && !!e.target.closest('input, textarea, select')
     if (e.key === 'Escape') {
       if (active) setActive(null)
       else if (picked) unselect()
       else if (searching) setSearching(false)
-      else if (panel && phone) setPanel(false)
+      else if (panel && narrow) setPanel(false)
       else onClose()
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') setSearching(true)
     else if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=')) changeZoom(1.2)
@@ -475,7 +484,7 @@ export default function Viewer({ target, notes, onOpenNote, onSettings, onChange
   const toolbar = picked && !dialog && (
     <div
       className="pdf-tools" role="toolbar" aria-label={t('Ausgewählter Text')}
-      style={phone ? undefined : { left: Math.min(Math.max(picked.x, 230), window.innerWidth - 230), top: Math.min(Math.max(picked.y - 52, 76), window.innerHeight - 80) }}
+      style={phone ? undefined : { left: Math.min(Math.max(picked.x, 230 + (beside ? window.innerWidth / 2 : 0)), window.innerWidth - 230), top: Math.min(Math.max(picked.y - 52, 76), window.innerHeight - 80) }}
       onPointerDown={(e) => e.preventDefault()} // keeps the selection
       onMouseDown={(e) => e.preventDefault()}
     >
@@ -488,26 +497,26 @@ export default function Viewer({ target, notes, onOpenNote, onSettings, onChange
 
   return (
     <>
-      <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-        <div className="modal pdf-viewer" ref={dialogBox} role="dialog" aria-modal="true" aria-label={title}>
+      <div className={`modal-backdrop ${beside ? 'beside' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <div className="modal pdf-viewer" ref={dialogBox} role="dialog" aria-modal={!beside} aria-label={title}>
           <header>
-            {phone && <button className="icon-btn" aria-label={t('Zurück')} title={t('Zurück')} onClick={() => (panel ? setPanel(false) : onClose())}><Icon name="back" /></button>}
-            {!phone && <button className={`icon-btn ${panel ? 'on' : ''}`} aria-label={t('Inhalt und Markierungen')} title={t('Inhalt und Markierungen')} aria-expanded={panel} onClick={() => setPanel(!panel)}><Icon name="sidebar" /></button>}
+            {narrow && <button className="icon-btn" aria-label={t('Zurück')} title={t('Zurück')} onClick={() => (panel ? setPanel(false) : onClose())}><Icon name="back" /></button>}
+            {!narrow && <button className={`icon-btn ${panel ? 'on' : ''}`} aria-label={t('Inhalt und Markierungen')} title={t('Inhalt und Markierungen')} aria-expanded={panel} onClick={() => setPanel(!panel)}><Icon name="sidebar" /></button>}
             <b title={title}>{title}</b>
             {pages > 0 && (
               <span className="pdf-pages">
-                {!phone && <button className="icon-btn" aria-label={t('Vorige Seite')} disabled={current <= 1} onClick={() => goTo({ page: current - 1 })}><Icon name="back" /></button>}
+                {!narrow && <button className="icon-btn" aria-label={t('Vorige Seite')} disabled={current <= 1} onClick={() => goTo({ page: current - 1 })}><Icon name="back" /></button>}
                 <PageInput page={current} total={pages} onGo={(page) => goTo({ page })} />
-                {!phone && <button className="icon-btn" aria-label={t('Nächste Seite')} disabled={current >= pages} onClick={() => goTo({ page: current + 1 })}><Icon name="chevron" /></button>}
+                {!narrow && <button className="icon-btn" aria-label={t('Nächste Seite')} disabled={current >= pages} onClick={() => goTo({ page: current + 1 })}><Icon name="chevron" /></button>}
               </span>
             )}
-            {!phone && <span className="pdf-zoom">
+            {!narrow && <span className="pdf-zoom">
               <button className="icon-btn" aria-label={t('Kleiner')} title={t('Kleiner')} disabled={zoom <= MIN_ZOOM} onClick={() => changeZoom(1 / 1.2)}><span className="pdf-minus">−</span></button>
               <button className="pdf-percent" title={t('An die Breite anpassen')} onClick={() => setZoom(1)}>{Math.round(zoom * 100)} %</button>
               <button className="icon-btn" aria-label={t('Größer')} title={t('Größer')} disabled={zoom >= MAX_ZOOM} onClick={() => changeZoom(1.2)}><Icon name="plus" /></button>
             </span>}
             <button className={`icon-btn ${searching ? 'on' : ''}`} aria-label={t('Im PDF suchen')} title={t('Im PDF suchen')} onClick={() => setSearching(!searching)}><Icon name="search" /></button>
-            {phone && (
+            {narrow && (
               <MoreMenu items={[
                 { icon: 'sidebar', label: t('Inhalt und Markierungen'), run: () => setPanel(true) },
                 { icon: 'plus', label: t('Größer'), run: () => changeZoom(1.5) },
@@ -515,8 +524,8 @@ export default function Viewer({ target, notes, onOpenNote, onSettings, onChange
                 { icon: 'link', label: t('In neuem Tab'), run: () => void window.open(`${target.url}#page=${current}`, '_blank', 'noreferrer') },
               ]} />
             )}
-            {!phone && <a className="btn ghost" href={`${target.url}#page=${current}`} target="_blank" rel="noreferrer">{t('In neuem Tab')}</a>}
-            {!phone && <button className="icon-btn" aria-label={t('Schließen')} onClick={onClose}><Icon name="x" /></button>}
+            {!narrow && <a className="btn ghost" href={`${target.url}#page=${current}`} target="_blank" rel="noreferrer">{t('In neuem Tab')}</a>}
+            {!narrow && <button className="icon-btn" aria-label={t('Schließen')} onClick={onClose}><Icon name="x" /></button>}
           </header>
           {searching && (
             <div className="pdf-search">
@@ -552,7 +561,7 @@ export default function Viewer({ target, notes, onOpenNote, onSettings, onChange
                 outline={outline} highlights={highlights} current={current} doc={doc}
                 onGo={fromPanel}
                 onPick={(h) => (fromPanel({ page: h.page, range: parseSelection(h.selection) }), setActive(h))}
-                onOpenNote={(id) => (onClose(), onOpenNote(id))}
+                onOpenNote={toNote}
               />
             )}
             <div className="pdf-body" ref={body} tabIndex={0} onScroll={onScroll} aria-label={title}>
@@ -602,7 +611,7 @@ export default function Viewer({ target, notes, onOpenNote, onSettings, onChange
             unselect()
             void reload().catch(() => {})
             onChanged()
-            setMessage({ text: t('Karte gespeichert.'), action: t('Notiz öffnen'), run: () => (onClose(), onOpenNote(id)) })
+            setMessage({ text: t('Karte gespeichert.'), action: t('Notiz öffnen'), run: () => toNote(id) })
           }}
         />
       )}
@@ -615,7 +624,7 @@ export default function Viewer({ target, notes, onOpenNote, onSettings, onChange
             setDialog(null)
             unselect()
             onChanged()
-            setMessage({ text: t('Als Zitat eingefügt.'), action: t('Notiz öffnen'), run: () => (onClose(), onOpenNote(id)) })
+            setMessage({ text: t('Als Zitat eingefügt.'), action: t('Notiz öffnen'), run: () => toNote(id) })
           }}
         />
       )}
