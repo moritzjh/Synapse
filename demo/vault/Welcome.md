@@ -23,7 +23,7 @@ Three ways to make a card >>
 - [ ] Type `/` for the block menu – headings, to-dos, tables, databases, diagrams, formulas
 - [ ] Open the **Graph** and watch [[Cell]], [[Energy]] and [[Algorithms]] cluster by topic
 - [ ] Press **Study** in the sidebar – or the cards button next to any folder
-- [ ] Import your Anki decks with the ⤓ button above the note list
+- [ ] Import your Anki decks: `⋯` above the note list → **Import**
 
 > [!tip]
 > Notes that are *about the same thing* get connected automatically by a local AI model – no cloud, no API key.

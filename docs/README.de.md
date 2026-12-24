@@ -2,151 +2,97 @@
 
 *English version: [README](../README.md)*
 
-Notizen + Karteikarten + Wissensgraph – RemNote-artig (Notion + Anki), mit einem Graphen wie in
-Obsidian. Ähnliche Inhalte werden von einem **lokalen KI-Modell** automatisch verknüpft.
+**Notizen, Karteikarten und Wissensgraph in einer App. Lokal, quelloffen, in normalem Markdown.**
 
-- **Backend:** C++20 · cpp-httplib · SQLite (WAL + FTS5) · ONNX Runtime · hnswlib (HNSW-Vektorindex) · FSRS-5 · md4c · MCP
-- **Frontend:** React 19 · TypeScript · Vite · TipTap (ProseMirror) · Mermaid · react-force-graph
+<p align="center"><img src="screenshots/demo.gif" alt="Eine Karteikarte in einer Notiz schreiben, sie lernen und den Graphen ansehen" width="860"></p>
 
-## Features
+- **Deine Notizen sind die Karteikarten.** Tippe `Frage >> Antwort` in eine Notiz, schon ist es eine Karte.
+- **Verknüpfungen entstehen von selbst.** Ein lokales KI-Modell erkennt, welche Notizen zusammengehören.
+- **Deine Daten bleiben bei dir.** Ein Ordner mit Markdown-Dateien, den auch Obsidian öffnet. Kein Konto, keine Cloud, keine Telemetrie.
+- **Rechtzeitig fertig zur Prüfung.** Trage das Datum ein, und Synapse verteilt die Karten auf die Tage bis dahin.
 
-**Ordner & Unterseiten**
-- Ordner und Unterordner in der Seitenleiste (Drag & Drop, Rechtsklick-Menü, Umbenennen, Löschen → `.trash`);
-  Notizen lassen sich dort ebenfalls löschen
-- Klick auf einen Ordner öffnet ihn als Seite: Unterordner als Kacheln, Notizen als Liste, Anzahl Karten, „Lernen“
-- Ordner bekommen eine **Farbe** und/oder ein **Emoji** (Klick auf das Ordnersymbol oder Rechtsklick → „Farbe & Symbol“)
-- Klickbarer **Pfad** über jeder Notiz und jedem Ordner (`Notizen › Uni › Bio`)
-- Unterseiten wie in Notion: `Zelle.md` + Ordner `Zelle/` (Obsidian-Folder-Note-Konvention)
-- `/Unterseite` legt eine Kindseite an und fügt einen Seiten-Block ein
+[Desktop-App](#desktop-app) · [Docker](#mit-docker-starten-server-z-b-nas) · [Aus dem Quellcode](#einrichtung-ohne-docker) · [KI-Assistenten (MCP)](#mcp-server) · [API](#api)
 
-**Notizen (Notion-Stil)**
-- Fett, kursiv, unterstrichen, durchgestrichen, Markieren, Inline-Code, Überschriften
-- Listen, To-dos, Zitate, Trennlinien, Tabellen (Zeilen/Spalten hinzufügen, Breite ziehen)
-- Codeblöcke mit Syntax-Highlighting (Python, JS/TS, C/C++, Java, Rust, Go, SQL, …): Sprache wird automatisch
-  erkannt oder oben im Block gewählt, Tab rückt ein, „Kopieren“-Knopf. Eingefügter Code (aus IDE, Terminal, …)
-  landet automatisch in einem Codeblock statt als lose Absätze
-- Neue Notizen starten ohne Titel („Ohne Titel“ ist nur der Platzhalter), der Cursor steht direkt im Titel
-- Bilder: Button, Einfügen aus der Zwischenablage oder Drag & Drop (Upload ins Backend)
-- Diagramme/Grafiken mit [Mermaid](https://mermaid.js.org) (Flowchart, Sequenz, Mindmap, Pie, Gantt …)
-- Callouts (`> [!tip]` in Obsidian) und aufklappbare Toggles
-- **Datenbanken** (`/Datenbank`, `/Task-Tracker`): Eigenschaften vom Typ Text, Zahl, Auswahl, Mehrfachauswahl,
-  Status, Datum, Checkbox, Link und **Formel**; Ansichten **Tabelle**, **Board** (Kanban, Drag & Drop) und
-  **Diagramm** (Balken, Linie, Ring); Filter, Sortierung, Summenzeile
-- Formeln wie in Notion: `prop("Preis") * prop("Menge")`, `if(prop("Status") == "Erledigt", "✓", dateBetween(prop("Fällig"), today(), "days"))`
-  – Operatoren `+ - * / % == != < > and or not`, Funktionen u. a. `if concat length contains round min max sum now today dateAdd dateBetween formatDate empty`
-- **Blöcke wie in Notion**: beim Darüberfahren erscheinen links `+` (Block darunter einfügen) und `⋮⋮`
-  (ziehen = verschieben, klicken = Menü mit „Umwandeln in“, Als Karteikarte, Duplizieren, Nach oben/unten, Löschen);
-  Backspace am Anfang einer Überschrift, eines Listenpunkts oder Zitats macht daraus wieder normalen Text
-- `/` öffnet das gruppierte Befehlsmenü (mit Markdown-Kürzeln wie `#`, `-`, `[]`), `[[` vervollständigt Links
-- Formatierung über ein Menü, das bei Textauswahl erscheint (inkl. Blocktyp umwandeln, „Lücke“ und „Karte“)
-- **Live-Preview** wie in Obsidian: `[[…]]`, `>>`, `::` und `{{…}}` werden nur angezeigt, solange der Cursor darin steht;
-  sonst Link-Text, Karten-Pille bzw. markierte Lücke. Links öffnen per Klick, Vorschau beim Darüberfahren,
-  nicht existierende Ziele sind gestrichelt
-- **Markdown-Quelltext** (`</>` oben rechts): die rohe `.md`-Datei direkt bearbeiten
+## Funktionen
 
-**Leinwand**
-- Notizen, Text, Bilder, PDFs, Weblinks und Gruppen frei anordnen und mit beschrifteten Pfeilen verbinden
-- Offenes Format [JSON Canvas](https://jsoncanvas.org) (`.canvas`-Dateien im Vault), auch in Obsidian zu öffnen
+### Notizen
 
-**Notiz veröffentlichen** (Knopf über der Notiz)
-- Als einzelne HTML-Datei, als kleine Website (ZIP, z. B. für GitHub Pages) oder auf dem eigenen Server mit Passwort
-  als Link, auf Wunsch mit eigenem Passwort und Enddatum. Vorher siehst du, was andere lesen können und was nicht
+- Block-Editor mit `/`-Menü, `⋮⋮` zum Verschieben und Markdown-Kürzeln (`#`, `-`, `[]`, `>` …)
+- LaTeX-Formeln, Code mit Syntax-Highlighting, Tabellen, Callouts, aufklappbare Blöcke, Bilder und [Mermaid](https://mermaid.js.org)-Diagramme
+- **Datenbanken** als Tabelle, Board, Kalender oder Grafik, mit Formeln
+- `[[Links]]` mit Vorschlägen, Vorschau und Rückverweisen. `[[…]]`, `>>` und `{{…}}` siehst du nur, solange der Cursor darin steht
+- Jede Notiz ist eine `.md`-Datei. Was du in Obsidian änderst, übernimmt Synapse nach wenigen Sekunden
 
-**Verknüpfung**
-- `[[Notiz]]`-Links + Backlinks, Volltextsuche (FTS5, BM25)
-- Jede Notiz wird lokal eingebettet (Embedding); per HNSW-Index werden ähnliche Notizen gefunden und als
-  feine Kanten (je ähnlicher, desto kräftiger) in den Graphen eingetragen – ohne dass du etwas verlinken musst
-- **Graph**: Farben nach Ordner oder Thema (validierte, farbenblind-taugliche Palette), Beschriftungen ohne Überlappung,
-  Hover hebt Nachbarn hervor, Suche, Filter (Links / Unterseiten / Ähnlichkeit mit Schwellwert / Waisen / Ordner
-  per Legende), **lokaler Graph** um eine Notiz mit 1–4 Schritten, einstellbare Kräfte und Knotengröße
-- „Ähnliche Notizen“-Leiste neben dem Editor, semantische Suche (`/api/semantic-search`)
+<details>
+<summary>Mehr: Ordner, Tagesnotizen, Vorlagen, Verlauf, Leinwand, Veröffentlichen, zweites Gehirn</summary>
 
-**Karteikarten (RemNote-Stil)** – entstehen direkt aus dem Notiztext:
+- **Ordner und Unterseiten** mit Farbe und Emoji. Eine Unterseite ist wie in Obsidian `Zelle.md` + Ordner `Zelle/`
+- **Tagesnotizen:** „Heute“ in der Seitenleiste öffnet die Notiz des Tages
+- **Vorlagen:** Jede Notiz im Vorlagen-Ordner ist eine. Du fügst sie mit `/` ein; `{{date}}`, `{{time}}` und `{{title}}` werden ersetzt
+- **Verlauf und Papierkorb:** frühere Fassungen Wort für Wort vergleichen und zurückholen. Gelöschte Notizen kommen mit Karten und Lernstand zurück
+- **Schnellsuche:** `Strg+K` (`⌘K` am Mac) springt zu jeder Notiz und jedem Befehl
+- **Leinwand:** Notizen, Text, Bilder, PDFs und Links frei anordnen und mit Pfeilen verbinden, im offenen Format [JSON Canvas](https://jsoncanvas.org)
+- **Veröffentlichen** (`⋯` → Veröffentlichen): als eine HTML-Datei, als kleine Website (ZIP) oder auf dem eigenen Server als Link, auf Wunsch mit
+  Passwort und Enddatum. Vorher siehst du, was andere lesen können
+- **Zweites Gehirn** (freiwillig, Einstellungen → Lernen und Notizen): Gedanken mit `Alt+N` festhalten, nach Projekten, Bereichen, Ressourcen und
+  Archiv sortieren und Notizen schrittweise verdichten
+</details>
 
-| Schreibweise                         | Karte                                                  |
-|--------------------------------------|--------------------------------------------------------|
-| `Frage >> Antwort`                   | Vorderseite → Rückseite (`Frage>>` reicht, die Leerzeichen kommen automatisch) |
-| `Begriff :: Definition`              | zwei Karten (vorwärts + rückwärts)                     |
-| `Frage >>` + Aufzählung darunter     | Listen-Karte: Punkte werden **einzeln aufgedeckt**. Enter nach `Frage >>` startet die Aufzählung direkt; in einer Aufzählung wird daraus eine eingerückte Unterliste |
-| `Die {{Mitochondrien}} sind …`       | Lückentext: jede Lücke ist **abgedeckt** und einzeln aufdeckbar |
-| Bild → „Abdecken“, Rechtecke ziehen  | **Bild-Abdeckung**: Bereiche werden schrittweise aufgedeckt (optional mit Antwort-Text) |
+### Karteikarten und Prüfungen
 
-Gelernt wird mit dem FSRS-5-Algorithmus (wie im modernen Anki): Nochmal / Schwer / Gut / Einfach, Tasten
-`Leertaste` (aufdecken) und `1`–`4`. 20 neue Karten pro Tag. Lange Karten scrollen innerhalb der Karte.
+| Du schreibst | Du bekommst |
+|---|---|
+| `Frage >> Antwort` | eine Karte mit Vorder- und Rückseite |
+| `Begriff :: Definition` | zwei Karten, in beide Richtungen |
+| `Frage >>` + Aufzählung darunter | eine Listen-Karte, die Punkte werden **einzeln aufgedeckt** |
+| `Die {{Mitochondrien}} sind …` | einen Lückentext |
+| Bild → „Abdecken“, Rechtecke ziehen | eine **Bild-Abdeckung**, Bereich für Bereich |
 
-**Wissensstand und Zeitreise**: Im Graph färbt der Schalter „Wissen“ jede Notiz danach, wie gut du ihre Karten
-gerade kannst. Mit dem Zeitregler siehst du dieselbe Karte für einen späteren Tag, z. B. den Prüfungstag – ohne Lernen
-oder bei 15 bzw. 30 Minuten am Tag.
+- Geplant mit **FSRS-5** (das moderne Anki nutzt dieselbe Familie von Verfahren). Tasten `Leertaste` und `1`–`4`, auf dem Handy auch Wischen
+- **Prüfungen:** Neue Karten werden auf die Tage bis zur Prüfung verteilt, Wackeliges kommt vorher noch einmal dran. Du siehst, wie viel du am
+  Prüfungstag voraussichtlich weißt
+- **Probeprüfung:** Test auf Zeit über alle Notizen einer Prüfung, das Ergebnis pro Notiz, Schwächstes zuerst
+- **Verwechslungen:** findet ähnliche Karten mit verschiedenen Antworten (Mitose/Meiose, Arterien/Venen) und zeigt sie nebeneinander
+- **Erklär-Modus** (`⋯` → Erklären): Die Notiz wird verdeckt, du schreibst aus dem Kopf und siehst danach, was fehlt
+- Lernen kannst du alles, eine Prüfung, einen Ordner oder eine einzelne Notiz
 
-**Verwechslungs-Training** („Verwechslungen“ oben in der Lernansicht): Synapse findet Karten, die sich inhaltlich
-ähneln, aber verschiedene Antworten haben (Mitose/Meiose, Arterien/Venen), und zeigt sie nebeneinander. Verwechselte
-Karten kommen früher wieder.
+### Graph
 
-**Erklär-Modus** („Erklären“ oben in der Notiz): Die Notiz wird verdeckt, du schreibst aus dem Kopf, und Synapse zeigt
-pro Abschnitt „Erklärt“, „Teilweise“ oder „Fehlt“ samt der nicht erwähnten Begriffe.
+- Eine Karte deiner Notizen nach Ordnern oder Themen, mit Verbindungen aus deinen Links und aus ähnlichem Inhalt
+- **Wissen:** Die Farben zeigen, wie gut du jede Notiz gerade kannst
+- **Zeitreise:** Ziehe den Regler auf den Prüfungstag und sieh, was dann noch sitzt, ohne Lernen oder mit 15 bzw. 30 Minuten am Tag
 
-**Gezielt lernen**: Jede Notiz und jeder Ordner hat in der Seitenleiste einen kleinen Karten-Knopf (beim
-Darüberfahren), Notizen mit Karten zusätzlich „Lernen“ oben rechts, Ordner-Seiten einen „Lernen“-Knopf. Gelernt
-werden dann nur die Karten dieser Notiz (inkl. Unterseiten) bzw. dieses Ordners (inkl. Unterordner) – fällige
-Wiederholungen und alle neuen Karten des Bereichs.
+### PDFs und Fragen an deine Notizen
 
-**Prüfungen** – trage ein, wann du welche Notizen können musst:
-- Neue Karten dieser Notizen werden gleichmäßig auf die Tage bis zur Prüfung verteilt (fertig spätestens am Vortag).
-- Würde eine Karte erst nach der Prüfung wieder drankommen und wäre die erwartete Erinnerung am Prüfungstag
-  < 95 %, wird sie auf den Vortag vorgezogen. Sichere Karten bleiben, wo sie sind.
-- Die Übersicht zeigt pro Prüfung die **erwartete Erinnerung am Prüfungstag**, sichere Karten, heutige neue Karten.
-- „Lernen“ lässt sich auf eine Prüfung einschränken.
+- PDFs lesen, in vier Farben **markieren** und aus Markierungen Karteikarten oder Zitate machen
+- **Notizen fragen:** Synapse zeigt die passenden Stellen in Notizen und PDFs, auch ohne KI. Mit KI bekommst du eine Antwort mit nummerierten Quellen
+- **Texterkennung** (freiwillig, 27 MB) macht eingescannte PDFs und Bilder durchsuchbar, auf deinem Computer. Nur gedruckter Text, keine Handschrift
 
-**Markdown-Vault (Obsidian-kompatibel)** – jede Notiz liegt zusätzlich als `.md`-Datei in `vault/`:
-- Öffne den Ordner einfach in Obsidian. Änderungen dort (oder in jedem anderen Editor) werden alle 2 s eingelesen,
-  Änderungen in Synapse sofort geschrieben.
-- Dateiname = Titel, Unterordner bleiben erhalten, Bilder liegen in `vault/attachments/`.
-- `synapse-id` im Front-Matter sorgt dafür, dass Umbenennen/Verschieben die Notiz (und ihre Lernhistorie) behält;
-  andere Front-Matter-Felder (tags, aliases …) bleiben unangetastet.
-- Gelöschte Notizen landen in `vault/.trash/`. Fehlt plötzlich mehr als die Hälfte aller Dateien (z. B. Laufwerk nicht
-  eingehängt), wird nichts gelöscht.
+### Importieren
 
-**Importieren** (Seitenleiste → Importieren):
-- **Notion** (Export als „Markdown & CSV“, die ZIP direkt): Seiten, Unterseiten, Bilder; Links werden zu Wikilinks, Datenbanken zu Tabellen
-- **Obsidian**-Ordner inkl. `![[Bild]]`-Einbettungen und beliebige **Markdown**-Dateien
-- **RemNote**-Markdown-Export: `<>`, `::`, `;;` und `>>>` werden zu Synapse-Karten
-- **PDF** (Folien, Skripte): Text mit Überschriften und Listen wird eine Notiz, das Original-PDF hängt an. Gescannte PDFs brauchen vorher OCR
-- **Anki** (`.apkg` / `.colpkg`): Lückentext, Umkehrkarten, Bilder und MathJax bleiben erhalten, der **Lernstand** kommt mit (beim Export die Lernplanung einschließen)
-- **Quizlet**, Excel und andere Listen: Text einfügen oder `.csv` hineinziehen, eine Karte pro Zeile
-- **Word** (`.docx`): Überschriften, Listen, Tabellen, Links, Bilder und Formeln
-- Dateien oder Ordner einfach hineinziehen: Synapse erkennt die Herkunft, zeigt vorher, was es gefunden hat, und ein Import lässt sich rückgängig machen
+**Notion** · **Obsidian** · **Anki** mit Lernstand · **RemNote** · **Quizlet** · **Word** · **Excel** / CSV · **PDF** · Markdown. Dateien oder einen Ordner
+hineinziehen (in der Seitenleiste neben „Notizen“: `⋯` → Importieren): Synapse erkennt die Herkunft, zeigt vorher, was es gefunden hat, und ein Import lässt sich
+rückgängig machen. Bei Notion „Markdown & CSV“ exportieren, bei Anki die Lernplanung einschließen.
 
-**Optionale KI mit eigenem Schlüssel** – kein separater Chat, sondern dort, wo du gerade arbeitest:
-- **Antwort schreiben lassen:** Tippe `Frage >>` – am Zeilenende erscheint **✦ Antwort** (oder `Strg+J`). Die KI
-  füllt die Rückseite der Karte aus und nutzt dabei die Notiz als Kontext.
-- **Text markieren** → **✦ Erklären** oder **Ändern…**: kürzer, einfacher, als Liste, als Karteikarten oder eine
-  eigene Anweisung. Die Stelle wird direkt ersetzt.
-- **Beim Lernen:** **✦ Erklären** unter der aufgedeckten Antwort erklärt, *warum* sie stimmt – mit Beispiel und Merksatz.
-- **Chat neben der Notiz:** kennt immer die offene Notiz und deine Markierung. Frag etwas oder lass etwas ändern
-  („mach Karten zum letzten Abschnitt“, „korrigier die Formel“): die KI ändert die Notiz **live**, jede Änderung lässt
-  sich mit einem Klick rückgängig machen. Schnellstart: Karteikarten erstellen, Zusammenfassen, Frag mich ab, Einfacher
-  erklären. Mit *Alle Notizen* fragst du über den ganzen Vault.
-- Im Erklär-Modus sagt die KI, was falsch war oder fehlte.
-- Standardmäßig aus. Ohne Schlüssel gibt es keinen einzigen KI-Knopf; das lokale Modell (Verknüpfungen, Suche,
-  Erklär-Modus) braucht nie einen.
-- Anbieter (**Einstellungen → KI-Assistent**): OpenAI, Anthropic (Claude), Google Gemini, OpenRouter, Mistral oder ein
-  lokales Modell über Ollama / LM Studio (ohne Schlüssel).
-- **Dein Schlüssel ist geschützt:** Er wird verschlüsselt gespeichert (ChaCha20 + HMAC mit einem Geräteschlüssel in
-  `secret.key`, unter Windows zusätzlich per DPAPI geschützt), danach nie wieder angezeigt (nur die letzten 4 Zeichen)
-  und nie an den Browser geschickt. Anfragen gehen vom Synapse-Backend zum gewählten Anbieter – und nur, wenn du eine
-  KI-Aktion startest.
+### Handy und mehrere Computer
+
+- **Handy:** Einstellungen → Geräte → Zugriff im selben Netzwerk erlauben → *Gerät verbinden* zeigt einen QR-Code. Dein Computer muss dafür an sein.
+  Karten der nächsten 7 Tage und deine Notizen bleiben auch ohne Verbindung auf dem Handy
+- **Mehrere Computer oder ein eigener Server** halten sich gegenseitig auf dem neuesten Stand, direkt und Ende-zu-Ende verschlüsselt
+  (Einstellungen → Geräte → *Computer oder Server verbinden*, [so funktioniert es](SYNC_DESIGN.md))
+
+### KI mit eigenem Schlüssel (freiwillig)
 
 <p align="center"><img src="screenshots/ai-demo.gif" alt="Die KI schreibt eine Kartenantwort, erklärt eine markierte Stelle, ergänzt live Karteikarten in der Notiz und erklärt eine Karte beim Lernen" width="860"></p>
 
-**Fragen an Notizen und PDFs** (Seite **Fragen** in der Seitenleiste) – über alles, einen Ordner oder ausgewählte Notizen
-und PDFs. Synapse zeigt die passenden Stellen und öffnet sie genau dort, auch ohne KI. Mit KI kommt eine Antwort nur aus
-diesen Stellen, mit anklickbaren Quellen; an den Anbieter gehen nur Frage, Unterhaltung und die gefundenen Stellen.
-Antworten lassen sich als Notiz oder Karteikarten speichern. Eingescannte PDFs ohne Text werden als solche angezeigt.
+- **✦ Antwort** erscheint nach `Frage >>` (oder `Strg+J`) und füllt die Rückseite der Karte aus
+- Text markieren für **✦ Erklären** oder **Ändern…**. Beim Lernen erklärt **✦ Erklären**, warum die Antwort stimmt
+- Der **Chat neben der Notiz** kennt die offene Notiz und kann sie live ändern, mit einem Klick rückgängig
+- **KI-Wiki:** Die KI schlägt aus deinen Notizen und PDFs verlinkte Seiten vor, mit einer Quelle hinter jeder Aussage. Geschrieben wird nur, was du annimmst
+- OpenAI, Anthropic (Claude), Google Gemini, OpenRouter, Mistral oder ein lokales Modell mit Ollama / LM Studio
+- Ohne Schlüssel gibt es keinen KI-Knopf, und alles andere funktioniert
 
-**Einstellungen** – Notizordner (Vault) wechseln (jeder Ordner, auch ein bestehender Obsidian-Vault; die Datenbank liegt dann in
-`<vault>/.synapse/`), neue Karten pro Tag, gewünschte Behaltensrate, Sprache.
-
-**MCP-Server** – alles ist auch für KI-Assistenten (Claude & Co.) als Tool verfügbar, siehe unten.
+Der Schlüssel wird verschlüsselt gespeichert und nie an den Browser geschickt. Mehr dazu: [SECURITY.md](../SECURITY.md) (englisch).
 
 ## Desktop-App
 
@@ -155,8 +101,11 @@ Die App für dein System gibt es beim [neuesten Release](https://github.com/mori
 | System | Datei |
 |---|---|
 | Windows 10/11 | `Synapse-Setup-<version>-windows-x64.exe` (Installer) oder `Synapse-<version>-windows-x64.zip` (portabel) |
-| macOS (Apple Silicon) | `Synapse-<version>-macos-arm64.dmg`. Die App ist noch nicht von Apple signiert: beim ersten Start Rechtsklick → **Öffnen** |
+| macOS (Apple Silicon) | `Synapse-<version>-macos-arm64.dmg` |
 | Linux | `synapse_<version>_amd64.deb` (`sudo apt install ./synapse_*.deb`) oder `synapse-<version>-linux-x64.tar.gz` |
+
+Die App ist noch nicht von Apple oder Microsoft signiert, der erste Start braucht deshalb eine Bestätigung. macOS: **Systemeinstellungen →
+Datenschutz & Sicherheit → Dennoch öffnen** (vor macOS 15: Rechtsklick → **Öffnen**). Windows: **Weitere Informationen → Trotzdem ausführen**.
 
 Die App ist natives C++ und nutzt die Web-Ansicht des Systems (WebView2 bzw. WebKit) – kein Electron, kein
 mitgelieferter Browser. Deine Notizen liegen in `Dokumente/Synapse`, die Startseite bietet ein Beispiel, ein PDF oder einen Import an. Einen anderen Ordner
@@ -164,7 +113,7 @@ wählst du unter **Einstellungen → Allgemein**. MCP-Clients erreichen die lauf
 
 **Updates:** Die App prüft beim Start, ob es eine neue Version gibt, und zeigt dann oben einen Hinweis. Ein Klick lädt
 sie herunter, prüft die SHA-256-Prüfsumme und die Signatur, installiert sie und startet Synapse neu (Windows-Installer, macOS-App,
-Linux-`.deb` mit deinem Passwort). Notizen und Einstellungen bleiben erhalten. Abschalten unter **Einstellungen → Updates**.
+Linux-`.deb` mit deinem Passwort). Notizen und Einstellungen bleiben erhalten. Abschalten unter **Einstellungen → Allgemein**.
 
 **Sicherungen:** Notizen sind normale Dateien. Lernfortschritt, Prüfungen und Chats liegen in einer Datenbank, die Synapse jeden Tag
 in seinen Einstellungsordner kopiert. Ist sie beschädigt, wird beim nächsten Start die letzte gute Kopie zurückgeholt; von Hand geht das
@@ -184,7 +133,7 @@ Das fertige Image (x86-64 und ARM) kommt von `ghcr.io/moritzjh/synapse`. Selbst 
 `git clone …` und `docker compose up -d --build`. Mit `SYNAPSE_DEMO=1` werden beim allerersten Start
 Demo-Notizen angelegt.
 
-Dann **http://localhost:8080** öffnen. Die Oberfläche gibt es auf Deutsch und Englisch (unten links umschalten).
+Dann **http://localhost:8080** öffnen. Die Oberfläche gibt es auf Deutsch und Englisch (**Einstellungen → Allgemein**).
 
 - **Deine Daten** liegen im Ordner `data/` neben der `docker-compose.yml`: `synapse.db` und `vault/` mit
   allen Notizen als `.md` – den Vault-Ordner kannst du direkt in Obsidian öffnen.
@@ -197,8 +146,8 @@ Dann **http://localhost:8080** öffnen. Die Oberfläche gibt es auf Deutsch und 
 - Der Port ist absichtlich nur an `127.0.0.1` gebunden. Bevor du ihn öffnest (`8080:8080` oder über eine Domain), setze ein
   Passwort: **Einstellungen → Geräte** oder `SYNAPSE_PASSWORD`. Außerhalb des Heimnetzes nur mit HTTPS (Reverse Proxy, Tailscale).
   Mit Tailscale geht das ohne eigenes Zertifikat: `tailscale serve --bg 8080` (Desktop-App: `47111`, danach das Gerät koppeln).
-- **Mit einem Computer synchronisieren:** Melde dich im Browser am Server an, öffne dort **Einstellungen → Synchronisieren →
-  Auf Verbindung warten** und gib die Adresse des Servers am Computer ein. Vergleiche die Zahl auf beiden Bildschirmen, fertig.
+- **Mit einem Computer synchronisieren:** Melde dich im Browser am Server an, öffne dort **Einstellungen → Geräte → Computer oder Server
+  verbinden → Auf Verbindung warten** und gib die Adresse des Servers am Computer ein. Vergleiche die Zahl auf beiden Bildschirmen, fertig.
 - Sicherheitslücke gefunden? Bitte nicht als Issue, sondern vertraulich melden: [SECURITY.md](../SECURITY.md).
 
 **MCP mit Docker:** per HTTP an `http://localhost:8080/mcp`, oder über stdio, z. B. für Claude Desktop:
@@ -252,12 +201,19 @@ das Frontend selbst aus.
 `max_tokens`, `max_windows`, `link_threshold` (ab welcher Kosinus-Ähnlichkeit eine Kante entsteht) und `centred_threshold` (für Modelle wie e5, bei denen
 alle Texte einander ähnlich sehen: Notizen werden dann ohne diesen gemeinsamen Anteil verglichen, ab diesem Wert).
 
-**Genaueres Modell:** Unter Einstellungen → „Notizen verknüpfen“ lässt sich
+**Genaueres Modell:** Unter Einstellungen → KI und Suche → „Notizen verknüpfen“ lässt sich
 [bekko-embedding-v1-a25m](https://huggingface.co/hotchpotch/bekko-embedding-v1-a25m) (MIT, 234 MB) herunterladen. Es findet in
 unserem Test rund 40 % mehr zusammengehörige Notizen, ohne dass der Anteil der falschen steigt. Wer das frühere Modell
 paraphrase-multilingual-mpnet-base-v2 geladen hat, kann es weiter benutzen. Der Download ist auf eine feste
 Revision festgelegt und wird per SHA-256 geprüft; er landet im Einstellungsordner unter `models/`. Der Vergleich der Modelle
 liegt in `scripts/model-eval` (GitHub Action „Model eval“).
+
+## Der Notizordner
+
+- Dateiname = Titel, Bilder liegen in `attachments/`, gelöschte Notizen in `.trash/`
+- Änderungen von außen liest Synapse alle 2 Sekunden ein, eigene schreibt es sofort
+- `synapse-id` im Front-Matter sorgt dafür, dass eine umbenannte oder verschobene Notiz ihren Lernstand behält. Andere Felder bleiben unangetastet
+- Fehlen plötzlich alle Dateien (z. B. ein nicht eingehängtes Laufwerk), wird nichts gelöscht
 
 ## Markdown-Format der Spezialblöcke
 
@@ -305,6 +261,7 @@ claude mcp add --transport http synapse http://127.0.0.1:8080/mcp
 | `list_cards`    | Karteikarten einer Notiz                                               |
 | `review_queue`  | fällige Karten (optional pro Prüfung) – z. B. um dich abzufragen       |
 | `review_card`   | Bewertung 1–4 eintragen                                                |
+| `knowledge_status` | wie gut jede Notiz gerade sitzt                                       |
 | `list_exams` / `create_exam` / `update_exam` / `delete_exam` | Prüfungen verwalten       |
 
 Beispiel: *„Lies meine Notizen zur Zellbiologie, erstelle Karteikarten für alles Wichtige und lege eine Prüfung
@@ -330,6 +287,9 @@ Anfrage ≈ 3,4 ms, Einbetten einer langen Notiz (~1400 Tokens) ≈ 45 ms. C++-T
 gegen die HuggingFace-Referenz geprüft (identische Token-IDs, identische Kosinuswerte).
 
 ## API
+
+<details>
+<summary>Die wichtigsten Adressen</summary>
 
 | Methode | Pfad                         | Zweck                                       |
 |---------|------------------------------|---------------------------------------------|
@@ -362,17 +322,6 @@ gegen die HuggingFace-Referenz geprüft (identische Token-IDs, identische Kosinu
 | GET/POST/PUT/DELETE | `/api/ask/chats[/:id]` | gespeicherte Unterhaltungen             |
 | GET     | `/api/status`                | Modell, Anzahl indexierter Notizen, Vault   |
 | POST    | `/mcp`                       | MCP (JSON-RPC)                              |
+</details>
 
-## Roadmap
-
-1. ✅ Fundament: Notizen, `[[Wikilinks]]`, Backlinks, Volltextsuche, Graph
-2. ✅ Lokales Embedding-Modell in C++, HNSW, automatische semantische Kanten
-3. ✅ Karteikarten (Basic, Reverse, Listen, Lückentext) mit FSRS
-4. ✅ Notion-artiger Editor (Tabellen, Code, Bilder, Diagramme, Slash-Menü)
-5. ✅ Prüfungs-Planung, Obsidian-Vault, MCP-Server, minimalistisches UI
-6. ✅ Ordner & Unterseiten, Bild-Abdeckung, Datenbanken mit Formeln und Diagrammen, Live-Preview, neuer Graph
-7. ✅ Native Desktop-App (Windows, macOS, Linux), Einstellungen, optionale KI mit eigenem Schlüssel, Import aus Notion, Obsidian, RemNote, PDF
-8. ⬜ Probeklausur, Login für Server-Installationen, mobile Ansicht, OCR für gescannte PDFs
-9. ⬜ Karten mit Formatierung/Bildern, Relationen & Rollups zwischen Datenbanken, Kalender-Ansicht
-10. ⬜ Block-Ebene: Embeddings pro Absatz, Block-Referenzen, Ordner/Hierarchie
-11. ⬜ Automatische Begriffserkennung + Karten-Vorschläge, Freihand-Zeichnungen
+Was noch geplant ist, steht in der [englischen README](../README.md#roadmap).

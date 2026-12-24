@@ -5,7 +5,7 @@
 Please do **not** open a public issue. Use **[Report a vulnerability](https://github.com/moritzjh/Synapse/security/advisories/new)**
 (tab *Security* of this repository): only the maintainers can read it. German and English are both fine.
 
-Helpful: the version (Settings → Updates), desktop app or Docker, the steps, and what somebody could do with it. A note or a
+Helpful: the version (Settings → General), desktop app or Docker, the steps, and what somebody could do with it. A note or a
 file that shows the problem is best. Please leave out your own notes and keys, and test only on your own installation.
 
 Synapse is a spare-time project: you should hear back within a week. When the fix is released, the advisory is published and
