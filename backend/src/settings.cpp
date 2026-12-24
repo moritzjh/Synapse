@@ -98,7 +98,9 @@ void Settings::save_locked() {
   fs::path tmp = file_;
   tmp += ".tmp";
   {
+    fs::remove(tmp, ec);
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    fs::permissions(tmp, fs::perms::owner_read | fs::perms::owner_write, ec);  // before there is anything to read
     if (!out) throw std::runtime_error("cannot write " + file_.string());
     out << data_.dump(2) << "\n";
     out.close();
@@ -107,7 +109,6 @@ void Settings::save_locked() {
       throw std::runtime_error("cannot write " + file_.string());
     }
   }
-  fs::permissions(tmp, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, ec);
   fs::rename(tmp, file_, ec);
   if (ec) throw std::runtime_error("cannot save settings: " + ec.message());
 }

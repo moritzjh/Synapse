@@ -832,7 +832,7 @@ bool SynapseServer::serve_once(bool& restart) {
       access.set_password(password, current_device(req));
       login_required = !password.empty();
       // whoever sets the password stays logged in
-      if (login_required && current_device(req).empty()) set_session(req, res, access.login(password, str(body, "name"), caller_address(req)));
+      if (login_required && current_device(req).empty()) set_session(req, res, access.login(password, str(body, "name"), caller_address(req), access.new_known()));
     }
     send_json(res, access_view(req));
   });

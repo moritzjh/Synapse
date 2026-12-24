@@ -248,7 +248,7 @@ function PasswordBox({ set, fixed, busy, save }: { set: boolean; fixed: boolean;
           {open === 'change' && <input className="text-input grow" type="password" autoFocus={!set} autoComplete="new-password" minLength={8} value={value} placeholder={t('Neues Passwort (mindestens 8 Zeichen)')} aria-label={t('Neues Passwort')} onChange={(e) => setValue(e.target.value)} />}
           <button className={`btn ${open === 'remove' ? 'danger' : 'primary'}`} disabled={busy || (set && !current) || (open === 'change' && value.length < 8)}>{open === 'remove' ? t('Passwort entfernen') : t('Speichern')}</button>
           <button type="button" className="btn ghost" onClick={close}>{t('Abbrechen')}</button>
-          {set && open === 'change' && <span className="muted small dev-wide">{t('Alle anderen Geräte müssen sich danach neu anmelden.')}</span>}
+          {set && open === 'change' && <span className="muted small dev-wide">{t('Alle anderen Geräte müssen sich danach neu anmelden. Schlüssel für KI-Programme bleiben gültig.')}</span>}
         </form>
       ) : (
         <div className="set-row">

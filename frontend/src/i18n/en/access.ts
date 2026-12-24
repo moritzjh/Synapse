@@ -42,7 +42,7 @@ export default {
   'Synapse ist mit einem Passwort geschützt.': 'Synapse is protected with a password.',
   'Neues Passwort (mindestens 8 Zeichen)': 'New password (at least 8 characters)',
   'Neues Passwort': 'New password',
-  'Alle anderen Geräte müssen sich danach neu anmelden.': 'All other devices will have to sign in again.',
+  'Alle anderen Geräte müssen sich danach neu anmelden. Schlüssel für KI-Programme bleiben gültig.': 'All other devices will have to sign in again. Keys for AI programs stay valid.',
   'Passwort ändern': 'Change password',
   'Passwort festlegen': 'Set a password',
   'Passwort entfernen': 'Remove password',

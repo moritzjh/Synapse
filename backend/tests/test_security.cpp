@@ -16,8 +16,10 @@
 #include "canvas_files.hpp"
 #include "headers.hpp"
 #include "note_store.hpp"
+#include "secrets.hpp"
 #include "server.hpp"
 #include "service.hpp"
+#include "settings.hpp"
 #include "vault.hpp"
 #include "test_security.hpp"
 
@@ -216,9 +218,33 @@ void test_slow_bodies() {
   });
 }
 
+// The files with keys and passwords: a link that is already waiting there is replaced, not followed.
+void test_config_files() {
+#ifndef _WIN32
+  const fs::path dir = fs::temp_directory_path() / "synapse-config";
+  fs::remove_all(dir);
+  fs::create_directories(dir / "config");
+  for (const char* name : {"settings.json", "secret.key"}) {
+    std::ofstream(dir / "other") << "mine";
+    fs::create_symlink(dir / "other", dir / "config" / (std::string(name) + ".tmp"));
+  }
+  Settings(dir / "config" / "settings.json").update({{"a", "b"}});
+  secrets::derive("test", dir / "config", true);
+  std::string other;
+  std::ifstream(dir / "other") >> other;
+  CHECK(other == "mine");
+  for (const char* name : {"settings.json", "secret.key"}) {
+    const auto status = fs::symlink_status(dir / "config" / name);
+    CHECK(fs::is_regular_file(status) && status.permissions() == (fs::perms::owner_read | fs::perms::owner_write));
+  }
+  fs::remove_all(dir);
+#endif
+}
+
 }  // namespace
 
 int test_security() {
+  test_config_files();
   test_caller_address();
   test_nobody_locks_the_owner_out();
   test_password_change_needs_the_password();

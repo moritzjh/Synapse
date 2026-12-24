@@ -89,11 +89,12 @@ std::string master_key(const fs::path& dir, bool create) {
   fs::path tmp = file;
   tmp += ".tmp";
   {
+    fs::remove(tmp, ec);
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    fs::permissions(tmp, fs::perms::owner_read | fs::perms::owner_write, ec);  // before there is anything to read
     out.write(stored.data(), static_cast<std::streamsize>(stored.size()));
     if (!out) throw std::runtime_error("cannot write secret.key");
   }
-  fs::permissions(tmp, fs::perms::owner_read | fs::perms::owner_write, ec);
   fs::rename(tmp, file);
   return key;
 }
