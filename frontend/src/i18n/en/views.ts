@@ -86,7 +86,6 @@ export default {
   'Ohne Titel': 'Untitled',
   '1 Karte': '1 card',
   '{n} Karten': '{n} cards',
-  'in 1 Tag': 'in 1 day',
   'in {n} Tagen': 'in {n} days',
   'Verlinkt': 'Links',
   'Erwähnt in': 'Mentioned in',

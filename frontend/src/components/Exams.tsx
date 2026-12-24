@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { examApi, titleOf, type Exam, type ExamInput, type NoteSummary } from '../api'
 import { Icon } from './Icons'
 import MoreMenu from './MoreMenu'
+import { daysUntil, inDays } from './daily'
 import { locale, t } from '../i18n'
 
 interface Props {
@@ -26,7 +27,7 @@ export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Prop
   const phone = usePhone()
   useBack(() => setEditing(null), !!editing)
 
-  const next = exams.filter((e) => e.date > Date.now() - DAY).sort((a, b) => a.date - b.date)[0]
+  const next = exams.filter((e) => daysUntil(e.date) >= 0).sort((a, b) => a.date - b.date)[0]
 
   const save = async (input: ExamInput) => {
     if (editing === 'new') await examApi.create(input)
@@ -58,7 +59,7 @@ export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Prop
         {!(phone && editing) && <div className="exam-list">
           {exams.map((e) => {
             const p = e.progress
-            const days = Math.ceil((e.date - Date.now()) / DAY)
+            const days = daysUntil(e.date)
             const learned = p.cards - p.new - p.mastered
             return (
               <div className="exam" key={e.id}>
@@ -66,7 +67,7 @@ export default function Exams({ exams, notes, onChanged, onStudy, onTest }: Prop
                 <div className={`when ${days < 0 ? 'past' : ''}`}>
                   {new Date(e.date).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}
                   {' · '}
-                  <b>{days < 0 ? t('vorbei') : days === 0 ? t('heute') : days === 1 ? t('morgen') : t('in {n} Tagen', { n: days })}</b>
+                  <b>{inDays(days)}</b>
                 </div>
                 <div className="exam-actions">
                   <button className={e === next ? 'btn primary' : 'btn'} onClick={() => onStudy(e.id)} disabled={!p.cards}>{t('Lernen')}</button>

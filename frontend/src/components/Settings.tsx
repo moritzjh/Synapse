@@ -393,7 +393,7 @@ function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Setting
       </div>
       {cfg.provider === 'ollama' && <p className="muted small">{t('Lade das Modell vorher: ollama pull {model}', { model: cfg.model || info?.model || '' })}</p>}
       <div className="set-row">
-        <button className="btn primary" disabled={!dirty} onClick={() => saveAll().then(() => setState({ kind: 'saved' })).catch((e) => setState({ kind: 'error', msg: (e as Error).message }))}>{t('Speichern')}</button>
+        {dirty && <button className="btn primary" onClick={() => saveAll().then(() => setState({ kind: 'saved' })).catch((e) => setState({ kind: 'error', msg: (e as Error).message }))}>{t('Speichern')}</button>}
         {ready && <button className="btn" disabled={state.kind === 'testing'} onClick={test}>{state.kind === 'testing' ? t('Teste…') : t('Verbindung testen')}</button>}
         {data.ai.provider && phone && (
           <MoreMenu items={[
@@ -409,7 +409,7 @@ function AiSection({ data, onSaved }: { data: SettingsData; onSaved: (d: Setting
             {t('KI ausschalten')}
           </button>
         )}
-        <span className={`set-state ${state.kind}`}>
+        <span role="status" className={`set-state ${state.kind}`}>
           {state.kind === 'saved' && t('Gespeichert')}
           {state.kind === 'ok' && `✓ ${t('Verbunden')}${state.msg ? ` – „${state.msg}“` : ''}`}
           {state.kind === 'error' && !kindOf(state.msg ?? '') && state.msg}
@@ -440,8 +440,8 @@ function StudySection({ data, onSaved }: { data: SettingsData; onSaved: (d: Sett
         </label>
       </div>
       <div className="set-row">
-        <button className="btn primary" disabled={!dirty} onClick={async () => { onSaved(await save({ study: { new_cards_per_day: perDay, desired_retention: retention / 100 } })); setSaved(true) }}>{t('Speichern')}</button>
-        {saved && <span className="set-state saved">{t('Gespeichert')}</span>}
+        {dirty && <button className="btn primary" onClick={async () => { onSaved(await save({ study: { new_cards_per_day: perDay, desired_retention: retention / 100 } })); setSaved(true) }}>{t('Speichern')}</button>}
+        {saved && <span role="status" className="set-state saved">{t('Gespeichert')}</span>}
       </div>
     </section>
   )

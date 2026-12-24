@@ -437,7 +437,7 @@ kbd { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--borde
 .tree-name.untitled { color: var(--muted); }
 .tree-actions { display: flex; gap: 0; width: 0; overflow: hidden; } /* there for the keyboard, without taking room */
 .tree-row:hover .tree-actions, .tree-row:focus-visible .tree-actions, .tree-row:has(:focus-visible) .tree-actions { width: auto; flex: none; }
-.tree-actions .icon-btn { width: 22px; height: 22px; }
+.tree-actions .icon-btn { width: 24px; height: 24px; }
 .tree-rename { flex: 1; min-width: 0; border: 1px solid var(--accent); border-radius: 4px; padding: 1px 4px; background: var(--bg); outline: none; font-size: 13.5px; }
 .context-menu {
   position: fixed; z-index: 60; min-width: 190px; padding: 4px; background: var(--bg); border: 1px solid var(--border);
@@ -1082,7 +1082,7 @@ button.gap.next { box-shadow: 0 0 0 3px var(--accent-soft); }
 .summary-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .summary-legend i { width: 7px; height: 7px; border-radius: 50%; }
 .summary-legend b { color: var(--text); font-weight: 600; }
-.study-empty p { max-width: 460px; color: var(--text-2); line-height: 1.7; font-size: 14px; }
+.study-empty p { max-width: 460px; text-wrap: balance; color: var(--text-2); line-height: 1.7; font-size: 14px; }
 .study-empty code { font-size: 12.5px; background: var(--bg-subtle); padding: 1px 5px; border-radius: 4px; }
 .study-empty-mark { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; background: var(--bg-subtle); color: var(--text-2); }
 .study-empty-mark svg { width: 24px; height: 24px; }
@@ -1362,6 +1362,12 @@ button.folder-big:hover { background: var(--bg-active); }
 .study-deck:has(select:focus-visible), .graph-search:focus-within, .graph-focus select:focus-visible, .code-lang:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* ---------- large screens: bigger letters, so a line does not get longer than about 75 characters ---------- */
+@media (min-width: 1800px) {
+  .app:not(.phone) .sidebar:not(.rail) { width: 288px; }
+  .app:not(.phone) .ProseMirror { font-size: 17px; }
 }
 
 /* ---------- explain mode ---------- */

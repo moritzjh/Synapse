@@ -10,7 +10,7 @@ import MoreMenu from './MoreMenu'
 import AiProblem from '../ai/Problem'
 import Crumbs from './Crumbs'
 import DayNav from './DayNav'
-import { isDay } from './daily'
+import { daysUntil, inDays, isDay } from './daily'
 import { isTemplatePath, renderTemplate, templatesOf } from './templates'
 import { t } from '../i18n'
 import type { Editor as TiptapEditor, JSONContent } from '@tiptap/react'
@@ -408,7 +408,6 @@ export default function NotePage(props: Props) {
     const ed = editorInstance.current
     if (blocks?.length && ed && !docText(ed.getJSON()).trim()) ed.chain().focus().insertContentAt({ from: 0, to: ed.state.doc.content.size }, blocks).run()
   }
-  const days = (d: number) => Math.ceil((d - Date.now()) / 86_400_000)
 
   return (
     <div className={`scroll ${ai && aiOpen && source === null ? 'with-ai' : ''}`}>
@@ -544,7 +543,7 @@ export default function NotePage(props: Props) {
           {exams.map((e) => (
             <span key={e.id} className="exam-tag">
               <Icon name="calendar" /> {e.name}
-              {days(e.date) >= 0 ? ' · ' + (days(e.date) === 1 ? t('in 1 Tag') : t('in {n} Tagen', { n: days(e.date) })) : ''}
+              {daysUntil(e.date) >= 0 && ` · ${inDays(daysUntil(e.date))}`}
             </span>
           ))}
           {self?.path && source !== null && <span className="mono">{self.path}</span>}

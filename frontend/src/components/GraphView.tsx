@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ForceGraph2D, { type ForceGraphMethods } from 'react-force-graph-2d'
 import { forceCollide, forceX, forceY } from 'd3-force'
 import { api, cardApi, type Exam, type GraphData, type NoteMastery } from '../api'
+import { daysUntil } from './daily'
 import { Icon } from './Icons'
 import GraphPanel from './graph/GraphPanel'
 import { useMedia } from '../useMedia'
@@ -131,7 +132,7 @@ export default function GraphView({ focus, onOpen, onFocus, onStudy, exams }: Pr
   const [ahead, setAhead] = useState(0) // days from today
   const [studyMin, setStudyMin] = useState(0) // assumed minutes of studying per day
   const upcoming = useMemo(
-    () => exams.map((e) => ({ name: e.name, days: Math.ceil((e.date - Date.now()) / DAY) })).filter((e) => e.days > 0).sort((a, b) => a.days - b.days),
+    () => exams.map((e) => ({ name: e.name, days: daysUntil(e.date) })).filter((e) => e.days > 0).sort((a, b) => a.days - b.days),
     [exams],
   )
   const horizon = Math.min(365, Math.max(120, ...upcoming.map((e) => e.days + 14)))

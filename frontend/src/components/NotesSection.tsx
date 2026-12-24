@@ -77,9 +77,9 @@ export default function NotesSection({ data, tree, onSave, onChanged }: Props) {
         </label>
       </div>
       <div className="set-row">
-        <button className="btn primary" disabled={same} onClick={save}>{t('Speichern')}</button>
+        {!same && <button className="btn primary" onClick={save}>{t('Speichern')}</button>}
         <button className="btn" onClick={add}>{t('Beispiel-Vorlagen anlegen')}</button>
-        {state && <span className={`set-state ${state.kind}`}>{state.msg}</span>}
+        {state && <span role="status" className={`set-state ${state.kind}`}>{state.msg}</span>}
         {!state && starters && <span className="set-state">{starters}</span>}
       </div>
     </section>

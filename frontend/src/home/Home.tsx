@@ -3,6 +3,7 @@ import { cardApi, request, titleOf, type Exam, type Note, type NoteSummary, type
 import { openPdf } from '../ask/PdfViewer'
 import { readNewPdfs } from '../ask/pdfText'
 import { Icon, type IconName } from '../components/Icons'
+import { daysUntil, inDays } from '../components/daily'
 import { recentNotes } from '../components/search'
 import { uploadImage } from '../editor/upload'
 import { locale, t } from '../i18n'
@@ -19,7 +20,6 @@ interface Props {
   onChanged: () => Promise<void>
 }
 
-const DAY = 86_400_000
 const PDF_FOLDER = 'PDFs'
 const addNote = (title: string, markdown: string, folder = '') => request<Note>('/notes', { method: 'POST', body: JSON.stringify({ title, markdown, folder }) })
 
@@ -97,8 +97,7 @@ export default function Home({ notes, exams, onOpenNote, onCreateNote, onStudy, 
   }
 
   const waiting = stats ? stats.due + stats.new : 0
-  const next = exams.filter((e) => e.date > Date.now() - DAY).sort((a, b) => a.date - b.date)[0]
-  const days = next ? Math.max(0, Math.ceil((next.date - Date.now()) / DAY)) : 0
+  const next = exams.filter((e) => daysUntil(e.date) >= 0).sort((a, b) => a.date - b.date)[0]
   const byId = new Map(notes.map((n) => [n.id, n]))
   const opened = recentNotes().flatMap((id) => byId.get(id) ?? [])
   const changed = [...notes].sort((a, b) => b.updated_at - a.updated_at).filter((n) => !opened.includes(n))
@@ -133,7 +132,7 @@ export default function Home({ notes, exams, onOpenNote, onCreateNote, onStudy, 
         {next && (
           <button className="home-exam" onClick={onExams}>
             <Icon name="calendar" /> <b>{next.name}</b>
-            <span>{days === 0 ? t('heute') : days === 1 ? t('morgen') : t('in {n} Tagen', { n: days })}</span>
+            <span>{inDays(daysUntil(next.date))}</span>
           </button>
         )}
         <h2>{t('Weitermachen')}</h2>
