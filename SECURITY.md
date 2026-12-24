@@ -22,13 +22,16 @@ Only the latest release gets security fixes. The app shows when there is a new o
 |---|---|
 | Other people in your network | By default Synapse only listens on the computer itself. Other devices have to be paired, or need the password. Paired devices cannot change settings, switch the vault, see AI keys or empty the trash |
 | Listening in on device sync | Two copies of Synapse that sync encrypt everything from end to end (Noise protocol, [Monocypher](https://monocypher.org)), also over plain `http://` and through a proxy. Both screens show a number to compare, so nobody can get in between. Only a device connected this way can sync; a paired phone or an MCP key cannot. Details: [docs/SYNC_DESIGN.md](docs/SYNC_DESIGN.md#encryption) |
-| Guessing passwords and codes | Slow password hashes, waiting times after wrong attempts, pairing codes that expire and work once |
+| Guessing passwords and codes | Slow password hashes, waiting times after wrong attempts for whoever makes them and a limit for all strangers together, pairing codes that expire and work once. A browser that was signed in before is counted by itself, so strangers cannot keep you out. Changing or removing the password needs the current one |
+| Slow or huge requests from strangers | Before the login only small requests are read, and a request that arrives too slowly is ended |
+| A vault from somebody else | Links (symlinks) in it are not followed to files outside of it |
 | Other websites in your browser | Requests from foreign websites and foreign host names are refused, the login cookie is `HttpOnly` and `SameSite=Strict`, Synapse cannot be put into a frame |
 | Notes, imports and AI answers with hidden code | HTML is never taken over, dangerous links are removed, diagrams and formulas run in their safe modes. On top a strict Content-Security-Policy forbids scripts that are not part of Synapse, inline scripts and `eval` |
 | Uploaded files | Only images and PDFs can be uploaded. SVG, HTML and unknown files in the vault are offered as a download and never run as a page |
 | Broken or manipulated files | Limits for size and nesting; the parsers are tested with random input (fuzzing) and memory checks on every change |
 | Visitors of a shared page | Links are off until you switch them on, and only exist on a server with a password. A link has a long random address and shows a saved copy of exactly one note, with its own images. It runs no scripts, sets no cookies, tells search engines to stay away unless you allow them, and slows down password guessing |
 | Old copies on a phone | The copy for studying without a connection is deleted when you sign out, when the device was removed or the password changed (at its next contact with Synapse), and with a button in the settings. The part that starts the app offline keeps only the app itself, never notes or answers of the server |
+| An AI that was tricked by a text | What it changes in a note cannot load anything from an address that was not there before: new images from websites become links, and diagrams that could load something stay text |
 | AI providers | Keys stay on the server and are never sent to the browser. Text only goes to the provider you set up |
 | Manipulated updates | Updates come from the GitHub releases of this project, and the SHA-256 checksum has to match. From 0.4.0 on, the app also asks for a signature made on the maintainer's own computer, so a stolen GitHub account is not enough, and never installs an older version |
 | A damaged database | What was learned, exams and chats are copied every day into the config folder. A damaged database is replaced by its last good copy at the start. The copies contain your notes, are not encrypted and stay on the same computer |
@@ -55,7 +58,9 @@ Only the latest release gets security fixes. The app shows when there is a new o
 - **Images from websites.** A note or a canvas can show an image from the internet. Its server then sees your IP address and when you
   opened the note.
 - **What an AI does with your text.** An AI or MCP client that you connect can read and change notes. A manipulated note can
-  try to give it instructions. Earlier versions of notes and the trash help to undo changes.
+  try to give it instructions. An MCP client can also write images from websites into a note, and can send what it read elsewhere
+  by its own means. Earlier versions of notes and the trash help to undo changes.
 - **The apps are not signed** by Apple or Microsoft yet. Download them only from the releases of this repository.
 - Synapse is made for one person. There are no separate accounts, and it is not made to be reachable from the whole internet
-  without HTTPS and a password.
+  without HTTPS and a password. Many slow connections at once can still make it unreachable for a while; put a reverse proxy in
+  front that waits for the whole request (nginx does that by default).
