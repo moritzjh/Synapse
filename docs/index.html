@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Synapse – notes, flashcards and a knowledge graph in one local-first app</title>
-<meta name="description" content="Write notes, turn any line into a flashcard and study with spaced repetition. A local AI model links related notes in a knowledge graph. Open source, plain Markdown, one Docker command.">
+<meta name="description" content="Write notes, turn any line into a flashcard and study with spaced repetition. A local AI model links related notes in a knowledge graph. Open source, plain Markdown, for Windows, macOS, Linux and Docker.">
 <meta property="og:title" content="Synapse – Notion + Anki + Obsidian in one local-first app">
 <meta property="og:description" content="Notes, flashcards (FSRS) and a knowledge graph with local AI links. Open source, plain Markdown, self-hosted.">
 <meta property="og:image" content="https://moritzjh.github.io/Synapse/social-preview.png">
@@ -53,7 +53,8 @@
   .row ul { margin: 0; padding-left: 20px; color: var(--text-2); }
   .row li { margin-bottom: 6px; }
   code.inl { font: .88em ui-monospace, 'SF Mono', Menlo, monospace; background: var(--code-bg); padding: 2px 6px; border-radius: 5px; color: var(--text); white-space: nowrap; }
-  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 28px; border-top: 1px solid var(--border); padding-top: 40px; }
+  .phones { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 520px; margin: 0 auto; }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; border-top: 1px solid var(--border); padding-top: 40px; }
   .facts h3 { font-size: 16px; margin: 0 0 6px; }
   .facts p { font-size: 15px; color: var(--text-2); margin: 0; }
   .start { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 40px; }
@@ -87,7 +88,7 @@
       <a class="btn primary" href="#start">Download</a>
       <a class="btn" href="https://github.com/moritzjh/Synapse">View on GitHub</a>
     </div>
-    <p class="note">Free and open source (MIT). No account, no cloud, no telemetry.</p>
+    <p class="note">Free and open source (MIT). For Windows, macOS and Linux. No account, no cloud, no telemetry.</p>
   </div>
 
   <div class="demo">
@@ -103,7 +104,7 @@
         <ul>
           <li>Block editor with a <code class="inl">/</code> menu, drag handles, tables, databases and diagrams</li>
           <li>LaTeX formulas and code with syntax highlighting</li>
-          <li>Import from Notion, Obsidian, RemNote, Anki, PDF and Markdown</li>
+          <li>Import from Notion, Obsidian, Anki, RemNote, Quizlet, Word, PDF and Markdown</li>
         </ul>
       </div>
       <div><img class="shot" src="screenshots/note.png" alt="A note with a formula, a list card and a question-answer card" width="1440" height="900"></div>
@@ -115,10 +116,11 @@
       <div>
         <div class="eyebrow">Remember</div>
         <h2>Study what is due. Be ready on exam day.</h2>
-        <p>Cards are scheduled with FSRS, the algorithm behind modern Anki. Enter an exam date and Synapse spreads new cards over the days you have left and brings weak cards back before the exam.</p>
+        <p>Cards are scheduled with FSRS, the kind of algorithm modern Anki uses, too. Enter an exam date and Synapse spreads new cards over the days you have left and brings weak cards back before the exam.</p>
         <ul>
           <li>Study everything, one exam, one folder or a single note</li>
-          <li>Predicted recall on exam day</li>
+          <li>Mock exams that show your weakest notes first</li>
+          <li>Expected recall on exam day</li>
         </ul>
       </div>
       <div><img class="shot" src="screenshots/study.png" alt="Studying a list card: two of four points revealed" width="1440" height="900"></div>
@@ -131,7 +133,7 @@
         <div class="eyebrow">Connect</div>
         <h2>A map of what you know, and how well.</h2>
         <p>A small AI model on your machine reads every note and links the ones about the same topic, so the graph fills in without manual linking.</p>
-        <p>Switch to the <b>knowledge view</b> and each note shows how well you remember its cards: solid, fading or nearly forgotten. Drag the <b>time slider</b> to exam day to see what will be left by then, with or without studying.</p>
+        <p>Switch to the <b>knowledge view</b> and each note shows how well you remember its cards: solid, fading or nearly forgotten. Drag the <b>slider</b> to exam day to see what will be left by then, with or without studying.</p>
       </div>
       <div><img class="shot" src="screenshots/timetravel.png" alt="Graph in knowledge view with the time slider at 90 days: several notes have turned red" width="1440" height="900"></div>
     </div>
@@ -154,32 +156,48 @@
       <div>
         <div class="eyebrow">Optional AI</div>
         <h2>Help right where you are stuck.</h2>
-        <p>No separate chatbot to copy things into. Type <code>Question&nbsp;&gt;&gt;</code> and let the AI write the answer. Select a passage to have it explained or rewritten. While studying, ask why an answer is right.</p>
-        <p>The chat beside a note always knows what you are looking at, and can change the note <b>live</b>, with one click to undo. Your key is stored encrypted and never shown again.</p>
+        <p>No separate chatbot to copy things into. Type <code class="inl">Question&nbsp;&gt;&gt;</code> and let the AI write the answer. Select a passage to have it explained or rewritten. While studying, ask why an answer is right.</p>
+        <p>The chat beside a note always knows what you are looking at, and can change the note <b>live</b>, with one click to undo. </p>
       </div>
-      <div><img class="shot" src="screenshots/ai-demo.gif" alt="The AI writes a card answer, explains a selected passage, adds flashcards to the note live and explains a card while studying" width="960" height="569" loading="lazy"></div>
+      <div><img class="shot" src="screenshots/ai-demo.gif" alt="The AI writes a card answer, explains a selected passage, adds flashcards to the note live and explains a card while studying" width="960" height="570" loading="lazy"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="row flip">
+      <div>
+        <div class="eyebrow">On the go</div>
+        <h2>Study on your phone.</h2>
+        <p>Scan a QR code and your notes open in the browser of your phone, straight from your computer or your own server. There is no app to install.</p>
+        <p>The cards of the next 7 days and your notes stay on the phone, so you can go on studying when the connection is gone.</p>
+      </div>
+      <div class="phones">
+        <img class="shot" src="screenshots/phone-home.png" alt="Phone: today's cards and the next exam" width="780" height="1688" loading="lazy">
+        <img class="shot" src="screenshots/phone-study.png" alt="Phone: rating a card" width="780" height="1688" loading="lazy">
+      </div>
     </div>
   </section>
 
   <section>
     <div class="facts">
       <div><h3>Plain Markdown</h3><p>Every note is a .md file in a folder. Open it in Obsidian or any editor; changes sync both ways.</p></div>
-      <div><h3>Private by design</h3><p>Notes, search and the AI model all run locally. Nothing is sent anywhere.</p></div>
-      <div><h3>AI only if you want it</h3><p>Add your own key (OpenAI, Claude, Gemini, Ollama…). It is stored encrypted and never reaches the browser. Without one, no AI buttons appear.</p></div>
+      <div><h3>Private by design</h3><p>Notes, search and the linking model run on your computer. Your notes leave it only if you use an AI service or sync them yourself.</p></div>
+      <div><h3>AI only if you want it</h3><p>Add your own key (OpenAI, Claude, Gemini, Ollama…). It is stored encrypted and never reaches the browser. Without one, there are no AI buttons.</p></div>
       <div><h3>Works with AI assistants</h3><p>A built-in MCP server lets Claude and others read notes, write cards and quiz you.</p></div>
-      <div><h3>Fast</h3><p>C++ backend with SQLite and a vector index. Search and linking take milliseconds.</p></div>
+      <div><h3>Your PDFs, too</h3><p>Highlight a PDF and make cards from it, or ask your notes and PDFs a question and see the matching passages.</p></div>
+      <div><h3>Fast</h3><p>A C++ backend with SQLite and a vector index. No Electron.</p></div>
     </div>
   </section>
 
   <section id="start">
     <div class="start">
       <div class="eyebrow">Install</div>
-      <h2>Running in a minute.</h2>
-      <p style="color:var(--text-2);margin:0"><b>Desktop app</b> for Windows, macOS and Linux: native, no Electron, a few MB plus the AI model.</p>
+      <h2>Up and running in minutes.</h2>
+      <p style="color:var(--text-2);margin:0"><b>Desktop app</b> for Windows, macOS and Linux: native, with the web view of your system.</p>
       <p><a class="btn primary" href="https://github.com/moritzjh/Synapse/releases/latest">Download the desktop app</a></p>
-      <p style="color:var(--text-2);margin:0"><b>Server</b> with <a href="https://www.docker.com/products/docker-desktop/">Docker</a>, for example on a NAS or Raspberry Pi:</p>
-      <div class="cmd"><code id="cmd">docker run -d --name synapse -p 127.0.0.1:8080:8080 -v ./synapse-data:/data ghcr.io/moritzjh/synapse</code><button onclick="navigator.clipboard.writeText(document.getElementById('cmd').textContent).then(()=>{this.textContent='Copied';setTimeout(()=>this.textContent='Copy',1200)})">Copy</button></div>
-      <p class="note">Then open <b>http://localhost:8080</b>. The first page offers an example, a PDF or an import to begin with. Your data lives in <code class="inl">./synapse-data</code>. Docker Compose and building from source are described in the <a href="https://github.com/moritzjh/Synapse#quick-start">README</a>.</p>
+      <p style="color:var(--text-2);margin:0"><b>Server</b> with <a href="https://www.docker.com/products/docker-desktop/">Docker</a>, for example on a NAS:</p>
+      <div class="cmd"><code id="cmd">docker run -d --name synapse -p 127.0.0.1:8080:8080 -v ./synapse-data:/data --restart unless-stopped ghcr.io/moritzjh/synapse</code><button onclick="navigator.clipboard.writeText(document.getElementById('cmd').textContent).then(()=>{this.textContent='Copied';setTimeout(()=>this.textContent='Copy',1200)})">Copy</button></div>
+      <p class="note">Then open <b>http://localhost:8080</b>. Your data is in <code class="inl">./synapse-data</code>. Docker Compose and building from source are described in the <a href="https://github.com/moritzjh/Synapse#quick-start">README</a>.</p>
     </div>
   </section>
 
@@ -188,6 +206,8 @@
     <a href="https://github.com/moritzjh/Synapse">GitHub</a>
     <a href="https://github.com/moritzjh/Synapse/issues">Report a bug</a>
     <a href="https://github.com/moritzjh/Synapse#how-it-compares">How it compares</a>
+    <a href="https://github.com/moritzjh/Synapse/blob/main/SECURITY.md">Security</a>
+    <a href="https://github.com/moritzjh/Synapse/blob/main/docs/README.de.md">Deutsch</a>
   </footer>
 </div>
 </body>
