@@ -17,7 +17,7 @@ import type { Editor as TiptapEditor, JSONContent } from '@tiptap/react'
 import { chat, useAi } from '../ai/client'
 import AiPanel, { type AiRequest } from '../ai/AiPanel'
 import { cardAnswer, editSelection } from '../ai/prompts'
-import { markdownToDoc, separateCards } from '../ai/edits'
+import { markdownToDoc, separateCards, withoutNewImages } from '../ai/edits'
 import { showPassage, type Jump } from '../ask/jump'
 import type { EditorAi } from '../editor/RichEditor'
 import History from '../history/History'
@@ -382,11 +382,12 @@ export default function NotePage(props: Props) {
           runAi(async () => {
             const md = (await api.getMarkdown(noteId)).markdown
             await historyApi.keep(noteId, 'ai').catch(() => {})
+            const before = ed.getJSON()
             ed.view.dispatch(ed.state.tr.delete(range.from, range.to))
             const out = await streamInto(ed, range.from, editSelection(titleOf(title), md, text, instruction), false)
             // the streamed plain text becomes real blocks (lists, cards, math) once complete
             type Node = { type: string; content?: Node[] }
-            const parsed = ((await markdownToDoc(separateCards(out.full.trim()))).content ?? []) as Node[]
+            const parsed = (withoutNewImages(await markdownToDoc(separateCards(out.full.trim())), before, instruction).content ?? []) as Node[]
             const single = parsed.length === 1 && parsed[0].type === 'paragraph'
             ed.chain().insertContentAt({ from: out.from, to: out.to }, single ? (parsed[0].content ?? []) : parsed).run()
           }),

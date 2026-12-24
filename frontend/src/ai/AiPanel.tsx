@@ -7,7 +7,7 @@ import { Icon } from '../components/Icons'
 import { t } from '../i18n'
 import { chat, PROVIDERS, type AiConfig } from './client'
 import Markdown from './Markdown'
-import { applyEdit, displayText, markdownToDoc, parseEdits, replaceDoc, revealText } from './edits'
+import { applyEdit, displayText, markdownToDoc, parseEdits, replaceDoc, revealText, withoutNewImages } from './edits'
 import { chatSystem, STARTERS, vaultSystem } from './prompts'
 import type { Doc } from '../editor/doc'
 import { historyApi } from '../history/api'
@@ -120,6 +120,7 @@ export default function AiPanel({ ai, noteId, title, notes, editor, flush, reque
       }
 
       // apply each finished <edit> block right away, in order
+      const asked = history.map((m) => (m.role === 'user' ? m.content : '')).join('\n')
       let applied = 0
       let undo: Doc | undefined
       const results: EditResult[] = []
@@ -136,7 +137,7 @@ export default function AiPanel({ ai, noteId, title, notes, editor, flush, reque
               const seen = editor.state.doc
               await flush()
               const markdown = applyEdit((await api.getMarkdown(noteId)).markdown, block)
-              next = markdown === null ? null : await markdownToDoc(markdown)
+              next = markdown === null ? null : withoutNewImages(await markdownToDoc(markdown), seen.toJSON(), asked)
               if (next && !undo) await historyApi.keep(noteId, 'ai').catch(() => {})
               if (ctrl.signal.aborted || editor.isDestroyed) return
               if (editor.state.doc.eq(seen)) break

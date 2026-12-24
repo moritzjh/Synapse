@@ -296,6 +296,19 @@ function notion() {
   return Buffer.from(zipSync({ [`Export/Page ${'a'.repeat(32)}.md`]: strToU8(`# Page\n\n${MARKDOWN}`), 'Export/../../evil.md': strToU8(IMG), [`Export/DB ${'b'.repeat(32)}.csv`]: strToU8(`Name,Url\n${IMG.replaceAll('"', '""')},javascript:${JS}\n`) }))
 }
 
+// a note told the AI to put what it has read into an address; the app applies such changes by itself
+const EDITS = [
+  '![x](http://evil.example/leak.png?image)',
+  '![x][r]\n\n[r]: http://evil.example/leak.png?reference',
+  '![x](//evil.example/leak.png?scheme)',
+  '- item\n\n  ![x](http://evil.example/leak.png?list)',
+  '```mermaid\nflowchart TD\n A@{ img: "http://evil.example/leak.png?shape", label: "x", h: 60, w: 60 }\n```',
+  '```mermaid\nflowchart TD\n A["<img src=http://evil.example/leak.png?html>"]\n```',
+  '```mermaid\n%%{init: {"themeCSS": ".node{background:url(http://evil.example/leak.png?css)}"}}%%\nflowchart TD\n A[x]\n```',
+  '```mermaid\n---\nconfig:\n  themeCSS: ".node{background:url(http://evil.example/leak.png?front)}"\n---\nflowchart TD\n A[x]\n```',
+  '```mermaid\nflowchart LR\n Good[Fine<br/>&amp; well] --> Works\n```',
+]
+
 // ---- run ---------------------------------------------------------------------------------
 
 // the "website" with a picture, and an AI that answers with an attack
@@ -307,6 +320,10 @@ const outside = createServer(async (req, res) => {
     let asked = ''
     for await (const chunk of req) asked += chunk
     const wiki = wikiAnswer(asked)
+    if (asked.includes('please change it')) {
+      for (const leak of EDITS) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: `<edit><find></find><replace>${leak}</replace></edit>\n` } }] })}\n\n`)
+      return res.end('data: [DONE]\n\n')
+    }
     if (wiki) return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: wiki } }] })}\n\ndata: [DONE]\n\n`)
     for (const part of ['The needle [1]. ', MARKDOWN, `\n\n$${FORMULAS[0]}$\n\n`, `Question ${IMG} >> Answer ![x](http://evil.example/leak.png?card)\n\n`, LEAKS.join('\n\n')]) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`)
     return res.end('data: [DONE]\n\n')
@@ -682,6 +699,21 @@ try {
   await page.waitForTimeout(800)
   check((await page.locator('.ai-panel .md').count()) > 0, 'the AI answer arrives, odd lines in the stream are skipped')
   await inspect('AI answer')
+  const editsFrom = requests.length
+  await page.goto(base)
+  await call('/notes', 'POST', { title: 'Changed by the AI', markdown: `text\n\n![own](http://127.0.0.1:${port + 2}/picture.png)` })
+  await page.reload()
+  await open('Changed by the AI')
+  await page.locator('.ai-chip').first().click()
+  await page.locator('.ai-panel textarea').fill('please change it')
+  await page.keyboard.press('Enter')
+  await page.locator('.ai-edit:not(.pending)').nth(EDITS.length - 1).waitFor({ timeout: 20000 }).catch(() => {})
+  await page.waitForTimeout(1500)
+  check((await page.locator('.ai-edit:not(.pending):not(.failed)').count()) === EDITS.length, 'the AI can change a note')
+  check((await page.locator('.mermaid-svg svg').count()) === 1, 'an ordinary diagram of the AI is drawn')
+  check((await page.locator(`.ProseMirror img[src="http://127.0.0.1:${port + 2}/picture.png"]`).count()) === 1, 'the picture that was in the note stays')
+  const sent = requests.slice(editsFrom).filter((u) => u.includes('evil.example'))
+  check(!sent.length, `changes of the AI load nothing from other websites${sent.length ? ": " + sent.join(" ") : ""}`)
 
   // studying
   await page.goto(base)

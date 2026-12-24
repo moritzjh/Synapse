@@ -105,6 +105,52 @@ export function replaceDoc(editor: Editor, doc: Doc) {
   editor.commands.setTextSelection(Math.max(1, Math.min(at, editor.state.doc.content.size - 1)))
 }
 
+const remote = (n: unknown) => {
+  const { type, attrs } = (n ?? {}) as { type?: string; attrs?: { src?: unknown; alt?: unknown } }
+  const src = type === 'image' ? String(attrs?.src ?? '') : ''
+  return /^(https?:)?\/\//i.test(src.trim()) ? src : null
+}
+
+function remoteImages(node: unknown, found = new Set<string>()) {
+  const src = remote(node)
+  if (src !== null) found.add(src)
+  const { content } = (node ?? {}) as { content?: unknown[] }
+  content?.forEach((n) => remoteImages(n, found))
+  return found
+}
+
+// What makes a Mermaid diagram load an address: image shapes, HTML other than <br>, styles, settings; and ways to disguise them.
+const LOADS = /\bimg\b|<\s*(?!br\b)[a-z/!?]|\burl\b|@import|%%\s*\{|\\|^---|(?:#|&#?)(?!(?:quot|amp|nbsp|35|34);)\w+;/im
+
+function diagrams(node: unknown, found = new Set<string>()) {
+  const { type, attrs, content } = (node ?? {}) as { type?: string; attrs?: { code?: unknown }; content?: unknown[] }
+  if (type === 'mermaid') found.add(String(attrs?.code).trim())
+  content?.forEach((n) => diagrams(n, found))
+  return found
+}
+
+/**
+ * What an AI wrote, without images from websites that were not in the note `before` or asked for by the person: a note
+ * loads its images by itself, so a hidden instruction in a text could make the AI send what it has read to an address of
+ * its choice. They become links, and a diagram that could do the same stays text.
+ */
+export function withoutNewImages(doc: Doc, before: unknown, asked = ''): Doc {
+  const known = remoteImages(before)
+  const drawn = diagrams(before)
+  const clean = (node: unknown): unknown => {
+    const src = remote(node)
+    if (src !== null && !known.has(src) && !asked.includes(src)) {
+      const alt = (node as { attrs?: { alt?: unknown } }).attrs?.alt
+      return { type: 'paragraph', content: [{ type: 'text', text: String(alt || src), marks: [{ type: 'link', attrs: { href: src } }] }] }
+    }
+    const { type, attrs, content } = (node ?? {}) as { type?: string; attrs?: { code?: unknown }; content?: unknown[] }
+    const code = type === 'mermaid' ? String(attrs?.code).trim() : ''
+    if (LOADS.test(code) && !drawn.has(code)) return { type: 'codeBlock', attrs: { language: 'text' }, content: [{ type: 'text', text: code }] }
+    return content ? { ...(node as object), content: content.map(clean) } : node
+  }
+  return clean(doc) as Doc
+}
+
 export async function markdownToDoc(markdown: string): Promise<Doc> {
   const res = await fetch('/api/markdown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ markdown }) })
   if (!res.ok) throw new Error(await res.text())
