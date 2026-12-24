@@ -143,3 +143,4 @@ html:not([data-kb]) .phone .type-bar { height: calc(48px + env(safe-area-inset-b
 .tablet .pdf-viewer header .icon-btn { width: 44px; height: 44px; }
 .tablet .pdf-tool { min-height: 44px; }
 .tablet .pdf-color { width: 36px; height: 36px; }
+.tablet .mock-back { min-height: 44px; }
