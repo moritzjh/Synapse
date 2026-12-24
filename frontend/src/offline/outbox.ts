@@ -1,5 +1,5 @@
 import { all, tx } from './db'
-import { change } from './state'
+import { change, current } from './state'
 
 /**
  * Ratings and thoughts on their way to Synapse. They are written down here first, with the moment or an id that
@@ -38,7 +38,8 @@ let held: string | undefined
 export const holdBack = (key?: string) => void (held = key)
 
 export async function count() {
-  const items = (await waiting()).filter((i) => i.key !== held)
+  // without a connection everything waits
+  const items = (await waiting()).filter((i) => current().offline || i.key !== held)
   change({ ratings: items.filter((i) => i.kind === 'rating').length, thoughts: items.filter((i) => i.kind === 'thought').length })
   return items.length
 }

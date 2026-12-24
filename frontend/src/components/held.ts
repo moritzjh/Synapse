@@ -1,5 +1,5 @@
 import type { Card } from '../api'
-import { flush, holdBack } from '../offline/outbox'
+import { count, flush, holdBack } from '../offline/outbox'
 import { rate } from '../offline/pack'
 import { current } from '../offline/state'
 
@@ -22,7 +22,8 @@ export async function settle() {
   if (!held) return
   held = undefined
   holdBack()
-  if (!current().offline) await Promise.race([flush().catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))])
+  if (current().offline) return void count().catch(() => {})
+  await Promise.race([flush().catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))])
 }
 
 /** The card whose rating never happened, or nothing if it is already on its way. */
