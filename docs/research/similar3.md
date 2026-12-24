@@ -19,7 +19,9 @@ Only pages that were opened; for papers that is the summary on Hugging Face, not
 | mpnet, before (download) | 188 | 176 | 0.52 (0.42–0.61) |
 | **bekko-a25m, now (download)** | 274 | 88 | 0.76 (0.69–0.81) |
 
-On the older `holdout.txt` (48 notes, 75 pairs) e5-small went from 50 right / 0 wrong to 86 / 10, bekko finds 78 / 16. There most notes are code, which is its weak spot.
+The first figures of this half were seen before the matrix was computed again with the final script and the thresholds were set, so it is not quite untouched.
+
+On the older `holdout.txt` (48 notes, 75 pairs) e5-small went from 50 right / 0 wrong to 86 / 10, mpnet from 66 / 2 to 88 / 10, and bekko finds 78 / 16. Many of these notes are code, long or very short; there bekko is not better than mpnet.
 
 Tried, average precision on the tuning half (higher is better), always e5-small unless named:
 
@@ -31,10 +33,15 @@ Tried, average precision on the tuning half (higher is better), always e5-small 
 | the same matrix learnt from subject labels instead of from other models | 0.18–0.36, worse |
 | \+ rare shared words (TF-IDF) | +0.005 to 0.01: not worth a second index |
 | "query:" instead of "passage:" | +0.02, but every note would have to be read again |
+| neighbours in common, 0.2 × their share | +0.03, but nothing for bekko: not used |
+| a weight for every word piece, learnt the same way | +0.01 at most: not worth reading every note again |
+| title alone, mutual neighbours, distance to the best neighbour | −0.05 to +0.01 |
 | other models as they come: MiniLM 0.28, mpnet 0.31, e5-base 0.34, bekko-a8m 0.44, gte 0.48, granite 0.50, bekko-a25m 0.54, arctic-m 0.55 (311 MB) | |
+
+Weak spot: bits of 1,200 Wikipedia articles sorted by broad subject ("medicine", "history") are ranked slightly worse with the matrix than before (0.19 instead of 0.22). It pulls notes on one narrow topic together at the cost of broad kinship. In that collection fewer notes are shown than before, and a larger part of them is right.
 
 ## Decided
 - The shipped model stays, so does the size of the installer (+0.2 MB). Stored vectors stay valid; links are worked out anew at the first start.
-- Half of the crowd is taken off, not all: more was better in a mixed vault, but in a vault about a single subject up to 40 % of the notes then had no similar note left.
-- bekko-a25m replaces mpnet as the model to download: smaller (234 instead of 296 MB) and better. Whoever has mpnet keeps it.
+- Half of the crowd is taken off, not all: more was better in a mixed vault, but in a vault about a single subject 30 % of the notes then had no similar note left (8 % with half, 4–5 % before).
+- bekko-a25m replaces mpnet as the model to download: smaller (234 instead of 296 MB) and better on the checking half. It takes about 2.5 times as long per note as e5-small (roughly 170 against 70 ms for 900 characters on a busy machine). Whoever has mpnet keeps it.
 - bekko-a8m would be a good successor of the shipped model (MIT, 124 MiB instead of 113), but needs a change of the release workflow.

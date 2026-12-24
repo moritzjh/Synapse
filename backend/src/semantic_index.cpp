@@ -422,7 +422,7 @@ void SemanticIndex::relink_all() {
   {
     std::lock_guard changing(notes_mu_);
     std::lock_guard lock(index_mu_);
-    if (notes_ && notes_->size() == crowds.size()) notes_->set_crowds(std::move(crowds));
+    if (notes_ == now) notes_->set_crowds(std::move(crowds));
   }
   store_.replace_semantic_links(links);
   linked_notes_ = now->size();
