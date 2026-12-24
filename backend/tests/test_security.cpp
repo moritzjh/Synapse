@@ -160,6 +160,11 @@ void test_nobody_locks_the_owner_out() {
     refused = 0;
     for (int i = 0; i < 70; i++) refused += login("wrong wrong", {{"X-Forwarded-For", "192.0.2." + std::to_string(i)}})->status == 429;
     CHECK(refused >= 5);
+    // one more attempt is allowed every 20 seconds, which a slow machine may have reached meanwhile
+    auto use_up = [&] {
+      for (int i = 0; i < 70 && login("wrong wrong", {{"X-Forwarded-For", "192.0.3." + std::to_string(i)}})->status != 429; i++) {}
+    };
+    use_up();
     CHECK(login("correct horse", {{"X-Forwarded-For", "192.0.2.250"}})->status == 429);
     // but a browser that was signed in once gets in, and only with the password
     auto known = cookies(in);
@@ -170,6 +175,7 @@ void test_nobody_locks_the_owner_out() {
     const std::string value = in->get_header_value("Set-Cookie", "", 0) + in->get_header_value("Set-Cookie", "", 1);
     const std::string mark = value.substr(value.find("synapse_known=") + 14, 64);
     CHECK(c.Get("/api/notes", httplib::Headers{{"Cookie", "synapse_session=" + mark}})->status == 401);
+    use_up();
     CHECK(login("correct horse", {{"Cookie", "synapse_known=" + std::string(64, 'a')}, {"X-Forwarded-For", "192.0.2.251"}})->status == 429);
   });
 }
