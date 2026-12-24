@@ -37,7 +37,8 @@ for (const f of files.filter((x) => !english.includes(x)))
     })
   })
 
-const holes = (s) => [...new Set(s.match(/\{\w+\}/g) ?? [])].sort().join()
+// {{…}} is not a placeholder but an example of a cloze
+const holes = (s) => [...new Set(s.match(/(?<!\{)\{\w+\}(?!\})/g) ?? [])].sort().join()
 const report = (title, list) => (console.log(`${title}: ${list.length}`), list.forEach((l) => console.log('  ' + l)), list.length)
 report('put together from pieces', composed)
 report('the same in German and English, or missing', [...called].filter(([k]) => !keys.has(k)).map(([k, f]) => `${f}: ${k}`))
