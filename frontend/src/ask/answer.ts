@@ -155,7 +155,7 @@ export function noteFromAnswer(m: AskMessage): string {
   const used = citedNumbers(text)
   // numbered in the order they appear, like a bibliography
   const body = inProse(text, (part) => part.replace(CITED, (_, ns: string) => `[${ns.split(', ').map((n) => used.indexOf(Number(n)) + 1).join(', ')}]`))
-  const list = used.map((n, i) => `${i + 1}. ${sourceLink(passages[n - 1])}: „${escapeMd(excerpt(passages[n - 1].text))}“`)
+  const list = used.map((n, i) => `${i + 1}. ${sourceLink(passages[n - 1])}: ${t('„{title}“', { title: escapeMd(excerpt(passages[n - 1].text)) })}`)
   return `${harmless(body).trim()}\n${list.length ? `\n## ${t('Quellen')}\n\n${list.join('\n')}\n` : ''}`
 }
 

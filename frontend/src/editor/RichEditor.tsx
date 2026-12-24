@@ -283,7 +283,7 @@ function FormatMenu({ editor, ai }: { editor: Editor; ai: EditorAi | null }) {
         {ai && (
           <>
             <span className="sep" />
-            <Btn title={t('Markierten Text von der KI erklären lassen')} run={() => ai.explain(selected().text)}>
+            <Btn title={t('Markierten Text von der KI erklären lassen')} run={() => { ai.explain(selected().text); editor.view.dispatch(editor.state.tr.setMeta('formatMenu', 'hide')) }}>
               <span className="ai-spark">✦</span> {t('Erklären')}
             </Btn>
             <Btn on={asking} title={t('Markierten Text von der KI ändern lassen')} run={() => setAsking((a) => !a)}>

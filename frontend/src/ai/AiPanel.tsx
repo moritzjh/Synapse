@@ -232,7 +232,7 @@ export default function AiPanel({ ai, noteId, title, notes, editor, flush, reque
         {thread.map((m, i) =>
           m.role === 'user' ? (
             <div key={i} className="ai-msg user">
-              {m.selection && <div className="ai-quote">„{clip(m.selection, 140)}“</div>}
+              {m.selection && <div className="ai-quote">{t('„{title}“', { title: clip(m.selection, 140) })}</div>}
               {m.label ?? m.content}
             </div>
           ) : (
@@ -276,7 +276,7 @@ export default function AiPanel({ ai, noteId, title, notes, editor, flush, reque
         {scope === 'note' && (
           <div className="ai-context" title={t('Das sieht die KI')}>
             <Icon name="text" /> <span className="ai-context-note">{titleOf(title) || t('Unbenannt')}</span>
-            {selection && <span className="ai-context-sel">+ {t('Markierung')} „{clip(selection, 32)}“</span>}
+            {selection && <span className="ai-context-sel">+ {t('Markierung')} {t('„{title}“', { title: clip(selection, 32) })}</span>}
           </div>
         )}
         <div className="ai-ask-row">

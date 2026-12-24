@@ -26,7 +26,8 @@ export interface SyntaxOptions {
  * The source text never changes, so Markdown files stay readable and editable.
  */
 
-const WIKILINK = /\[\[([^\]\n]+?)\]\]/g
+const FORMULA = '\uFFFC' // stands for one: unlike other things in a line it can be part of a cloze
+const WIKILINK = /\[\[([^\]\n\uFFFC]+?)\]\]/g
 const CLOZE = /\{\{([^}\n]+?)\}\}/g
 const SEPARATORS = [
   { sep: '>>', kind: 'basic', pill: '→' },
@@ -71,7 +72,7 @@ function blockText(node: PMNode): BlockText {
       }
     } else {
       if (child.type.name === 'pageLink') links.push(linkedPage(child))
-      text += '\n'
+      text += child.type.name === 'inlineMath' ? FORMULA : '\n'
       pos.push(at)
     }
   })
