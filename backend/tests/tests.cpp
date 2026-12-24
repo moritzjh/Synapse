@@ -2284,6 +2284,10 @@ static void test_brain_and_wiki() {
                      json{{"key", "x"}, {"title", "a"}, {"markdown", 1}}})
       CHECK(status_of([&] { wiki.apply(wiki_id, bad); }) == 400);
     CHECK(status_of([&] { wiki.apply(99, next); }) == 404);
+    // what the user wrote into the page is not taken for a text of the AI
+    g = wiki.get(wiki_id)["pages"][0];
+    wiki.apply(wiki_id, {{"key", g["key"]}, {"title", g["title"]}, {"markdown", "Neu.\n\nVon mir.\n"}, {"base", "Neu.\n"}, {"seen", g["updated_at"]}});
+    CHECK(wiki.get(wiki_id)["pages"][0]["base"] == "Neu.\n" && wiki.get(wiki_id)["pages"][0]["edited"] == true);
     // a title is never a path
     wiki.apply(wiki_id, {{"key", "e"}, {"title", "../../evil"}, {"markdown", "x"}});
     CHECK(!fs::exists(dir / "evil.md") && fs::exists(dir / "vault" / "Bio" / "Wiki" / "-..-evil.md"));

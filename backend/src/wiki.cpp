@@ -277,7 +277,8 @@ json Wiki::save_run(int64_t id, const json& body) {
 }
 
 json Wiki::apply(int64_t id, const json& body) {
-  const std::string key = key_field(body), title = page_title(body), markdown = fields::text(body, "markdown", kMaxPage);
+  const std::string key = key_field(body), title = page_title(body), markdown = fields::text(body, "markdown", kMaxPage),
+                    base = fields::text(body, "base", kMaxPage);  // see mergeEdits in frontend/src/wiki/page.ts
   const int64_t seen = fields::integer(body, "seen", 0);
   if (fields::blank(markdown)) fields::bad("the page is empty");
   std::lock_guard applying(apply_mu_);
@@ -309,7 +310,7 @@ json Wiki::apply(int64_t id, const json& body) {
   std::lock_guard lock(mu_);
   Stmt(*db_, "INSERT INTO pages(wiki_id, key, note_uid, base) VALUES (?, ?, ?, ?) "
              "ON CONFLICT(wiki_id, key) DO UPDATE SET note_uid = excluded.note_uid, base = excluded.base")
-      .bind(1, id).bind(2, key).bind(3, store_.uid(note_id)).bind(4, svc_.note_markdown(note_id)).run();
+      .bind(1, id).bind(2, key).bind(3, store_.uid(note_id)).bind(4, base.empty() ? svc_.note_markdown(note_id) : base).run();
   return {{"note_id", note_id}};
 }
 

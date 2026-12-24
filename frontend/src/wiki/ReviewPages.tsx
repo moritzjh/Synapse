@@ -29,6 +29,8 @@ interface Proposal {
   before?: Doc
   /** what it would become */
   markdown: string
+  /** the text of the AI alone, if that of the user was put together with it */
+  base?: string
   after?: Doc
 }
 
@@ -73,7 +75,7 @@ export default function ReviewPages({ wiki, run, notes, onReload, onChanged, onO
   const write = (p: Proposal) =>
     p.kind === 'remove'
       ? wikiApi.drop(wiki.id, { key: p.key, seen: p.page?.updated_at ?? 0 })
-      : wikiApi.apply(wiki.id, { key: p.key, title: p.title, markdown: p.markdown, seen: p.page?.updated_at ?? 0 })
+      : wikiApi.apply(wiki.id, { key: p.key, title: p.title, markdown: p.markdown, base: p.base, seen: p.page?.updated_at ?? 0 })
 
   const go = async (job: () => Promise<void>) => {
     if (busy) return
@@ -114,7 +116,7 @@ export default function ReviewPages({ wiki, run, notes, onReload, onChanged, onO
       const now = await wikiApi.get(wiki.id)
       const index = now.pages.find((p) => p.key === INDEX && p.note_id)
       const md = await indexProposal(now, r)
-      if (md && !index?.edited) await wikiApi.apply(wiki.id, { key: INDEX, title: indexTitle(now), markdown: md.markdown, seen: index?.updated_at ?? 0 })
+      if (md && !index?.edited) await wikiApi.apply(wiki.id, { key: INDEX, title: indexTitle(now), markdown: md.markdown, base: md.base, seen: index?.updated_at ?? 0 })
       if (!failed.length && inOneGo.length === pages.length) {
         await wikiApi.saveRun(wiki.id, rev, null, tidy(r, now))
         return onDone()
@@ -216,9 +218,11 @@ function tidy(run: Run, wiki: Wiki) {
 const current = (wiki: Wiki, key: string) => wiki.pages.find((p) => p.key === key && p.note_id)
 
 /** New text for a page that exists: what the user did to it stays. */
-async function against(page: WikiPageInfo | undefined, markdown: string) {
+async function against(page: WikiPageInfo | undefined, markdown: string): Promise<{ markdown: string; doc: Doc; base?: string }> {
   const theirs = await normalize(markdown)
-  return page?.edited ? normalize(mergeEdits(page.base, page.markdown ?? '', theirs.markdown)) : theirs
+  if (!page?.edited) return theirs
+  // Remembered is what the AI wrote: with the user's text in it, the next update would take that for its own and drop it.
+  return { ...(await normalize(mergeEdits(page.base, page.markdown ?? '', theirs.markdown))), base: theirs.markdown }
 }
 
 /** The entry page for the pages there are now; null if it would not change or there is nothing to list. */
@@ -231,8 +235,8 @@ async function indexProposal(wiki: Wiki, run: Run) {
 
 async function makeProposals(wiki: Wiki, run: Run, taken: Set<string>): Promise<Proposal[]> {
   const out: Proposal[] = []
-  const add = async (key: string, title: string, page: WikiPageInfo | undefined, next: { markdown: string; doc: Doc }) =>
-    out.push({ key, title, kind: page ? 'change' : 'new', page, markdown: next.markdown, after: next.doc, before: page && (await normalize(page.markdown ?? '')).doc })
+  const add = async (key: string, title: string, page: WikiPageInfo | undefined, next: { markdown: string; doc: Doc; base?: string }) =>
+    out.push({ key, title, kind: page ? 'change' : 'new', page, markdown: next.markdown, base: next.base, after: next.doc, before: page && (await normalize(page.markdown ?? '')).doc })
   const { state } = run
   const titles = pageTitles(wiki, state, taken)
   const targets = linkTargets(state, titles)

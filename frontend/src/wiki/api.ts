@@ -142,7 +142,7 @@ export const wikiApi = {
   sources: (id: number) => request<Source[]>('GET', `/${id}/sources`),
   text: (id: number, key: string) => request<{ key: string; title: string; hash: string; passages: Passage[] }>('POST', `/${id}/text`, { key }),
   saveRun: (id: number, rev: number, run: Run | null, state?: State) => request<{ rev: number }>('PUT', `/${id}/run`, { rev, run, ...(state ? { state } : {}) }),
-  apply: (id: number, p: { key: string; title: string; markdown: string; seen: number }) => request<{ note_id: number }>('POST', `/${id}/pages`, p),
+  apply: (id: number, p: { key: string; title: string; markdown: string; base?: string; seen: number }) => request<{ note_id: number }>('POST', `/${id}/pages`, p),
   drop: (id: number, p: { key: string; seen: number }) => request<void>('POST', `/${id}/pages/drop`, p),
 }
 
