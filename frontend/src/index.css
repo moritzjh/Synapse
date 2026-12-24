@@ -354,7 +354,7 @@ svg.icon { width: 16px; height: 16px; flex-shrink: 0; }
 .rate.again span { color: var(--red); }
 .rate.good span { color: var(--green); }
 kbd { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-left: 6px; }
-.btn.primary kbd { color: inherit; opacity: 0.6; border-color: currentColor; }
+.btn.primary kbd { color: inherit; opacity: 0.8; border-color: currentColor; }
 
 /* ---------- exams ---------- */
 .exam-list { display: flex; flex-direction: column; gap: 10px; }
@@ -1049,7 +1049,7 @@ button.gap.next { box-shadow: 0 0 0 3px var(--accent-soft); }
 }
 .reveal-btn:hover { opacity: 0.9; }
 .reveal-btn:active { transform: scale(0.98); }
-.reveal-btn kbd { color: inherit; opacity: 0.55; border-color: currentColor; margin: 0; }
+.reveal-btn kbd { color: inherit; opacity: 0.8; border-color: currentColor; margin: 0; }
 .reveal-count { opacity: 0.6; font-variant-numeric: tabular-nums; }
 .link-btn { font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .link-btn:hover { color: var(--text); }
@@ -2057,7 +2057,7 @@ button.mock-topic:hover { color: var(--accent); }
 .palette-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette-snippet { display: block; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .palette-snippet b { color: var(--text); font-weight: 600; }
-.palette-hint { flex-shrink: 0; max-width: 40%; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-hint { flex-shrink: 0; max-width: 40%; font-size: 12.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .phone .palette-backdrop { padding: calc(8px + env(safe-area-inset-top)) 8px 8px; }
 .phone .palette { max-height: calc(100dvh - 16px - env(safe-area-inset-top)); }
 .phone .palette li[role='option'] { min-height: 44px; }

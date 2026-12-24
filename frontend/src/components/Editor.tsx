@@ -525,7 +525,9 @@ export default function NotePage(props: Props) {
             // on into the text, as everywhere else
             if ((e.key !== 'Enter' && e.key !== 'ArrowDown') || e.nativeEvent.isComposing || !editorObj || source !== null) return
             e.preventDefault()
-            editorObj.commands.focus('start')
+            // not commands.focus(): it waits a frame, and the next letter would still land in the title
+            editorObj.commands.setTextSelection(1)
+            editorObj.view.focus()
           }}
           value={title}
           placeholder={t('Ohne Titel')}
