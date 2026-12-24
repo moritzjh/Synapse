@@ -1,6 +1,7 @@
 import ContextMenu, { type ContextItem } from './ContextMenu'
+import { useLongPress } from './useLongPress'
 import MoreMenu from './MoreMenu'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react'
 import { api, titleOf, type Status, type Tree } from '../api'
 import { isoDay } from './daily'
 import { FolderGlyph, FolderPicker } from './FolderIcon'
@@ -71,6 +72,8 @@ export default function Sidebar({ phone, hidden, slim, tree, view, due, status, 
   const [expanded, setExpanded] = useState<Set<string>>(loadExpanded)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ node: TreeNode; x: number; y: number; moving?: boolean } | null>(null)
+  const held = useRef<TreeNode | null>(null)
+  const press = useLongPress((x, y) => held.current && setMenu({ node: held.current, x, y }))
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const [picker, setPicker] = useState<{ key: string; x: number; y: number } | null>(null)
   const [at, setAt] = useState<string | null>(null) // the entry the keyboard was on last
@@ -294,7 +297,7 @@ export default function Sidebar({ phone, hidden, slim, tree, view, due, status, 
         <div
           className={`tree-row ${active ? 'active' : ''} ${dropTarget === node.key ? 'drop' : ''}`}
           style={{ paddingLeft: 6 + depth * 14 }}
-          draggable={renaming !== node.key}
+          draggable={!phone && renaming !== node.key} // on a phone holding opens the menu, which has "Verschieben…"
           onDragStart={(e) => {
             e.dataTransfer.setData(
               'application/x-synapse',
@@ -319,6 +322,7 @@ export default function Sidebar({ phone, hidden, slim, tree, view, due, status, 
             e.preventDefault()
             setMenu({ node, x: e.clientX, y: e.clientY })
           }}
+          {...(phone && { ...press, onTouchStart: (e: TouchEvent) => ((held.current = node), press.onTouchStart(e)) })}
         >
           <button
             className={`twisty ${open ? 'open' : ''} ${hasChildren || node.kind === 'folder' ? '' : 'leaf'}`}

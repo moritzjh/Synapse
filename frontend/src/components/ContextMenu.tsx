@@ -18,18 +18,21 @@ export default function ContextMenu({ x, y, label, items, onClose }: { x: number
     setAt({ left: Math.max(8, Math.min(x, window.innerWidth - width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - height - 8)) })
   }, [x, y])
   return (
-    <div className="context-menu" role="menu" aria-label={label} ref={box} style={at} onClick={(e) => e.stopPropagation()}>
-      {items.map((i) => i && (
-        <button
-          key={i.label} type="button" role="menuitem" className={i.danger ? 'danger' : undefined}
-          onClick={() => {
-            onClose()
-            i.run()
-          }}
-        >
-          {i.label}
-        </button>
-      ))}
-    </div>
+    <>
+      <div className="more-scrim" onClick={onClose} />
+      <div className="context-menu" role="menu" aria-label={label} ref={box} style={at} onClick={(e) => e.stopPropagation()}>
+        {items.map((i) => i && (
+          <button
+            key={i.label} type="button" role="menuitem" className={i.danger ? 'danger' : undefined}
+            onClick={() => {
+              onClose()
+              i.run()
+            }}
+          >
+            {i.label}
+          </button>
+        ))}
+      </div>
+    </>
   )
 }

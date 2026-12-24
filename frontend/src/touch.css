@@ -61,7 +61,7 @@
 .tablet .side-search { padding: 10px; }
 .tablet .side-kbd, .tablet .lang-switch { display: none; } /* both are in the settings or need a keyboard */
 .tablet .tree-row .tree-actions { display: none; }
-.tablet .tree-row.active .tree-actions { display: flex; }
+.tablet .tree-row.active .tree-actions { display: flex; width: auto; flex: none; }
 .tablet .tree-row .tree-actions > :not(:last-child) { display: none; } /* "⋯" has them, too */
 .tablet .sidebar.rail { width: 68px; padding: calc(10px + env(safe-area-inset-top)) 0 calc(10px + env(safe-area-inset-bottom)); gap: 4px; }
 .tablet .rail-item { width: 48px; height: 48px; }
@@ -148,3 +148,13 @@ html:not([data-kb]) .phone .type-bar { height: calc(48px + env(safe-area-inset-b
 .tablet .pdf-tool { min-height: 44px; }
 .tablet .pdf-color { width: 36px; height: 36px; }
 .tablet .mock-back { min-height: 44px; }
+
+/* ---------- the menu of an entry in the list: on a phone from the bottom, like "⋯" ---------- */
+.touch .context-menu { max-height: 70dvh; }
+.phone .context-menu {
+  inset: auto 0 0 !important; border-radius: 16px 16px 0 0; padding: 10px 10px calc(14px + env(safe-area-inset-bottom));
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.32);
+}
+.phone .context-menu button { min-height: 48px; padding: 0 14px; font-size: 16px; }
+.phone .sidebar:has(.context-menu) { z-index: 50; } /* above the bar at the bottom */
+.phone .tree-row { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
